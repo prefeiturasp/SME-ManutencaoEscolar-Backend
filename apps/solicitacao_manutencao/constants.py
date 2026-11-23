@@ -7,8 +7,12 @@ ROTA_VISUALIZAR_SOLICITACAO = "/solicitacao_manutencao/visualizar/{uuid}"
 MSG_SOLICITACAO_APROVADA_DRE = (
     "A solicitação nº {codigo} foi aprovada e enviada para a GME/SME."
 )
+MSG_SOLICITACAO_REPROVADA_DRE = "A solicitação nº {codigo} foi reprovada."
 MSG_DECISAO_DRE_DEVE_SER_APROVADA = (
     "A decisão informada deve ser de aprovação da DRE."
+)
+MSG_DECISAO_DRE_DEVE_SER_REPROVADA = (
+    "A decisão informada deve ser de reprovação da DRE."
 )
 
 
