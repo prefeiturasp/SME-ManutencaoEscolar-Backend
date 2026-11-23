@@ -15,6 +15,7 @@ from rest_framework import serializers
 
 from apps.solicitacao_manutencao.serializers import (
     HistoricoAnaliseSolicitacaoSerializer,
+    HistoricoReprovacaoSolicitacaoSerializer,
     SolicitacaoManutencaoCriarEditarSerializer,
     SolicitacaoManutencaoDetalheSerializer,
     SolicitacaoManutencaoListSerializer,
@@ -230,6 +231,30 @@ _ANALISE_DRE_RESPOSTA_SERIALIZER = inline_serializer(
     name="HistoricoAnaliseSolicitacaoResposta",
     fields={
         "dados": HistoricoAnaliseSolicitacaoSerializer(),
+        "detail": serializers.CharField(),
+    },
+)
+
+_REPROVACAO_DRE_EXEMPLO_ENTRADA: dict[str, Any] = {
+    "decisao": "reprovada_dre",
+    "observacoes": "Serviço não procede.",
+    "data_alteracao": "2026-10-20T14:32:00-03:00",
+}
+
+_REPROVACAO_DRE_EXEMPLO_SAIDA: dict[str, Any] = {
+    "dados": {
+        "uuid": "9f4e4e4e-7c7c-4d4d-bfbf-890abcdef123",
+        "usuario": 1,
+        **_REPROVACAO_DRE_EXEMPLO_ENTRADA,
+        "data_alteracao": None,
+    },
+    "detail": "A solicitação nº 123 foi reprovada.",
+}
+
+_REPROVACAO_DRE_RESPOSTA_SERIALIZER = inline_serializer(
+    name="HistoricoReprovacaoSolicitacaoResposta",
+    fields={
+        "dados": HistoricoReprovacaoSolicitacaoSerializer(),
         "detail": serializers.CharField(),
     },
 )
@@ -473,6 +498,50 @@ SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
                 response_only=True,
                 status_codes=["200"],
                 value=_ANALISE_DRE_EXEMPLO_SAIDA,
+            ),
+        ],
+    ),
+    reprovar_solicitacao_pela_dre=extend_schema(
+        tags=[_TAG_SOLICITACAO],
+        summary="Reprova uma solicitação pela DRE",
+        description=(
+            "Registra a reprovação do perfil DRE para uma solicitação com "
+            "situação `aguardando_analise_dre` da sua diretoria regional, "
+            "alterando sua situação para `reprovada_dre`. A `decisao` "
+            "informada deve ser `reprovada_dre`. Retorna os dados da análise "
+            "registrada em `dados` e a confirmação para o usuário em `detail`."
+        ),
+        operation_id="reprovarSolicitacaoManutencaoPelaDre",
+        request=HistoricoReprovacaoSolicitacaoSerializer,
+        responses={
+            200: _REPROVACAO_DRE_RESPOSTA_SERIALIZER,
+            400: OpenApiResponse(
+                description=(
+                    f"{_DADOS_INVALIDOS} Também retornado quando a decisão "
+                    "não é de reprovação."
+                )
+            ),
+            401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
+            403: OpenApiResponse(description=_SOMENTE_PERFIL_DRE),
+            404: OpenApiResponse(
+                description=(
+                    "Solicitação não encontrada ou não aguardando análise "
+                    "da DRE."
+                )
+            ),
+            500: OpenApiResponse(description=_ERRO_SERVIDOR),
+        },
+        examples=[
+            OpenApiExample(
+                name="Reprovação da DRE",
+                request_only=True,
+                value=_REPROVACAO_DRE_EXEMPLO_ENTRADA,
+            ),
+            OpenApiExample(
+                name="Reprovação registrada",
+                response_only=True,
+                status_codes=["200"],
+                value=_REPROVACAO_DRE_EXEMPLO_SAIDA,
             ),
         ],
     ),

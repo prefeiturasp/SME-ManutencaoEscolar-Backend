@@ -24,7 +24,9 @@ from apps.escola.models import (
 from apps.solicitacao_manutencao.api.views import SolicitacaoManutencaoViewSet
 from apps.solicitacao_manutencao.constants import (
     MSG_DECISAO_DRE_DEVE_SER_APROVADA,
+    MSG_DECISAO_DRE_DEVE_SER_REPROVADA,
     MSG_SOLICITACAO_APROVADA_DRE,
+    MSG_SOLICITACAO_REPROVADA_DRE,
     FaseExecucao,
     FaseVistoria,
     SituacaoSolicitacao,
@@ -37,6 +39,7 @@ from apps.solicitacao_manutencao.models import (
 )
 from apps.solicitacao_manutencao.serializers import (
     HistoricoAnaliseSolicitacaoSerializer,
+    HistoricoReprovacaoSolicitacaoSerializer,
     SolicitacaoManutencaoCriarEditarSerializer,
     SolicitacaoManutencaoDetalheSerializer,
     SolicitacaoManutencaoListSerializer,
@@ -52,6 +55,9 @@ URL_EDITAR_SOLICITACAO_UE = (
 )
 URL_APROVAR_SOLICITACAO_PELA_DRE = (
     "/api/v1/solicitacoes-manutencao/aprovar-solicitacao-pela-dre/{}/"
+)
+URL_REPROVAR_SOLICITACAO_PELA_DRE = (
+    "/api/v1/solicitacoes-manutencao/reprovar-solicitacao-pela-dre/{}/"
 )
 URL_SOLICITACOES = "/api/v1/solicitacoes-manutencao/"
 URL_SOLICITACAO = "/api/v1/solicitacoes-manutencao/{}/"
@@ -128,6 +134,11 @@ def test_seleciona_serializer_de_analise_para_perfil_dre() -> None:
 
     view.action = "aprovar_solicitacao_pela_dre"
     assert view.get_serializer_class() is HistoricoAnaliseSolicitacaoSerializer
+
+    view.action = "reprovar_solicitacao_pela_dre"
+    assert (
+        view.get_serializer_class() is HistoricoReprovacaoSolicitacaoSerializer
+    )
 
     view.action = "unidade_edita_solicitacao"
     assert (
@@ -1126,41 +1137,130 @@ def test_dre_analise_rejeita_usuario_nao_identificado() -> None:
         )
 
 
-def test_dre_aprovacao_converte_erro_de_situacao_em_validation_error(
-    usuario_ue: Usuario,
-    historico_responsavel: HistoricoResponsavel,
+def test_dre_reprova_solicitacao(
+    api_cliente_perfil,
     unidade_educacional_emef: Any,
 ) -> None:
-    """Converte o erro de situação não editável em erro de validação da API.
-
-    A view é chamada diretamente para obter uma solicitação visível que não
-    aguarda análise da DRE, cenário inalcançável pelo fluxo HTTP da DRE.
-    """
-    usuario_ue.username = historico_responsavel.responsavel.registro_funcional
-    usuario_ue.save(update_fields=["username"])
+    """Registra a reprovação da DRE e altera a situação da solicitação."""
+    cliente = _cliente_dre(api_cliente_perfil, unidade_educacional_emef)
     solicitacao = SolicitacaoManutencao.objects.create(
-        codigo="dre-edicao-5",
+        codigo="dre-reprovacao-1",
         tipo_atendimento="comum",
         unidade_educacional=unidade_educacional_emef,
-        situacao=SituacaoSolicitacao.NAO_ENVIADO_DRE,
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
     )
-    requisicao = APIRequestFactory().put(
-        URL_APROVAR_SOLICITACAO_PELA_DRE.format(solicitacao.uuid),
+
+    resposta = cliente.put(
+        URL_REPROVAR_SOLICITACAO_PELA_DRE.format(solicitacao.uuid),
+        {
+            "decisao": SituacaoSolicitacao.REPROVADA_DRE,
+            "observacoes": "Não procede.",
+        },
+        format="json",
+    )
+
+    assert resposta.status_code == status.HTTP_200_OK, resposta.json()
+    analise = HistoricoAnaliseSolicitacao.objects.get(
+        solicitacao_manutencao=solicitacao
+    )
+    assert resposta.json() == {
+        "dados": {
+            "uuid": str(analise.uuid),
+            "usuario": analise.usuario_id,
+            "decisao": SituacaoSolicitacao.REPROVADA_DRE,
+            "observacoes": "Não procede.",
+            "data_alteracao": None,
+        },
+        "detail": MSG_SOLICITACAO_REPROVADA_DRE.format(
+            codigo=solicitacao.codigo
+        ),
+    }
+    solicitacao.refresh_from_db()
+    assert solicitacao.situacao == SituacaoSolicitacao.REPROVADA_DRE
+
+
+def test_dre_reprovacao_rejeita_decisao_diferente_de_reprovada(
+    api_cliente_perfil,
+    unidade_educacional_emef: Any,
+) -> None:
+    """Retorna 400 quando a decisão informada não é de reprovação."""
+    cliente = _cliente_dre(api_cliente_perfil, unidade_educacional_emef)
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="dre-reprovacao-2",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
+    )
+
+    resposta = cliente.put(
+        URL_REPROVAR_SOLICITACAO_PELA_DRE.format(solicitacao.uuid),
         {"decisao": SituacaoSolicitacao.APROVADA_DRE},
         format="json",
     )
-    force_authenticate(requisicao, user=usuario_ue)
-    view = SolicitacaoManutencaoViewSet.as_view(
-        {"put": "aprovar_solicitacao_pela_dre"}
-    )
-
-    resposta = view(requisicao, uuid=str(solicitacao.uuid))
 
     assert resposta.status_code == status.HTTP_400_BAD_REQUEST
-    assert "situacao" in resposta.data
+    assert resposta.json() == {"decisao": [MSG_DECISAO_DRE_DEVE_SER_REPROVADA]}
     assert not HistoricoAnaliseSolicitacao.objects.exists()
     solicitacao.refresh_from_db()
-    assert solicitacao.situacao == SituacaoSolicitacao.NAO_ENVIADO_DRE
+    assert solicitacao.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE
+
+
+def test_dre_reprovacao_retorna_404_para_solicitacao_nao_encontrada(
+    api_cliente_perfil,
+    unidade_educacional_emef: Any,
+) -> None:
+    """Retorna 404 para solicitação que não aguarda análise da DRE."""
+    cliente = _cliente_dre(api_cliente_perfil, unidade_educacional_emef)
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="dre-reprovacao-3",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+    )
+
+    resposta = cliente.put(
+        URL_REPROVAR_SOLICITACAO_PELA_DRE.format(solicitacao.uuid),
+        {"decisao": SituacaoSolicitacao.REPROVADA_DRE},
+        format="json",
+    )
+
+    assert resposta.status_code == status.HTTP_404_NOT_FOUND
+
+
+def test_dre_reprovacao_rejeita_usuario_nao_identificado() -> None:
+    """Rejeita a reprovação direta sem usuário autenticado identificado."""
+    view = SolicitacaoManutencaoViewSet()
+    view.request = Request(
+        APIRequestFactory().put(URL_REPROVAR_SOLICITACAO_PELA_DRE)
+    )
+    view.request.user = AnonymousUser()
+
+    with pytest.raises(NotAuthenticated, match="Usuário não identificado"):
+        view.reprovar_solicitacao_pela_dre(
+            view.request, "00000000-0000-0000-0000-000000000000"
+        )
+
+
+def test_endpoint_reprovacao_dre_rejeita_perfil_ue(
+    api_cliente_perfil,
+    unidade_educacional_emef: Any,
+) -> None:
+    """Retorna 403 quando o perfil UE acessa o endpoint de reprovação."""
+    cliente = api_cliente_perfil(PerfilAcesso.UE)
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="ue-reprovacao-dre",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
+    )
+
+    resposta = cliente.put(
+        URL_REPROVAR_SOLICITACAO_PELA_DRE.format(solicitacao.uuid),
+        {"decisao": SituacaoSolicitacao.REPROVADA_DRE},
+        format="json",
+    )
+
+    assert resposta.status_code == status.HTTP_403_FORBIDDEN
+    assert not HistoricoAnaliseSolicitacao.objects.exists()
 
 
 @pytest.mark.parametrize(

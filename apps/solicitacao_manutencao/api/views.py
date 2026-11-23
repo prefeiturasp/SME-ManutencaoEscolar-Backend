@@ -1,5 +1,6 @@
 """Views da API de solicitações de manutenção."""
 
+from collections.abc import Callable
 from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -27,6 +28,7 @@ from apps.solicitacao_manutencao.filters import SolicitacaoManutencaoFilter
 from apps.solicitacao_manutencao.schemas import SOLICITACAO_MANUTENCAO_SCHEMA
 from apps.solicitacao_manutencao.serializers import (
     HistoricoAnaliseSolicitacaoSerializer,
+    HistoricoReprovacaoSolicitacaoSerializer,
     SolicitacaoManutencaoCriarEditarSerializer,
     SolicitacaoManutencaoDetalheSerializer,
     SolicitacaoManutencaoListSerializer,
@@ -72,6 +74,8 @@ class SolicitacaoManutencaoViewSet(ListModelMixin, GenericViewSet):
             return SolicitacaoManutencaoDetalheSerializer
         if self.action == "aprovar_solicitacao_pela_dre":
             return HistoricoAnaliseSolicitacaoSerializer
+        if self.action == "reprovar_solicitacao_pela_dre":
+            return HistoricoReprovacaoSolicitacaoSerializer
         return SolicitacaoManutencaoCriarEditarSerializer
 
     def _usuario_logado(self) -> Usuario | None:
@@ -269,6 +273,58 @@ class SolicitacaoManutencaoViewSet(ListModelMixin, GenericViewSet):
         Raises:
             NotAuthenticated: Se o usuário autenticado não for identificado.
         """
+        return self._analisar_solicitacao_pela_dre(
+            request, uuid, self.ue_service.aprovar
+        )
+
+    @action(
+        detail=False,
+        methods=["put"],
+        url_path=r"reprovar-solicitacao-pela-dre/(?P<uuid>[^/.]+)",
+        permission_classes=[PermissaoSolicitacoes, PermissaoPerfilDRE],
+    )
+    def reprovar_solicitacao_pela_dre(
+        self, request: Request, uuid: str
+    ) -> Response:
+        """Reprova uma solicitação pela DRE.
+
+        Args:
+            request: Requisição com os dados da análise.
+            uuid: UUID da solicitação a reprovar.
+
+        Returns:
+            Resposta com os dados da análise e a mensagem de confirmação.
+
+        Raises:
+            NotAuthenticated: Se o usuário autenticado não for identificado.
+        """
+        return self._analisar_solicitacao_pela_dre(
+            request, uuid, self.ue_service.reprovar
+        )
+
+    def _analisar_solicitacao_pela_dre(
+        self,
+        request: Request,
+        uuid: str,
+        analisar: Callable[
+            [dict[str, Any], dict[str, Any], Usuario], dict[str, Any]
+        ],
+    ) -> Response:
+        """Executa o fluxo comum de análise de uma solicitação pela DRE.
+
+        Args:
+            request: Requisição com os dados da análise.
+            uuid: UUID da solicitação analisada.
+            analisar: Método do serviço que registra a análise.
+
+        Returns:
+            Resposta com os dados da análise e a mensagem de confirmação.
+
+        Raises:
+            NotAuthenticated: Se o usuário autenticado não for identificado.
+            Http404: Se a solicitação não existir ou não estiver visível.
+            DRFValidationError: Se os dados da análise forem inválidos.
+        """
         usuario = self._usuario_logado()
         if usuario is None:
             raise NotAuthenticated(MSG_USUARIO_NAO_IDENTIFICADO)
@@ -277,12 +333,7 @@ class SolicitacaoManutencaoViewSet(ListModelMixin, GenericViewSet):
             raise Http404(MSG_SOLICITACAO_NAO_ENCONTRADA)
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        try:
-            resultado = self.ue_service.aprovar(
-                solicitacao, serializer.validated_data, usuario
-            )
-        except DjangoValidationError as exc:
-            raise DRFValidationError(exc.message_dict) from exc
+        resultado = analisar(solicitacao, serializer.validated_data, usuario)
         serializer.instance = resultado["analise"]
         return Response(
             {"dados": serializer.data, "detail": resultado["mensagem"]},
