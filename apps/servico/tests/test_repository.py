@@ -8,6 +8,10 @@ import pytest
 
 from apps.servico.models import Servico
 from apps.servico.repository.servico_repository import ServicoRepository
+from apps.solicitacao_manutencao.models import (
+    ServicoManutencao,
+    SolicitacaoManutencao,
+)
 from apps.usuarios.models.usuario import Usuario
 
 
@@ -230,3 +234,70 @@ class TestServicoRepository:
         mock_soft_delete.assert_called_once_with(
             usuario=usuario,
         )
+
+
+@pytest.mark.django_db
+class TestServicoRepositoryOrdemServico:
+    """Testa a consulta de vínculo do serviço com ordens de serviço."""
+
+    @staticmethod
+    def criar_solicitacao(unidade_educacional: Any, codigo: str) -> Any:
+        """Cria uma solicitação de manutenção."""
+        return SolicitacaoManutencao.objects.create(
+            codigo=codigo,
+            tipo_atendimento="urgente",
+            unidade_educacional=unidade_educacional,
+        )
+
+    @staticmethod
+    def vincular(servico: Servico, solicitacao: Any) -> Any:
+        """Inclui o serviço na solicitação."""
+        return ServicoManutencao.objects.create(
+            solicitacao_manutencao=solicitacao,
+            servico=servico,
+            local_reparo="Pátio",
+            descricao="Reparo.",
+        )
+
+    def test_nao_deve_considerar_vinculo_sem_ordem_de_servico(
+        self,
+        servico_cadastrado: Servico,
+    ) -> None:
+        """Serviço sem ordem de serviço não possui vínculo."""
+        assert ServicoRepository().possui_ordem_servico(
+            servico_cadastrado
+        ) is (False)
+
+    def test_deve_considerar_vinculo_com_ordem_de_servico(
+        self,
+        servico_cadastrado: Servico,
+        unidade_educacional_emef: Any,
+    ) -> None:
+        """Serviço incluído em uma solicitação possui vínculo."""
+        solicitacao = self.criar_solicitacao(unidade_educacional_emef, "S-1")
+        self.vincular(servico_cadastrado, solicitacao)
+
+        assert ServicoRepository().possui_ordem_servico(servico_cadastrado)
+
+    def test_deve_ignorar_solicitacao_excluida(
+        self,
+        servico_cadastrado: Servico,
+        unidade_educacional_emef: Any,
+    ) -> None:
+        """Solicitação excluída não impede a exclusão do serviço."""
+        solicitacao = self.criar_solicitacao(unidade_educacional_emef, "S-2")
+        self.vincular(servico_cadastrado, solicitacao)
+        solicitacao.soft_delete()
+
+        assert not ServicoRepository().possui_ordem_servico(servico_cadastrado)
+
+    def test_deve_ignorar_servico_de_manutencao_excluido(
+        self,
+        servico_cadastrado: Servico,
+        unidade_educacional_emef: Any,
+    ) -> None:
+        """Serviço removido da solicitação não impede a exclusão."""
+        solicitacao = self.criar_solicitacao(unidade_educacional_emef, "S-3")
+        self.vincular(servico_cadastrado, solicitacao).soft_delete()
+
+        assert not ServicoRepository().possui_ordem_servico(servico_cadastrado)
