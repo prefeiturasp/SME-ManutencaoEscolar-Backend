@@ -48,18 +48,18 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
         )
 
     @transaction.atomic
-    def aprovar(
+    def registrar_analise(
         self,
         solicitacao: dict[str, Any],
         dados: dict[str, Any],
         usuario: Usuario,
     ) -> dict[str, Any]:
-        """Aprova uma solicitação e registra a análise da DRE.
+        """Atualiza a solicitação e registra a análise da DRE.
 
         Args:
-            solicitacao: Dados da solicitação a aprovar.
+            solicitacao: Dados da solicitação analisada.
             dados: Campos da solicitação e da análise já validados.
-            usuario: Usuário responsável pela aprovação.
+            usuario: Usuário responsável pela análise.
 
         Returns:
             Dados da análise registrada.
