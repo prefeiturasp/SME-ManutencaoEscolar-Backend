@@ -11,6 +11,7 @@ from apps.escola.serializers.unidade_educacional_serializers import (
 from apps.servico.models import Servico
 from apps.solicitacao_manutencao.constants import (
     MSG_DECISAO_DRE_DEVE_SER_APROVADA,
+    MSG_DECISAO_DRE_DEVE_SER_REPROVADA,
     PerfisSolicitacao,
     SituacaoSolicitacao,
 )
@@ -212,6 +213,22 @@ class HistoricoAnaliseSolicitacaoSerializer(serializers.ModelSerializer):
             "data_alteracao",
         )
         read_only_fields = ("uuid", "usuario")
+
+
+class HistoricoReprovacaoSolicitacaoSerializer(
+    HistoricoAnaliseSolicitacaoSerializer
+):
+    """Valida e serializa a reprovação de uma solicitação pela DRE."""
+
+    decisao = serializers.ChoiceField(
+        choices=[
+            (
+                SituacaoSolicitacao.REPROVADA_DRE.value,
+                SituacaoSolicitacao.REPROVADA_DRE.label,
+            )
+        ],
+        error_messages={"invalid_choice": MSG_DECISAO_DRE_DEVE_SER_REPROVADA},
+    )
 
 
 class ServicoManutencaoDetalhesSerializer(serializers.ModelSerializer):
