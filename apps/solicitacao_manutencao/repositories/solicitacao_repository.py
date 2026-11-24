@@ -6,6 +6,7 @@ from django.db.models import QuerySet
 
 from apps.solicitacao_manutencao.models import (
     FotoLocalReparo,
+    HistoricoAnaliseSolicitacao,
     ServicoManutencao,
     SolicitacaoManutencao,
 )
@@ -66,6 +67,37 @@ class SolicitacaoManutencaoBaseRepository:
             .values(*campos)
             .first(),
         )
+
+    def obter_ultima_analise(self, solicitacao_id: int) -> dict[str, Any]:
+        """Consulta a análise mais recente registrada para a solicitação.
+
+        Args:
+            solicitacao_id: Identificador da solicitação.
+
+        Returns:
+            Dicionário com nome e username do usuário responsável pela
+            análise e as observações. Os valores são ``None`` quando não
+            houver análise registrada.
+        """
+        analise = (
+            HistoricoAnaliseSolicitacao.objects.filter(
+                solicitacao_manutencao_id=solicitacao_id
+            )
+            .order_by("-criado_em", "-id")
+            .values("usuario__nome", "usuario__username", "observacoes")
+            .first()
+        )
+        if analise is None:
+            return {
+                "nome_usuario": None,
+                "username": None,
+                "observacoes": None,
+            }
+        return {
+            "nome_usuario": analise["usuario__nome"],
+            "username": analise["usuario__username"],
+            "observacoes": analise["observacoes"],
+        }
 
     def _atualizar_campos(
         self,
