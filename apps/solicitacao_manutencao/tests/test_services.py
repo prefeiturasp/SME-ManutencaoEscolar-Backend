@@ -123,6 +123,81 @@ def test_lista_e_detalha_solicitacoes_para_usuario_dre(
     assert [item["codigo"] for item in resultado] == ["dre-service"]
     assert detalhes is not None
     assert detalhes["uuid"] == solicitacao.uuid
+    assert "nome_usuario" not in detalhes
+    assert "username" not in detalhes
+    assert "observacoes" not in detalhes
+
+
+def test_detalha_solicitacao_com_ultima_analise_para_usuario_ue(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ue: Usuario,
+    usuario_ativo: Usuario,
+    historico_responsavel: HistoricoResponsavel,
+) -> None:
+    """Inclui os dados da análise mais recente para o perfil UE."""
+    usuario_ue.username = historico_responsavel.responsavel.registro_funcional
+    usuario_ue.save(update_fields=["username"])
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="ue-service",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        criado_por=usuario_ue,
+        situacao=SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
+    )
+    HistoricoAnaliseSolicitacao.objects.create(
+        solicitacao_manutencao=solicitacao,
+        usuario=usuario_ue,
+        decisao=SituacaoSolicitacao.REPROVADA_DRE,
+        observacoes="Primeira análise.",
+    )
+    HistoricoAnaliseSolicitacao.objects.create(
+        solicitacao_manutencao=solicitacao,
+        usuario=usuario_ativo,
+        decisao=SituacaoSolicitacao.APROVADA_DRE,
+        observacoes="Última análise.",
+    )
+
+    detalhes = SolicitacaoManutencaoService().get_detalhes_solicitacao(
+        usuario_ue, str(solicitacao.uuid)
+    )
+
+    assert detalhes is not None
+    assert detalhes["nome_usuario"] == usuario_ativo.nome
+    assert detalhes["username"] == usuario_ativo.username
+    assert detalhes["observacoes"] == "Última análise."
+
+
+def test_detalha_solicitacao_sem_analise_para_ue_fora_de_revisao(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ue: Usuario,
+    usuario_ativo: Usuario,
+    historico_responsavel: HistoricoResponsavel,
+) -> None:
+    """Omite a análise para UE quando a solicitação não está em revisão."""
+    usuario_ue.username = historico_responsavel.responsavel.registro_funcional
+    usuario_ue.save(update_fields=["username"])
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="ue-service-aprovada",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        criado_por=usuario_ue,
+        situacao=SituacaoSolicitacao.APROVADA_DRE,
+    )
+    HistoricoAnaliseSolicitacao.objects.create(
+        solicitacao_manutencao=solicitacao,
+        usuario=usuario_ativo,
+        decisao=SituacaoSolicitacao.APROVADA_DRE,
+        observacoes="Aprovada.",
+    )
+
+    detalhes = SolicitacaoManutencaoService().get_detalhes_solicitacao(
+        usuario_ue, str(solicitacao.uuid)
+    )
+
+    assert detalhes is not None
+    assert "nome_usuario" not in detalhes
+    assert "username" not in detalhes
+    assert "observacoes" not in detalhes
 
 
 def test_inicializar_com_dependencias_informadas() -> None:

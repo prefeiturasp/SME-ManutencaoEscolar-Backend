@@ -43,6 +43,22 @@ _SOLICITACOES_LISTAGEM_RESPONSE = forced_singular_serializer(
     _SOLICITACOES_LISTAGEM_SERIALIZER.__class__
 )
 
+
+class SolicitacaoManutencaoDetalheRespostaSerializer(
+    SolicitacaoManutencaoDetalheSerializer
+):
+    """Documenta a resposta de detalhes com os campos opcionais da análise.
+
+    Os campos da análise só são retornados para o perfil UE quando a
+    solicitação está em ``necessidade_revisao_ue``; por isso não constam
+    como obrigatórios no schema.
+    """
+
+    nome_usuario = serializers.CharField(required=False, allow_null=True)
+    username = serializers.CharField(required=False, allow_null=True)
+    observacoes = serializers.CharField(required=False, allow_null=True)
+
+
 _CHOICE_SERIALIZER = inline_serializer(
     name="SolicitacaoManutencaoChoice",
     fields={
@@ -211,6 +227,14 @@ _SOLICITACAO_DETALHE_EXEMPLO: dict[str, Any] = {
     ],
 }
 
+_SOLICITACAO_DETALHE_REVISAO_UE_EXEMPLO: dict[str, Any] = {
+    **_SOLICITACAO_DETALHE_EXEMPLO,
+    "situacao": "necessidade_revisao_ue",
+    "nome_usuario": "Maria da Silva",
+    "username": "1234567",
+    "observacoes": "Informe o local exato do reparo.",
+}
+
 _ANALISE_DRE_EXEMPLO_ENTRADA: dict[str, Any] = {
     "decisao": "aprovada_dre",
     "observacoes": "Serviço necessário.",
@@ -330,11 +354,15 @@ SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
         summary="Busca uma solicitação de manutenção",
         description=(
             "Retorna os dados de uma solicitação pelo UUID. A visibilidade "
-            "segue as mesmas regras da listagem para cada perfil."
+            "segue as mesmas regras da listagem para cada perfil. Para o "
+            "perfil UE, quando a situação for `necessidade_revisao_ue`, "
+            "inclui os dados da análise mais recente: `nome_usuario`, "
+            "`username` e `observacoes`. Nos demais casos, esses campos "
+            "não são retornados."
         ),
         operation_id="buscarSolicitacaoManutencao",
         responses={
-            200: SolicitacaoManutencaoDetalheSerializer,
+            200: SolicitacaoManutencaoDetalheRespostaSerializer,
             401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
             404: OpenApiResponse(description=_SOLICITACAO_NAO_ENCONTRADA),
             500: OpenApiResponse(description=_ERRO_SERVIDOR),
@@ -345,7 +373,13 @@ SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
                 response_only=True,
                 status_codes=["200"],
                 value=_SOLICITACAO_DETALHE_EXEMPLO,
-            )
+            ),
+            OpenApiExample(
+                name="Detalhes da solicitação em revisão pela UE",
+                response_only=True,
+                status_codes=["200"],
+                value=_SOLICITACAO_DETALHE_REVISAO_UE_EXEMPLO,
+            ),
         ],
     ),
     unidade_cria_solicitacao=extend_schema(

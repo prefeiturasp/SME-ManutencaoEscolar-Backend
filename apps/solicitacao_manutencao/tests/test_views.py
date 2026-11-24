@@ -499,6 +499,39 @@ def test_busca_solicitacao_por_uuid(
     }
 
 
+def test_ue_recebe_dados_da_ultima_analise_no_detalhe(
+    api_cliente_ue: APIClient,
+    unidade_educacional_emef: Any,
+    usuario_ue: Usuario,
+    usuario_ativo: Usuario,
+    historico_responsavel: HistoricoResponsavel,
+) -> None:
+    """Inclui usuário e observações da última análise para o perfil UE."""
+    usuario_ue.username = historico_responsavel.responsavel.registro_funcional
+    usuario_ue.save(update_fields=["username"])
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="0000010",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        criado_por=usuario_ue,
+        situacao=SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
+    )
+    HistoricoAnaliseSolicitacao.objects.create(
+        solicitacao_manutencao=solicitacao,
+        usuario=usuario_ativo,
+        decisao=SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
+        observacoes="Serviço precisa de revisão.",
+    )
+
+    resposta = api_cliente_ue.get(URL_SOLICITACAO.format(solicitacao.uuid))
+
+    assert resposta.status_code == status.HTTP_200_OK
+    dados = resposta.json()
+    assert dados["nome_usuario"] == usuario_ativo.nome
+    assert dados["username"] == usuario_ativo.username
+    assert dados["observacoes"] == "Serviço precisa de revisão."
+
+
 def test_ue_nao_pode_consultar_solicitacao_fora_do_escopo(
     api_cliente_ue: APIClient,
     unidade_educacional_emef: Any,
