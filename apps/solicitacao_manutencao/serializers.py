@@ -252,6 +252,11 @@ class SolicitacaoManutencaoDetalheSerializer(serializers.ModelSerializer):
         source="get_solicitante_display", read_only=True
     )
 
+    # Presentes apenas para o perfil UE; omitidos quando ausentes nos dados.
+    nome_usuario = serializers.CharField(read_only=True)
+    username = serializers.CharField(read_only=True)
+    observacoes = serializers.CharField(read_only=True)
+
     def get_unidade_educacional(
         self, obj: dict[str, Any] | SolicitacaoManutencao
     ) -> dict[str, Any]:
@@ -300,4 +305,7 @@ class SolicitacaoManutencaoDetalheSerializer(serializers.ModelSerializer):
             "fase",
             "servicos",
             "solicitante",
+            "nome_usuario",
+            "username",
+            "observacoes",
         )
