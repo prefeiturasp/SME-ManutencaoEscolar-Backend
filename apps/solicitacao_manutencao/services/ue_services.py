@@ -8,6 +8,7 @@ from django.db import transaction
 from apps.core.services.anexo_service import AnexoService
 from apps.solicitacao_manutencao.constants import (
     MSG_SOLICITACAO_APROVADA_DRE,
+    MSG_SOLICITACAO_REPROVADA_DRE,
     PerfisSolicitacao,
 )
 from apps.solicitacao_manutencao.models import (
@@ -192,21 +193,66 @@ class SolicitacaoManutencaoUeService:
         Returns:
             Dicionário com os dados da análise registrada (`analise`) e a
             mensagem de confirmação da aprovação (`mensagem`).
-
-        Raises:
-            ValidationError: Se a solicitação não aguardar análise da DRE.
         """
-        validar_situacao_editavel(
-            solicitacao, [SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE]
+        return self._registrar_analise_pela_dre(
+            solicitacao,
+            registrar_envio(
+                dados, SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+            ),
+            usuario,
+            MSG_SOLICITACAO_APROVADA_DRE,
         )
-        dados = registrar_envio(
-            dados, SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+
+    def reprovar(
+        self,
+        solicitacao: dict[str, Any],
+        dados: dict[str, Any],
+        usuario: Usuario,
+    ) -> dict[str, Any]:
+        """Reprova uma solicitação pela DRE.
+
+        Args:
+            solicitacao: Solicitação a ser reprovada.
+            dados: Dados validados da análise.
+            usuario: Usuário responsável pela reprovação.
+
+        Returns:
+            Dicionário com os dados da análise registrada (`analise`) e a
+            mensagem de confirmação da reprovação (`mensagem`).
+        """
+        return self._registrar_analise_pela_dre(
+            solicitacao,
+            {**dados, "situacao": SituacaoSolicitacao.REPROVADA_DRE},
+            usuario,
+            MSG_SOLICITACAO_REPROVADA_DRE,
         )
-        analise = self.dre_repository.aprovar(solicitacao, dados, usuario)
-        mensagem = MSG_SOLICITACAO_APROVADA_DRE.format(
-            codigo=solicitacao["codigo"]
+
+    def _registrar_analise_pela_dre(
+        self,
+        solicitacao: dict[str, Any],
+        dados: dict[str, Any],
+        usuario: Usuario,
+        mensagem: str,
+    ) -> dict[str, Any]:
+        """Registra a análise da DRE na solicitação.
+
+        Args:
+            solicitacao: Solicitação analisada.
+            dados: Dados da análise e da nova situação da solicitação.
+            usuario: Usuário responsável pela análise.
+            mensagem: Mensagem de confirmação com o marcador `{codigo}`.
+
+        Returns:
+            Dicionário com os dados da análise registrada (`analise`) e a
+            mensagem de confirmação (`mensagem`).
+        """
+        analise = self.dre_repository.registrar_analise(
+            solicitacao, dados, usuario
         )
-        return {"analise": analise, "mensagem": mensagem}
+        return {
+            "analise": analise,
+            "mensagem": mensagem.format(codigo=solicitacao["codigo"]),
+        }
 
     def _sincronizar_servicos(
         self,

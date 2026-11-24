@@ -11,6 +11,7 @@ from apps.core.services.anexo_service import AnexoService
 from apps.escola.models import HistoricoResponsavel, Unidadeeducacional
 from apps.solicitacao_manutencao.constants import (
     MSG_SOLICITACAO_APROVADA_DRE,
+    MSG_SOLICITACAO_REPROVADA_DRE,
     SituacaoSolicitacao,
 )
 from apps.solicitacao_manutencao.models import (
@@ -503,25 +504,39 @@ def test_aprovar_registra_analise_e_envia_para_gme_sme(
     )
 
 
-def test_dre_nao_analisa_solicitacao_fora_da_situacao_editavel(
+def test_reprovar_registra_analise_e_reprova_solicitacao(
     unidade_educacional_emef: Unidadeeducacional,
     usuario_ativo: Usuario,
 ) -> None:
-    """Rejeita a análise de solicitação que não aguarda análise da DRE."""
+    """Registra a reprovação da DRE e altera a situação da solicitação."""
     solicitacao = SolicitacaoManutencao.objects.create(
-        codigo="dre-servico-2",
+        codigo="dre-servico-3",
         tipo_atendimento="comum",
         unidade_educacional=unidade_educacional_emef,
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
     )
-    service = SolicitacaoManutencaoUeService()
 
-    with pytest.raises(ValidationError, match="Aguardando Análise da DRE"):
-        service.aprovar(
-            {"id": solicitacao.id, "situacao": solicitacao.situacao},
-            {"decisao": SituacaoSolicitacao.APROVADA_DRE},
-            usuario_ativo,
-        )
+    resultado = SolicitacaoManutencaoUeService().reprovar(
+        {
+            "id": solicitacao.id,
+            "codigo": solicitacao.codigo,
+            "situacao": solicitacao.situacao,
+        },
+        {
+            "decisao": SituacaoSolicitacao.REPROVADA_DRE,
+            "observacoes": "Não procede.",
+        },
+        usuario_ativo,
+    )
 
-    assert not HistoricoAnaliseSolicitacao.objects.filter(
+    solicitacao.refresh_from_db()
+    analise = HistoricoAnaliseSolicitacao.objects.get(
         solicitacao_manutencao=solicitacao
-    ).exists()
+    )
+    assert resultado["analise"]["decisao"] == SituacaoSolicitacao.REPROVADA_DRE
+    assert analise.observacoes == "Não procede."
+    assert solicitacao.situacao == SituacaoSolicitacao.REPROVADA_DRE
+    assert solicitacao.data_envio is None
+    assert resultado["mensagem"] == MSG_SOLICITACAO_REPROVADA_DRE.format(
+        codigo=solicitacao.codigo
+    )

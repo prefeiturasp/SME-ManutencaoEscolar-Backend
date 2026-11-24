@@ -334,7 +334,7 @@ def test_dre_cria_analise_ao_aprovar_solicitacao(
         situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
     )
 
-    resultado = SolicitacaoManutencaoDreRepository().aprovar(
+    resultado = SolicitacaoManutencaoDreRepository().registrar_analise(
         {"id": solicitacao.id},
         {
             "decisao": SituacaoSolicitacao.APROVADA_DRE,
@@ -377,13 +377,13 @@ def test_dre_registra_novo_historico_a_cada_analise(
         situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
     )
     repositorio = SolicitacaoManutencaoDreRepository()
-    primeira = repositorio.aprovar(
+    primeira = repositorio.registrar_analise(
         {"id": solicitacao.id},
         {"decisao": SituacaoSolicitacao.APROVADA_DRE},
         usuario_ativo,
     )
 
-    segunda = repositorio.aprovar(
+    segunda = repositorio.registrar_analise(
         {"id": solicitacao.id},
         {"decisao": SituacaoSolicitacao.REPROVADA_DRE},
         usuario_ue,
