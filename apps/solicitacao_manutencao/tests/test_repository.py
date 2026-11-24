@@ -676,3 +676,59 @@ def test_obtem_ultimo_codigo_retorna_dict_vazio_sem_solicitacoes() -> None:
     ultimo_codigo = SolicitacaoManutencaoUeRepository().obter_ultimo_codigo()
 
     assert ultimo_codigo == {}
+
+
+def test_obtem_ultima_analise_da_solicitacao(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ativo: Usuario,
+    usuario_ue: Usuario,
+) -> None:
+    """Retorna usuário e observações da análise mais recente."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="ultima-analise",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+    )
+    HistoricoAnaliseSolicitacao.objects.create(
+        solicitacao_manutencao=solicitacao,
+        usuario=usuario_ue,
+        decisao=SituacaoSolicitacao.REPROVADA_DRE,
+        observacoes="Primeira análise.",
+    )
+    HistoricoAnaliseSolicitacao.objects.create(
+        solicitacao_manutencao=solicitacao,
+        usuario=usuario_ativo,
+        decisao=SituacaoSolicitacao.APROVADA_DRE,
+        observacoes="Última análise.",
+    )
+
+    resultado = SolicitacaoManutencaoUeRepository().obter_ultima_analise(
+        solicitacao.id
+    )
+
+    assert resultado == {
+        "nome_usuario": usuario_ativo.nome,
+        "username": usuario_ativo.username,
+        "observacoes": "Última análise.",
+    }
+
+
+def test_obtem_ultima_analise_vazia_quando_nao_ha_historico(
+    unidade_educacional_emef: Unidadeeducacional,
+) -> None:
+    """Retorna valores nulos quando a solicitação não possui análise."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="sem-analise",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+    )
+
+    resultado = SolicitacaoManutencaoUeRepository().obter_ultima_analise(
+        solicitacao.id
+    )
+
+    assert resultado == {
+        "nome_usuario": None,
+        "username": None,
+        "observacoes": None,
+    }
