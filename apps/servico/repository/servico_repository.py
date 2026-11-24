@@ -40,6 +40,26 @@ class ServicoRepository:
 
         return queryset.exists()
 
+    def possui_ordem_servico(self, servico: Servico) -> bool:
+        """Verifica se o serviço está vinculado a uma ordem de serviço.
+
+        Considera apenas os serviços de manutenção ativos, isto é, que não
+        foram excluídos logicamente, e que pertencem a solicitações também
+        não excluídas. Esses models não possuem campo ``ativo``: o estado
+        ativo é definido por ``deletado_em`` nulo.
+
+        Args:
+            servico: Serviço cujo vínculo será consultado.
+
+        Returns:
+            True se existir ao menos uma ordem de serviço com o serviço;
+            caso contrário, False.
+        """
+        return servico.servicos_manutencao.filter(
+            deletado_em__isnull=True,
+            solicitacao_manutencao__deletado_em__isnull=True,
+        ).exists()
+
     def criar(
         self,
         dados: dict[str, Any],

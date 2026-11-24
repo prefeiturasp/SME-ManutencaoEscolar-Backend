@@ -3,7 +3,10 @@
 from typing import Any
 
 from apps.servico.constants import ServicoErrorMessages
-from apps.servico.exceptions import ServicoJaCadastradoError
+from apps.servico.exceptions import (
+    ServicoJaCadastradoError,
+    ServicoVinculadoError,
+)
 from apps.servico.models import Servico
 from apps.servico.repository.servico_repository import ServicoRepository
 from apps.usuarios.models.usuario import Usuario
@@ -61,7 +64,7 @@ class ServicoService:
         model_servico: Servico,
         usuario: Usuario,
     ) -> tuple[int, dict[str, int]]:
-        """Realiza a exclusão lógica de um serviço.
+        """Realiza a exclusão lógica de um serviço sem ordem de serviço.
 
         Registra o usuário responsável e delega a exclusão lógica ao
         repositório.
@@ -73,7 +76,17 @@ class ServicoService:
         Returns:
             Tupla contendo a quantidade de registros deletados e um
             dicionário com a quantidade de exclusões por tipo de objeto.
+
+        Raises:
+            ServicoVinculadoError: Se o serviço estiver vinculado a uma
+                ordem de serviço.
         """
+        if self.repository.possui_ordem_servico(model_servico):
+            raise ServicoVinculadoError(
+                title=ServicoErrorMessages.SERVICO_VINCULADO_TITULO,
+                detail=ServicoErrorMessages.SERVICO_VINCULADO,
+            )
+
         return self.repository.deletar(usuario, model_servico)
 
     def atualizar(

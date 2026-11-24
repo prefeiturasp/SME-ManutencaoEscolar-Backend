@@ -187,6 +187,26 @@ SERVICO_SCHEMA = extend_schema_view(
             204: OpenApiResponse(
                 description="Serviço excluído com sucesso",
             ),
+            400: OpenApiResponse(
+                description=(
+                    "Serviço vinculado a uma ordem de serviço, não pode "
+                    "ser excluído"
+                ),
+                examples=[
+                    OpenApiExample(
+                        "Serviço vinculado",
+                        value={
+                            "title": "Não é possível excluir o serviço",
+                            "detail": (
+                                "Este serviço não pode ser excluído, pois "
+                                "possui vínculo com uma ordem de serviço. "
+                                "Você pode inativar o cadastro para ele não "
+                                "ser mais utilizado."
+                            ),
+                        },
+                    ),
+                ],
+            ),
             401: OpenApiResponse(
                 description=_CREDENCIAIS_INVALIDAS,
             ),
