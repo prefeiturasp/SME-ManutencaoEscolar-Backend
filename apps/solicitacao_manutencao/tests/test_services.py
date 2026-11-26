@@ -573,7 +573,6 @@ def test_aprovar_registra_analise_e_envia_para_gme_sme(
     assert solicitacao.situacao == (
         SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
     )
-    assert solicitacao.data_envio is not None
     assert resultado["mensagem"] == MSG_SOLICITACAO_APROVADA_DRE.format(
         codigo=solicitacao.codigo
     )

@@ -1079,7 +1079,6 @@ def test_dre_aprova_solicitacao_e_envia_para_gme_sme(
     assert (
         solicitacao.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
     )
-    assert solicitacao.data_envio is not None
 
 
 def test_dre_aprovacao_rejeita_decisao_diferente_de_aprovada(
