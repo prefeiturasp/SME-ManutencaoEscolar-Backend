@@ -200,9 +200,10 @@ class SolicitacaoManutencaoUeService:
         """
         resultado = self._registrar_analise_pela_dre(
             solicitacao,
-            registrar_envio(
-                dados, SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
-            ),
+            {
+                **dados,
+                "situacao": SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
+            },
             usuario,
             MSG_SOLICITACAO_APROVADA_DRE,
         )
@@ -213,6 +214,7 @@ class SolicitacaoManutencaoUeService:
         )
         return resultado
 
+    @transaction.atomic
     def reprovar(
         self,
         solicitacao: dict[str, Any],
@@ -220,6 +222,9 @@ class SolicitacaoManutencaoUeService:
         usuario: Usuario,
     ) -> dict[str, Any]:
         """Reprova uma solicitação pela DRE.
+
+        Após a confirmação da transação, notifica por e-mail o usuário UE
+        que registrou a solicitação.
 
         Args:
             solicitacao: Solicitação a ser reprovada.
@@ -230,12 +235,18 @@ class SolicitacaoManutencaoUeService:
             Dicionário com os dados da análise registrada (`analise`) e a
             mensagem de confirmação da reprovação (`mensagem`).
         """
-        return self._registrar_analise_pela_dre(
+        resultado = self._registrar_analise_pela_dre(
             solicitacao,
             {**dados, "situacao": SituacaoSolicitacao.REPROVADA_DRE},
             usuario,
             MSG_SOLICITACAO_REPROVADA_DRE,
         )
+        transaction.on_commit(
+            lambda: self.notificacao_service.notificar_reprovacao_dre(
+                solicitacao["id"], resultado["analise"], usuario
+            )
+        )
+        return resultado
 
     def _registrar_analise_pela_dre(
         self,

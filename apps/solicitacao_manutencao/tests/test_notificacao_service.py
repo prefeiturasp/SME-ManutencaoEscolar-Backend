@@ -461,28 +461,150 @@ def test_falha_no_envio_da_aprovacao_e_registrada_sem_interromper(
     )
 
 
-def test_reprovacao_pela_dre_nao_envia_e_mail_de_aprovacao(
-    solicitacao_aguardando_dre: SolicitacaoManutencao,
-    gestor_dre: Usuario,
-    celery_sincrono: None,
-    django_capture_on_commit_callbacks: Any,
-) -> None:
-    """Não dispara o e-mail de aprovação ao reprovar a solicitação."""
-    with django_capture_on_commit_callbacks(execute=True):
-        SolicitacaoManutencaoUeService().reprovar(
+TEMPLATE_REPROVACAO = "solicitacao_manutencao/solicitacao_reprovada_dre.html"
+
+
+def _reprovar(
+    solicitacao: SolicitacaoManutencao,
+    reprovador: Usuario,
+    capture: Any,
+    observacoes: str = "Fora do escopo.",
+) -> dict[str, Any]:
+    with capture(execute=True):
+        return SolicitacaoManutencaoUeService().reprovar(
             {
-                "id": solicitacao_aguardando_dre.id,
-                "codigo": solicitacao_aguardando_dre.codigo,
-                "situacao": solicitacao_aguardando_dre.situacao,
+                "id": solicitacao.id,
+                "codigo": solicitacao.codigo,
+                "situacao": solicitacao.situacao,
             },
             {
                 "decisao": SituacaoSolicitacao.REPROVADA_DRE,
-                "observacoes": "Fora do escopo.",
+                "observacoes": observacoes,
             },
-            gestor_dre,
+            reprovador,
         )
 
+
+@override_settings(FRONTEND_URL="https://comapre.exemplo.gov.br/")
+def test_reprovacao_pela_dre_envia_e_mail_ao_solicitante_ue(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    usuario_ue: Usuario,
+    celery_sincrono: None,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    """Envia ao usuário UE o e-mail de reprovação com os dados da história."""
+    resultado = _reprovar(
+        solicitacao_aguardando_dre,
+        gestor_dre,
+        django_capture_on_commit_callbacks,
+    )
+
+    assert len(mail.outbox) == 1
+    email = mail.outbox[0]
+    assert email.subject == (
+        "Solicitação de manutenção escolar nº 0000009 REPROVADA"
+    )
+    assert email.to == [usuario_ue.email]
+    html = str(email.alternatives[0][0])
+    data_registro = timezone.localtime(solicitacao_aguardando_dre.criado_em)
+    data_alteracao = timezone.localtime(resultado["analise"]["criado_em"])
+    assert f"Prezado(a) Maria Diretora - RF{usuario_ue.username}," in html
+    assert "foi <strong>REPROVADA</strong>." in html
+    assert "APROVADA" not in html
+    assert "Número da Solicitação:</strong> 0000009" in html
+    assert (
+        "Data de registro da Solicitação:</strong> "
+        f"{data_registro.strftime('%d/%m/%Y')}"
+    ) in html
+    assert "Grau de Urgência:</strong> Urgente" in html
+    assert "Unidade Escolar (UE):</strong> EMEF ESCOLA TESTE" in html
+    assert (
+        f"Solicitante:</strong> Maria Diretora - RF {usuario_ue.username}</li>"
+    ) in html
+    assert (
+        "Usuário DRE responsável pela aprovação:</strong> "
+        "Ana Gestora - RF 1234567"
+    ) in html
+    assert (
+        "Data da alteração de situação:</strong> "
+        f"{data_alteracao.strftime('%d/%m/%Y')}"
+    ) in html
+    assert f"Hora:</strong> {data_alteracao.strftime('%H:%M')}" in html
+    assert (
+        "Observações da situação de reprovação:</strong> Fora do escopo."
+    ) in html
+    assert (
+        'href="https://comapre.exemplo.gov.br/solicitacao_manutencao/'
+        f'visualizar/{solicitacao_aguardando_dre.uuid}"'
+    ) in html
+    assert ">AQUI</a>" in html
+    assert "Mensagem automática. Por favor, não responda" in html
+
+
+def test_reprovacao_nao_envia_e_mail_sem_e_mail_do_solicitante(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    usuario_ue: Usuario,
+    celery_sincrono: None,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    """Não envia e-mail de reprovação quando o solicitante não tem e-mail."""
+    usuario_ue.email = ""
+    usuario_ue.save(update_fields=["email"])
+
+    _reprovar(
+        solicitacao_aguardando_dre,
+        gestor_dre,
+        django_capture_on_commit_callbacks,
+    )
+
     assert mail.outbox == []
+
+
+def test_falha_no_envio_da_reprovacao_e_registrada_sem_interromper(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Registra o erro de envio da reprovação sem propagar a exceção."""
+    service = NotificacaoSolicitacaoService(
+        email_service=_EmailServiceComFalha  # type: ignore[arg-type]
+    )
+
+    notificacao_service.logger.addHandler(caplog.handler)
+    try:
+        service.notificar_reprovacao_dre(
+            solicitacao_aguardando_dre.id,
+            {"data_alteracao": timezone.now(), "observacoes": None},
+            gestor_dre,
+        )
+    finally:
+        notificacao_service.logger.removeHandler(caplog.handler)
+
+    assert (
+        "Erro ao enviar e-mail de reprovação da solicitação '0000009'."
+        in caplog.text
+    )
+
+
+def test_template_de_reprovacao_exibe_rf_dos_usuarios() -> None:
+    """Exibe o RF do solicitante e do responsável DRE quando informados."""
+    html = render_to_string(
+        TEMPLATE_REPROVACAO,
+        {
+            "nome_responsavel": "Maria Diretora",
+            "rf_responsavel": "7654321",
+            "solicitante": "Maria Diretora",
+            "rf_solicitante": "7654321",
+            "aprovador": "Ana Gestora",
+            "rf_aprovador": "1234567",
+        },
+    )
+
+    assert "Prezado(a) Maria Diretora - RF7654321," in html
+    assert "Solicitante:</strong> Maria Diretora - RF 7654321" in html
+    assert "aprovação:</strong> Ana Gestora - RF 1234567" in html
 
 
 def test_template_de_aprovacao_exibe_rf_dos_usuarios() -> None:

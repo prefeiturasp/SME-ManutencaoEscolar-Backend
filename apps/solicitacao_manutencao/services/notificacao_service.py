@@ -29,6 +29,9 @@ class NotificacaoSolicitacaoService:
     template_aprovacao_dre = (
         "solicitacao_manutencao/solicitacao_aprovada_dre.html"
     )
+    template_reprovacao_dre = (
+        "solicitacao_manutencao/solicitacao_reprovada_dre.html"
+    )
 
     def __init__(
         self,
@@ -68,6 +71,60 @@ class NotificacaoSolicitacaoService:
             analise: Dados da análise registrada pela DRE.
             aprovador: Usuário DRE responsável pela aprovação.
         """
+        self._notificar_analise_dre(
+            solicitacao_id,
+            analise,
+            aprovador,
+            template=self.template_aprovacao_dre,
+            assunto="Solicitação de manutenção escolar {codigo} APROVADA!",
+            descricao="aprovação",
+        )
+
+    def notificar_reprovacao_dre(
+        self,
+        solicitacao_id: int,
+        analise: dict[str, Any],
+        reprovador: Usuario,
+    ) -> None:
+        """Avisa o usuário UE que a DRE reprovou a solicitação.
+
+        O e-mail é enviado ao usuário que registrou a solicitação. Sem
+        e-mail cadastrado, apenas registra um aviso. Uma falha no envio é
+        registrada e não interrompe o fluxo de quem reprovou.
+
+        Args:
+            solicitacao_id: Identificador da solicitação reprovada.
+            analise: Dados da análise registrada pela DRE.
+            reprovador: Usuário DRE responsável pela reprovação.
+        """
+        self._notificar_analise_dre(
+            solicitacao_id,
+            analise,
+            reprovador,
+            template=self.template_reprovacao_dre,
+            assunto="Solicitação de manutenção escolar nº {codigo} REPROVADA",
+            descricao="reprovação",
+        )
+
+    def _notificar_analise_dre(
+        self,
+        solicitacao_id: int,
+        analise: dict[str, Any],
+        responsavel: Usuario,
+        template: str,
+        assunto: str,
+        descricao: str,
+    ) -> None:
+        """Envia ao usuário UE o e-mail sobre a análise feita pela DRE.
+
+        Args:
+            solicitacao_id: Identificador da solicitação analisada.
+            analise: Dados da análise registrada pela DRE.
+            responsavel: Usuário DRE responsável pela análise.
+            template: Template do corpo do e-mail.
+            assunto: Assunto do e-mail com o marcador `{codigo}`.
+            descricao: Descrição da análise usada nos registros de log.
+        """
         dados = self.solicitacao_repository.obter_dados_notificacao(
             solicitacao_id
         )
@@ -90,8 +147,8 @@ class NotificacaoSolicitacaoService:
             "unidade": dados["unidade"],
             "solicitante": dados["nome_solicitante"],
             "rf_solicitante": dados["rf_solicitante"],
-            "aprovador": aprovador.nome,
-            "rf_aprovador": aprovador.username,
+            "aprovador": responsavel.nome,
+            "rf_aprovador": responsavel.username,
             "data": data_alteracao.strftime(FORMATO_DATA),
             "hora": data_alteracao.strftime("%H:%M"),
             "observacoes": analise.get("observacoes") or "",
@@ -99,17 +156,15 @@ class NotificacaoSolicitacaoService:
         }
         try:
             self.email_service.enviar(
-                assunto=(
-                    f"Solicitação de manutenção escolar {dados['codigo']} "
-                    "APROVADA!"
-                ),
-                template=self.template_aprovacao_dre,
+                assunto=assunto.format(codigo=dados["codigo"]),
+                template=template,
                 contexto=contexto,
                 destinatarios=[dados["email_solicitante"]],
             )
         except Exception:
             logger.exception(
-                "Erro ao enviar e-mail de aprovação da solicitação '%s'.",
+                "Erro ao enviar e-mail de %s da solicitação '%s'.",
+                descricao,
                 dados["codigo"],
             )
 
