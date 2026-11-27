@@ -4,6 +4,8 @@ from django.db import models
 
 ENDPOINT_CARGOS_EOL = "/cargos"
 
+REGEX_EMAIL_VAZIO = r"^\s*$"
+
 
 class PerfilAcesso(models.TextChoices):
     """Perfis de acesso disponíveis no sistema."""

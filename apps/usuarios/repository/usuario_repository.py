@@ -6,7 +6,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 
 from apps.escola.models import HistoricoResponsavel
-from apps.usuarios.constants import PerfilAcesso
+from apps.usuarios.constants import REGEX_EMAIL_VAZIO, PerfilAcesso
 from apps.usuarios.exceptions import (
     UsuarioNaoEncontradoError,
 )
@@ -259,10 +259,29 @@ class UsuarioRepository:
                 cargo__perfil=PerfilAcesso.DRE,
                 diretoria_regional_id=diretoria_regional_id,
             )
-            .exclude(email__regex=r"^\s*$")
+            .exclude(email__regex=REGEX_EMAIL_VAZIO)
             .values("nome", "email", "registro_funcional")
         )
         return cast(list[dict[str, Any]], list(gestores))
+
+    @staticmethod
+    def listar_usuarios_gme_sme() -> list[dict[str, Any]]:
+        """Lista os usuários GME/SME ativos com e-mail cadastrado.
+
+        Returns:
+            Lista com ``nome``, ``email`` e ``registro_funcional`` dos
+            usuários com perfil GME/SME, ordenada por nome.
+        """
+        usuarios = (
+            Usuario.objects.filter(
+                is_active=True,
+                cargo__perfil=PerfilAcesso.SME,
+            )
+            .exclude(email__regex=REGEX_EMAIL_VAZIO)
+            .order_by("nome")
+            .values("nome", "email", "registro_funcional")
+        )
+        return cast(list[dict[str, Any]], list(usuarios))
 
     @staticmethod
     def listar_usuarios_ue(
@@ -291,7 +310,7 @@ class UsuarioRepository:
                 cargo__perfil=PerfilAcesso.UE,
                 username__in=registros_funcionais,
             )
-            .exclude(email__regex=r"^\s*$")
+            .exclude(email__regex=REGEX_EMAIL_VAZIO)
             .order_by("nome")
             .values("nome", "email", "username")
         )
