@@ -474,6 +474,19 @@ SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
             ),
         ],
     ),
+    unidade_deleta_solicitacao=extend_schema(
+        tags=[_TAG_SOLICITACAO],
+        summary="Exclui uma solicitação de manutenção",
+        description=(
+            "Realiza a exclusão lógica de uma solicitação visível à UE."
+        ),
+        responses={
+            204: OpenApiResponse(description="Solicitação excluída."),
+            401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
+            403: OpenApiResponse(description=_SOMENTE_PERFIL_UE),
+            404: OpenApiResponse(description=_SOLICITACAO_NAO_ENCONTRADA),
+        },
+    ),
     unidade_edita_solicitacao=extend_schema(
         tags=[_TAG_SOLICITACAO],
         summary="Edita uma solicitação de manutenção",

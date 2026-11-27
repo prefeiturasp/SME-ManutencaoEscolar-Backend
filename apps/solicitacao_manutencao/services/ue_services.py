@@ -72,6 +72,27 @@ class SolicitacaoManutencaoUeService:
             notificacao_service or NotificacaoSolicitacaoService()
         )
 
+    def deletar(self, solicitacao: dict[str, Any], usuario: Usuario) -> None:
+        """Exclui logicamente uma solicitação.
+
+        Args:
+            solicitacao: Dados da solicitação a excluir.
+            usuario: Usuário responsável pela exclusão.
+
+        Raises:
+            ValidationError: Se a situação não permitir a exclusão.
+        """
+        if solicitacao["situacao"] != SituacaoSolicitacao.NAO_ENVIADO_DRE:
+            raise ValidationError(
+                {
+                    "situacao": (
+                        "Apenas solicitações não enviadas à DRE "
+                        "podem ser excluídas."
+                    )
+                }
+            )
+        self.repository.deletar(solicitacao, usuario)
+
     def gerar_codigo(self) -> str:
         """Gera o próximo código numérico com sete dígitos.
 

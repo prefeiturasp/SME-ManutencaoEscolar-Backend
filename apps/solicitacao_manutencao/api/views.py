@@ -57,7 +57,7 @@ class SolicitacaoManutencaoViewSet(ListModelMixin, GenericViewSet):
 
     permission_classes = [PermissaoSolicitacoes]
 
-    http_method_names = ["get", "post", "put", "options"]
+    http_method_names = ["get", "post", "put", "delete", "options"]
     filter_backends = [DjangoFilterBackend]
     filterset_class = SolicitacaoManutencaoFilter
     lookup_field = "uuid"
@@ -210,6 +210,40 @@ class SolicitacaoManutencaoViewSet(ListModelMixin, GenericViewSet):
         )
 
         return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+    @action(
+        detail=False,
+        methods=["delete"],
+        url_path=r"deletar-solicitacao-ue/(?P<uuid>[^/.]+)",
+        permission_classes=[PermissaoSolicitacoes, PermissaoPerfilUE],
+    )
+    def unidade_deleta_solicitacao(
+        self, request: Request, uuid: str
+    ) -> Response:
+        """Exclui logicamente uma solicitação visível à unidade.
+
+        Args:
+            request: Requisição de exclusão.
+            uuid: UUID da solicitação.
+
+        Returns:
+            Resposta sem conteúdo após a exclusão.
+
+        Raises:
+            NotAuthenticated: Se o usuário não for identificado.
+            Http404: Se a solicitação não estiver visível.
+        """
+        usuario = self._usuario_logado()
+        if usuario is None:
+            raise NotAuthenticated(MSG_USUARIO_NAO_IDENTIFICADO)
+        solicitacao = self.service.get_detalhes_solicitacao(usuario, uuid)
+        if solicitacao is None:
+            raise Http404(MSG_SOLICITACAO_NAO_ENCONTRADA)
+        try:
+            self.ue_service.deletar(solicitacao, usuario)
+        except DjangoValidationError as exc:
+            raise DRFValidationError(exc.message_dict) from exc
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(
         detail=False,

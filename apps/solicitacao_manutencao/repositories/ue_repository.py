@@ -83,6 +83,16 @@ class SolicitacaoManutencaoUeRepository(SolicitacaoManutencaoBaseRepository):
         dados_atualizados = self.model.objects.get(pk=solicitacao["id"])
         return self._serializar(dados_atualizados)
 
+    def deletar(self, solicitacao: dict[str, Any], usuario: Usuario) -> None:
+        """Registra a exclusão lógica e seu responsável.
+
+        Args:
+            solicitacao: Dados da solicitação a excluir.
+            usuario: Usuário responsável pela exclusão.
+        """
+        instancia = self.model.objects.get(pk=solicitacao["id"])
+        instancia.soft_delete(usuario=usuario)
+
     def obter_ultimo_codigo(self) -> dict[str, str]:
         """Consulta o maior código de solicitação persistido.
 
