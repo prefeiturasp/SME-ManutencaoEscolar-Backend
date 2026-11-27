@@ -26,6 +26,7 @@ class NotificacaoSolicitacaoService:
     """Envia e-mails sobre o andamento das solicitações de manutenção."""
 
     template_envio_dre = "solicitacao_manutencao/solicitacao_enviada_dre.html"
+    template_envio_gme = "solicitacao_manutencao/solicitacao_enviada_gme.html"
     template_aprovacao_dre = (
         "solicitacao_manutencao/solicitacao_aprovada_dre.html"
     )
@@ -240,6 +241,75 @@ class NotificacaoSolicitacaoService:
                     "Erro ao enviar e-mail da solicitação '%s' para '%s'.",
                     solicitacao["codigo"],
                     gestor["email"],
+                )
+
+    def notificar_envio_para_gme(
+        self, solicitacao_id: int, analise: dict[str, Any]
+    ) -> None:
+        """Avisa os usuários GME/SME sobre uma solicitação enviada à análise.
+
+        Cada usuário GME/SME ativo com e-mail cadastrado recebe uma mensagem
+        própria. Uma falha no envio para um usuário é registrada e não impede
+        o envio aos demais nem interrompe o fluxo de quem aprovou.
+
+        Args:
+            solicitacao_id: Identificador da solicitação enviada à GME/SME.
+            analise: Dados da análise registrada pela DRE.
+        """
+        dados = self.solicitacao_repository.obter_dados_notificacao(
+            solicitacao_id
+        )
+        usuarios = (
+            self.usuario_repository.listar_usuarios_gme_sme()
+            if dados is not None
+            else []
+        )
+        if dados is None or not usuarios:
+            logger.warning(
+                "Nenhum usuário GME/SME com e-mail para a solicitação '%s'.",
+                solicitacao_id,
+            )
+            return
+
+        tipo = TipoAtendimento(dados["tipo_atendimento"]).label
+        assunto = (
+            "Nova Solicitação de Manutenção Escolar "
+            f"nº {dados['codigo']} - {tipo}"
+        )
+        data_registro = timezone.localtime(dados["criado_em"])
+        data_envio = timezone.localtime(analise["data_alteracao"])
+        contexto_base = {
+            "numero": dados["codigo"],
+            "tipo": tipo,
+            "dre": dados["dre"],
+            "unidade": dados["unidade"],
+            "solicitante": dados["nome_solicitante"],
+            "rf_solicitante": dados["rf_solicitante"],
+            "data_registro": data_registro.strftime(FORMATO_DATA),
+            "hora_registro": data_registro.strftime("%H:%M"),
+            "data_envio": data_envio.strftime(FORMATO_DATA),
+            "hora_envio": data_envio.strftime("%H:%M"),
+            "url": self._montar_url(dados["uuid"]),
+        }
+        for usuario in usuarios:
+            contexto = {
+                **contexto_base,
+                "nome_destinatario": usuario["nome"],
+                "rf_destinatario": usuario["registro_funcional"],
+            }
+            try:
+                self.email_service.enviar(
+                    assunto=assunto,
+                    template=self.template_envio_gme,
+                    contexto=contexto,
+                    destinatarios=[usuario["email"]],
+                )
+            except Exception:
+                logger.exception(
+                    "Erro ao enviar e-mail de envio para GME da solicitação "
+                    "'%s' para '%s'.",
+                    dados["codigo"],
+                    usuario["email"],
                 )
 
     @staticmethod

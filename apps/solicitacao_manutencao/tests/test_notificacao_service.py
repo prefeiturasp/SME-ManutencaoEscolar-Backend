@@ -726,3 +726,202 @@ def test_template_de_aprovacao_exibe_rf_dos_usuarios() -> None:
     assert "Prezado(a) João Assistente - RF1112223," in html
     assert "Solicitante:</strong> Maria Diretora - RF 7654321" in html
     assert "aprovação:</strong> Ana Gestora - RF 1234567" in html
+
+
+TEMPLATE_ENVIO_GME = "solicitacao_manutencao/solicitacao_enviada_gme.html"
+
+
+@pytest.fixture
+def usuario_gme(cargo_perfil_sme: CargoEOL) -> Usuario:
+    """Cria um usuário GME/SME ativo com e-mail cadastrado."""
+    return Usuario.objects.create(
+        username="5550001",
+        registro_funcional="5550001",
+        nome="Carla GME",
+        email="carla.gme@sme.com",
+        cargo=cargo_perfil_sme,
+    )
+
+
+@override_settings(FRONTEND_URL="https://comapre.exemplo.gov.br/")
+def test_aprovacao_pela_dre_envia_e_mail_aos_usuarios_gme(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    usuario_ue: Usuario,
+    usuario_gme: Usuario,
+    celery_sincrono: None,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    """Envia ao usuário GME/SME o e-mail com os dados da história."""
+    resultado = _aprovar(
+        solicitacao_aguardando_dre,
+        gestor_dre,
+        django_capture_on_commit_callbacks,
+    )
+
+    emails_gme = [
+        email for email in mail.outbox if email.to == [usuario_gme.email]
+    ]
+    assert len(emails_gme) == 1
+    email = emails_gme[0]
+    assert email.subject == (
+        "Nova Solicitação de Manutenção Escolar nº 0000009 - Urgente"
+    )
+    html = str(email.alternatives[0][0])
+    data_registro = timezone.localtime(solicitacao_aguardando_dre.criado_em)
+    data_envio = timezone.localtime(resultado["analise"]["data_alteracao"])
+    assert "Prezado(a) Carla GME - RF5550001," in html
+    assert "foi criada e encaminhada para sua análise." in html
+    assert "Número da Solicitação:</strong> 0000009" in html
+    assert "Grau de Urgência:</strong> Urgente" in html
+    assert "DRE:</strong> DIRETORIA REGIONAL DE EDUCACAO CENTRO" in html
+    assert "Unidade Escolar (UE):</strong> EMEF ESCOLA TESTE" in html
+    assert (
+        f"Solicitante:</strong> Maria Diretora - RF {usuario_ue.username}"
+    ) in html
+    assert (
+        "Data de registro da solicitação (UE):</strong> "
+        f"{data_registro.strftime('%d/%m/%Y')} - Hora: "
+        f"{data_registro.strftime('%H:%M')}"
+    ) in html
+    assert (
+        "Data de envio para análise GME:</strong> "
+        f"{data_envio.strftime('%d/%m/%Y')} - Hora: "
+        f"{data_envio.strftime('%H:%M')}"
+    ) in html
+    assert (
+        'href="https://comapre.exemplo.gov.br/solicitacao_manutencao/'
+        f'visualizar/{solicitacao_aguardando_dre.uuid}"'
+    ) in html
+    assert ">AQUI</a>" in html
+    assert "Sistema Manutenção Escolar" in html
+    assert "Mensagem automática. Por favor, não responda" in html
+
+
+def test_aprovacao_envia_e_mail_a_cada_usuario_gme_elegivel(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    usuario_gme: Usuario,
+    cargo_perfil_sme: CargoEOL,
+    celery_sincrono: None,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    """Envia um e-mail individual a cada usuário GME/SME ativo com e-mail."""
+    Usuario.objects.create(
+        username="5550002",
+        nome="Davi GME",
+        email="davi@sme.com",
+        cargo=cargo_perfil_sme,
+    )
+    Usuario.objects.create(
+        username="5550003",
+        nome="Inativo",
+        email="inativo@sme.com",
+        cargo=cargo_perfil_sme,
+        is_active=False,
+    )
+    Usuario.objects.create(
+        username="5550004",
+        nome="Sem e-mail",
+        email="",
+        cargo=cargo_perfil_sme,
+    )
+
+    _aprovar(
+        solicitacao_aguardando_dre,
+        gestor_dre,
+        django_capture_on_commit_callbacks,
+    )
+
+    emails_gme = [
+        email
+        for email in mail.outbox
+        if email.subject.startswith("Nova Solicitação")
+    ]
+    assert sorted(email.to[0] for email in emails_gme) == [
+        "carla.gme@sme.com",
+        "davi@sme.com",
+    ]
+    assert all(len(email.to) == 1 for email in emails_gme)
+
+
+def test_reprovacao_pela_dre_nao_notifica_usuarios_gme(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    usuario_gme: Usuario,
+    celery_sincrono: None,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    """Não envia e-mail à GME/SME quando a DRE reprova a solicitação."""
+    _reprovar(
+        solicitacao_aguardando_dre,
+        gestor_dre,
+        django_capture_on_commit_callbacks,
+    )
+
+    assert all(email.to != [usuario_gme.email] for email in mail.outbox)
+
+
+def test_envio_para_gme_nao_envia_para_solicitacao_inexistente(
+    usuario_gme: Usuario,
+    celery_sincrono: None,
+) -> None:
+    """Não envia e-mail quando a solicitação não é encontrada."""
+    NotificacaoSolicitacaoService().notificar_envio_para_gme(
+        0, {"data_alteracao": timezone.now()}
+    )
+
+    assert mail.outbox == []
+
+
+def test_envio_para_gme_sem_usuarios_nao_envia_e_mail(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    celery_sincrono: None,
+) -> None:
+    """Não envia e-mail quando não há usuários GME/SME com e-mail."""
+    NotificacaoSolicitacaoService().notificar_envio_para_gme(
+        solicitacao_aguardando_dre.id, {"data_alteracao": timezone.now()}
+    )
+
+    assert mail.outbox == []
+
+
+def test_falha_no_envio_para_gme_e_registrada_sem_interromper(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    usuario_gme: Usuario,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Registra o erro de envio para a GME/SME sem propagar a exceção."""
+    service = NotificacaoSolicitacaoService(
+        email_service=_EmailServiceComFalha  # type: ignore[arg-type]
+    )
+
+    notificacao_service.logger.addHandler(caplog.handler)
+    try:
+        service.notificar_envio_para_gme(
+            solicitacao_aguardando_dre.id, {"data_alteracao": timezone.now()}
+        )
+    finally:
+        notificacao_service.logger.removeHandler(caplog.handler)
+
+    assert (
+        "Erro ao enviar e-mail de envio para GME da solicitação '0000009' "
+        "para 'carla.gme@sme.com'." in caplog.text
+    )
+
+
+def test_template_de_envio_para_gme_omite_rf_quando_nao_informado() -> None:
+    """Não exibe o RF de quem não possui registro funcional."""
+    html = render_to_string(
+        TEMPLATE_ENVIO_GME,
+        {
+            "nome_destinatario": "Carla GME",
+            "rf_destinatario": None,
+            "solicitante": "Maria Diretora",
+            "rf_solicitante": None,
+        },
+    )
+
+    assert "Prezado(a) Carla GME," in html
+    assert "Maria Diretora</li>" in html
+    assert "RF" not in html

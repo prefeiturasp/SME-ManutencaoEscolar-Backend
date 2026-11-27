@@ -187,7 +187,7 @@ class SolicitacaoManutencaoUeService:
         """Aprova uma solicitação pela DRE e a envia para a GME/SME.
 
         Após a confirmação da transação, notifica por e-mail os usuários UE
-        da unidade da solicitação.
+        da unidade da solicitação e os usuários GME/SME.
 
         Args:
             solicitacao: Solicitação a ser aprovada.
@@ -210,6 +210,11 @@ class SolicitacaoManutencaoUeService:
         transaction.on_commit(
             lambda: self.notificacao_service.notificar_aprovacao_dre(
                 solicitacao["id"], resultado["analise"], usuario
+            )
+        )
+        transaction.on_commit(
+            lambda: self.notificacao_service.notificar_envio_para_gme(
+                solicitacao["id"], resultado["analise"]
             )
         )
         return resultado
