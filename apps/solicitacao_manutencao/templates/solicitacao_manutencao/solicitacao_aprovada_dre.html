@@ -1,49 +1,64 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="pt-BR">
-<head>
-    <meta charset="UTF-8">
+  <head>
+    <meta charset="UTF-8" />
     <title>Solicitação de Manutenção Escolar Aprovada</title>
-</head>
-<body>
+  </head>
+  <body>
+    <p>
+      Prezado(a) {{ nome_destinatario }}{% if rf_destinatario %} - RF{{ rf_destinatario }}{% endif %},
+    </p>
 
-    <p>Prezado(a) {{ nome_responsavel }}{% if rf_responsavel %} - RF{{ rf_responsavel }}{% endif %},</p>
-
-    <p>Informamos que a <strong>Solicitação de Manutenção Escolar</strong> a seguir foi <strong>APROVADA</strong> e encaminhada para análise de GME/SME.</p>
+    <p>
+      Informamos que a <strong>Solicitação de Manutenção Escolar</strong> a
+      seguir foi <strong>APROVADA</strong> e encaminhada para análise de
+      GME/SME.
+    </p>
 
     <p><strong>Dados da solicitação:</strong></p>
     <ul>
-        <li><strong>Número da Solicitação:</strong> {{ numero }}</li>
-        <li><strong>Data de registro da Solicitação:</strong> {{ data_registro }}</li>
-        <li><strong>Grau de Urgência:</strong> {{ tipo }}</li>
-        <li><strong>Unidade Escolar (UE):</strong> {{ unidade }}</li>
-        <li><strong>Solicitante:</strong> {{ solicitante }}{% if rf_solicitante %} - RF {{ rf_solicitante }}{% endif %}</li>
-        <li><strong>Usuário DRE responsável pela aprovação:</strong> {{ aprovador }}{% if rf_aprovador %} - RF {{ rf_aprovador }}{% endif %}</li>
-        <li><strong>Data da alteração de situação:</strong> {{ data }}</li>
-        <li><strong>Hora:</strong> {{ hora }}</li>
-        <li><strong>Observações da situação de aprovação:</strong> {{ observacoes }}</li>
+      <li><strong>Número da Solicitação:</strong> {{ numero }}</li>
+      <li>
+        <strong>Data de registro da Solicitação:</strong> {{ data_registro }}
+      </li>
+      <li><strong>Grau de Urgência:</strong> {{ tipo }}</li>
+      <li><strong>Unidade Escolar (UE):</strong> {{ unidade }}</li>
+      <li>
+        <strong>Solicitante:</strong> {{ solicitante }}{% if rf_solicitante %} - RF {{ rf_solicitante }}{% endif %}
+      </li>
+      <li>
+        <strong>Usuário DRE responsável pela aprovação:</strong> {{ analisador }}{% if rf_analisador %} - RF {{ rf_analisador }}{% endif %}
+      </li>
+      <li><strong>Data da alteração de situação:</strong> {{ data }}</li>
+      <li><strong>Hora:</strong> {{ hora }}</li>
+      <li>
+        <strong>Observações da situação de aprovação:</strong> {{ observacoes }}
+      </li>
     </ul>
 
-    <p>Para visualizar os detalhes da solicitação, clique
-        <a
-            href="{{ url }}"
-            style="
-                background:#0d6efd;
-                color:#ffffff;
-                text-decoration:none;
-                padding:6px 14px;
-                border-radius:4px;
-                display:inline-block;
-                font-weight:bold;
-            "
+    <p>
+      Para visualizar os detalhes da solicitação, clique
+      <a
+        href="{{ url }}"
+        style="
+          background: #0d6efd;
+          color: #ffffff;
+          text-decoration: none;
+          padding: 6px 14px;
+          border-radius: 4px;
+          display: inline-block;
+          font-weight: bold;
+        "
         >AQUI</a>.
     </p>
 
     <p>
-        Atenciosamente,<br>
-        Sistema Manutenção Escolar
+      Atenciosamente,<br />
+      Sistema Manutenção Escolar
     </p>
 
-    <p style="color:#6c757d;font-size:12px;">Mensagem automática. Por favor, não responda a este e-mail.</p>
-
-</body>
+    <p style="color: #6c757d; font-size: 12px">
+      Mensagem automática. Por favor, não responda a este e-mail.
+    </p>
+  </body>
 </html>

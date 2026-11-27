@@ -118,10 +118,10 @@ class SolicitacaoManutencaoBaseRepository:
                 "codigo",
                 "tipo_atendimento",
                 "criado_em",
+                "unidade_educacional_id",
                 "unidade_educacional__nome",
                 "criado_por__nome",
                 "criado_por__username",
-                "criado_por__email",
             )
             .first()
         )
@@ -132,10 +132,10 @@ class SolicitacaoManutencaoBaseRepository:
             "codigo": dados["codigo"],
             "tipo_atendimento": dados["tipo_atendimento"],
             "criado_em": dados["criado_em"],
+            "unidade_educacional_id": dados["unidade_educacional_id"],
             "unidade": dados["unidade_educacional__nome"],
             "nome_solicitante": dados["criado_por__nome"],
             "rf_solicitante": dados["criado_por__username"],
-            "email_solicitante": dados["criado_por__email"],
         }
 
     def _atualizar_campos(

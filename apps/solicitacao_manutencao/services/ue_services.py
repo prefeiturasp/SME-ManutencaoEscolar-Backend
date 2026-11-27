@@ -186,8 +186,8 @@ class SolicitacaoManutencaoUeService:
     ) -> dict[str, Any]:
         """Aprova uma solicitação pela DRE e a envia para a GME/SME.
 
-        Após a confirmação da transação, notifica por e-mail o usuário UE
-        que registrou a solicitação.
+        Após a confirmação da transação, notifica por e-mail os usuários UE
+        da unidade da solicitação.
 
         Args:
             solicitacao: Solicitação a ser aprovada.
@@ -223,8 +223,8 @@ class SolicitacaoManutencaoUeService:
     ) -> dict[str, Any]:
         """Reprova uma solicitação pela DRE.
 
-        Após a confirmação da transação, notifica por e-mail o usuário UE
-        que registrou a solicitação.
+        Após a confirmação da transação, notifica por e-mail os usuários UE
+        da unidade da solicitação.
 
         Args:
             solicitacao: Solicitação a ser reprovada.
