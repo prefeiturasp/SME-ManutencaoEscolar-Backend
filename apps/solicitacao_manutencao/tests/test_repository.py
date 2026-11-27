@@ -252,13 +252,13 @@ def test_lista_solicitacoes_de_todas_as_unidades_da_dre(
         SolicitacaoManutencao.objects.create(
             codigo=codigo,
             tipo_atendimento="comum",
-            unidade_educacional=unidade,
-            situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
+            unidade_educacional=unidade_educacional_emef,
+            situacao=situacao,
             criado_por=usuario_ativo,
         )
-        for codigo, unidade in (
-            ("dre-1", unidade_educacional_emef),
-            ("dre-2", unidade_educacional_emef),
+        for codigo, situacao in (
+            ("dre-1", SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE),
+            ("dre-2", SituacaoSolicitacao.APROVADA_DRE),
         )
     ]
     SolicitacaoManutencao.objects.create(
