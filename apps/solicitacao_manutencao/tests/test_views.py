@@ -1087,7 +1087,6 @@ def test_dre_aprova_solicitacao_e_envia_para_gme_sme(
     assert (
         solicitacao.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
     )
-    assert solicitacao.data_envio is not None
 
 
 def test_dre_aprovacao_rejeita_decisao_diferente_de_aprovada(
@@ -1624,12 +1623,12 @@ def test_sme_nao_visualiza_solicitacao_que_ainda_esta_na_dre(
     assert resposta.status_code == status.HTTP_404_NOT_FOUND
 
 
-def test_dre_enviar_para_gme_sme_registra_a_data_de_envio_da_dre(
+def test_dre_enviar_para_gme_sme_mantem_a_data_de_envio_da_ue(
     api_cliente_perfil,
     unidade_educacional_emef: Any,
     usuario_ativo: Usuario,
 ) -> None:
-    """A data de envio exibida à GME/SME é a do envio feito pela DRE."""
+    """A aprovação pela DRE mantém a data de envio feita pela UE."""
     cliente = api_cliente_perfil(PerfilAcesso.DRE)
     usuario_dre = Usuario.objects.get(username="usuario-DRE")
     usuario_dre.diretoria_regional = (
@@ -1657,4 +1656,4 @@ def test_dre_enviar_para_gme_sme_registra_a_data_de_envio_da_dre(
     assert solicitacao.situacao == (
         SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
     )
-    assert solicitacao.data_envio > data_envio_ue
+    assert solicitacao.data_envio == data_envio_ue

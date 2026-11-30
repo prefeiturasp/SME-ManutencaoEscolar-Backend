@@ -5,6 +5,7 @@ from typing import Any, cast
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 
+from apps.escola.models import HistoricoResponsavel
 from apps.usuarios.constants import PerfilAcesso
 from apps.usuarios.exceptions import (
     UsuarioNaoEncontradoError,
@@ -262,3 +263,36 @@ class UsuarioRepository:
             .values("nome", "email", "registro_funcional")
         )
         return cast(list[dict[str, Any]], list(gestores))
+
+    @staticmethod
+    def listar_usuarios_ue(
+        unidade_educacional_id: int,
+    ) -> list[dict[str, Any]]:
+        """Lista os usuários UE ativos com e-mail de uma unidade educacional.
+
+        O vínculo com a unidade é obtido pelos históricos ativos dos
+        responsáveis, cujo registro funcional corresponde ao ``username``
+        do usuário.
+
+        Args:
+            unidade_educacional_id: ID da unidade educacional.
+
+        Returns:
+            Lista com ``nome``, ``email`` e ``username`` dos usuários com
+            perfil UE vinculados à unidade educacional.
+        """
+        registros_funcionais = HistoricoResponsavel.objects.filter(
+            unidade_educacional_id=unidade_educacional_id,
+            ativo=True,
+        ).values("responsavel__registro_funcional")
+        usuarios = (
+            Usuario.objects.filter(
+                is_active=True,
+                cargo__perfil=PerfilAcesso.UE,
+                username__in=registros_funcionais,
+            )
+            .exclude(email__regex=r"^\s*$")
+            .order_by("nome")
+            .values("nome", "email", "username")
+        )
+        return cast(list[dict[str, Any]], list(usuarios))

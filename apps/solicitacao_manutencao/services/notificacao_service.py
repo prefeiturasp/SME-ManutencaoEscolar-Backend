@@ -29,6 +29,9 @@ class NotificacaoSolicitacaoService:
     template_aprovacao_dre = (
         "solicitacao_manutencao/solicitacao_aprovada_dre.html"
     )
+    template_reprovacao_dre = (
+        "solicitacao_manutencao/solicitacao_reprovada_dre.html"
+    )
 
     def __init__(
         self,
@@ -57,31 +60,94 @@ class NotificacaoSolicitacaoService:
         analise: dict[str, Any],
         aprovador: Usuario,
     ) -> None:
-        """Avisa o usuário UE que a DRE aprovou sua solicitação.
+        """Avisa os usuários da UE que a DRE aprovou a solicitação.
 
-        O e-mail é enviado ao usuário que registrou a solicitação. Sem
-        e-mail cadastrado, apenas registra um aviso. Uma falha no envio é
-        registrada e não interrompe o fluxo de quem aprovou.
+        O e-mail é enviado a todos os usuários UE da unidade da
+        solicitação. Sem usuários com e-mail, apenas registra um aviso. Uma
+        falha no envio é registrada e não interrompe o fluxo de quem aprovou.
 
         Args:
             solicitacao_id: Identificador da solicitação aprovada.
             analise: Dados da análise registrada pela DRE.
             aprovador: Usuário DRE responsável pela aprovação.
         """
+        self._notificar_analise_dre(
+            solicitacao_id,
+            analise,
+            aprovador,
+            template=self.template_aprovacao_dre,
+            assunto="Solicitação de manutenção escolar {codigo} APROVADA!",
+            descricao="aprovação",
+        )
+
+    def notificar_reprovacao_dre(
+        self,
+        solicitacao_id: int,
+        analise: dict[str, Any],
+        reprovador: Usuario,
+    ) -> None:
+        """Avisa os usuários da UE que a DRE reprovou a solicitação.
+
+        O e-mail é enviado a todos os usuários UE da unidade da
+        solicitação. Sem usuários com e-mail, apenas registra um aviso. Uma
+        falha no envio é registrada e não interrompe o fluxo de quem reprovou.
+
+        Args:
+            solicitacao_id: Identificador da solicitação reprovada.
+            analise: Dados da análise registrada pela DRE.
+            reprovador: Usuário DRE responsável pela reprovação.
+        """
+        self._notificar_analise_dre(
+            solicitacao_id,
+            analise,
+            reprovador,
+            template=self.template_reprovacao_dre,
+            assunto="Solicitação de manutenção escolar nº {codigo} REPROVADA",
+            descricao="reprovação",
+        )
+
+    def _notificar_analise_dre(
+        self,
+        solicitacao_id: int,
+        analise: dict[str, Any],
+        responsavel: Usuario,
+        template: str,
+        assunto: str,
+        descricao: str,
+    ) -> None:
+        """Envia aos usuários da UE o e-mail sobre a análise feita pela DRE.
+
+        Cada usuário UE vinculado à unidade da solicitação e com e-mail
+        cadastrado recebe uma mensagem própria. Uma falha no envio para um
+        usuário é registrada e não impede o envio aos demais.
+
+        Args:
+            solicitacao_id: Identificador da solicitação analisada.
+            analise: Dados da análise registrada pela DRE.
+            responsavel: Usuário DRE responsável pela análise.
+            template: Template do corpo do e-mail.
+            assunto: Assunto do e-mail com o marcador `{codigo}`.
+            descricao: Descrição da análise usada nos registros de log.
+        """
         dados = self.solicitacao_repository.obter_dados_notificacao(
             solicitacao_id
         )
-        if dados is None or not (dados["email_solicitante"] or "").strip():
+        usuarios = (
+            self.usuario_repository.listar_usuarios_ue(
+                dados["unidade_educacional_id"]
+            )
+            if dados is not None
+            else []
+        )
+        if dados is None or not usuarios:
             logger.warning(
-                "Solicitante sem e-mail para a solicitação '%s'.",
+                "Nenhum usuário da UE com e-mail para a solicitação '%s'.",
                 solicitacao_id,
             )
             return
 
         data_alteracao = timezone.localtime(analise["data_alteracao"])
-        contexto = {
-            "nome_responsavel": dados["nome_solicitante"],
-            "rf_responsavel": dados["rf_solicitante"],
+        contexto_base = {
             "numero": dados["codigo"],
             "data_registro": timezone.localtime(dados["criado_em"]).strftime(
                 FORMATO_DATA
@@ -90,28 +156,34 @@ class NotificacaoSolicitacaoService:
             "unidade": dados["unidade"],
             "solicitante": dados["nome_solicitante"],
             "rf_solicitante": dados["rf_solicitante"],
-            "aprovador": aprovador.nome,
-            "rf_aprovador": aprovador.username,
+            "analisador": responsavel.nome,
+            "rf_analisador": responsavel.username,
             "data": data_alteracao.strftime(FORMATO_DATA),
             "hora": data_alteracao.strftime("%H:%M"),
             "observacoes": analise.get("observacoes") or "",
             "url": self._montar_url(dados["uuid"]),
         }
-        try:
-            self.email_service.enviar(
-                assunto=(
-                    f"Solicitação de manutenção escolar {dados['codigo']} "
-                    "APROVADA!"
-                ),
-                template=self.template_aprovacao_dre,
-                contexto=contexto,
-                destinatarios=[dados["email_solicitante"]],
-            )
-        except Exception:
-            logger.exception(
-                "Erro ao enviar e-mail de aprovação da solicitação '%s'.",
-                dados["codigo"],
-            )
+        for usuario in usuarios:
+            contexto = {
+                **contexto_base,
+                "nome_destinatario": usuario["nome"],
+                "rf_destinatario": usuario["username"],
+            }
+            try:
+                self.email_service.enviar(
+                    assunto=assunto.format(codigo=dados["codigo"]),
+                    template=template,
+                    contexto=contexto,
+                    destinatarios=[usuario["email"]],
+                )
+            except Exception:
+                logger.exception(
+                    "Erro ao enviar e-mail de %s da solicitação '%s' "
+                    "para '%s'.",
+                    descricao,
+                    dados["codigo"],
+                    usuario["email"],
+                )
 
     def notificar_envio_para_dre(
         self, solicitacao: dict[str, Any], solicitante: Usuario

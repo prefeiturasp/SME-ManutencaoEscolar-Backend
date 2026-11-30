@@ -10,7 +10,12 @@ from django.template.loader import render_to_string
 from django.test import override_settings
 from django.utils import timezone
 
-from apps.escola.models import DiretoriaRegional, Unidadeeducacional
+from apps.escola.models import (
+    DiretoriaRegional,
+    HistoricoResponsavel,
+    ResponsavelUnidade,
+    Unidadeeducacional,
+)
 from apps.solicitacao_manutencao.constants import SituacaoSolicitacao
 from apps.solicitacao_manutencao.models import SolicitacaoManutencao
 from apps.solicitacao_manutencao.services import notificacao_service
@@ -295,11 +300,34 @@ def celery_sincrono() -> Iterator[None]:
     celery_app.conf.task_always_eager = False
 
 
+def _vincular_a_unidade(
+    usuario: Usuario, unidade: Unidadeeducacional, cargo: CargoEOL
+) -> None:
+    """Vincula o usuário à unidade como responsável ativo."""
+    responsavel = ResponsavelUnidade.objects.create(
+        registro_funcional=usuario.username, nome=usuario.nome
+    )
+    HistoricoResponsavel.objects.create(
+        responsavel=responsavel,
+        unidade_educacional=unidade,
+        cargo=cargo,
+        ativo=True,
+    )
+
+
 @pytest.fixture
 def solicitacao_aguardando_dre(
-    unidade_educacional_emef: Unidadeeducacional, usuario_ue: Usuario
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ue: Usuario,
+    cargo_perfil_diretor: CargoEOL,
 ) -> SolicitacaoManutencao:
-    """Cria uma solicitação da UE aguardando a análise da DRE."""
+    """Cria uma solicitação da UE aguardando a análise da DRE.
+
+    O solicitante fica vinculado à unidade educacional da solicitação.
+    """
+    _vincular_a_unidade(
+        usuario_ue, unidade_educacional_emef, cargo_perfil_diretor
+    )
     return SolicitacaoManutencao.objects.create(
         codigo="0000009",
         tipo_atendimento="urgente",
@@ -368,7 +396,7 @@ def test_aprovacao_pela_dre_envia_e_mail_ao_solicitante_ue(
     assert "Grau de Urgência:</strong> Urgente" in html
     assert "Unidade Escolar (UE):</strong> EMEF ESCOLA TESTE" in html
     assert (
-        f"Solicitante:</strong> Maria Diretora - RF {usuario_ue.username}</li>"
+        f"Solicitante:</strong> Maria Diretora - RF {usuario_ue.username}"
     ) in html
     assert (
         "Usuário DRE responsável pela aprovação:</strong> "
@@ -391,14 +419,14 @@ def test_aprovacao_pela_dre_envia_e_mail_ao_solicitante_ue(
     assert "Mensagem automática. Por favor, não responda" in html
 
 
-def test_aprovacao_nao_envia_e_mail_sem_e_mail_do_solicitante(
+def test_aprovacao_nao_envia_e_mail_sem_usuarios_da_ue_com_e_mail(
     solicitacao_aguardando_dre: SolicitacaoManutencao,
     gestor_dre: Usuario,
     usuario_ue: Usuario,
     celery_sincrono: None,
     django_capture_on_commit_callbacks: Any,
 ) -> None:
-    """Não envia e-mail quando o solicitante não possui e-mail."""
+    """Não envia e-mail quando os usuários da UE não possuem e-mail."""
     usuario_ue.email = ""
     usuario_ue.save(update_fields=["email"])
 
@@ -459,33 +487,235 @@ def test_falha_no_envio_da_aprovacao_e_registrada_sem_interromper(
         notificacao_service.logger.removeHandler(caplog.handler)
 
     assert (
-        "Erro ao enviar e-mail de aprovação da solicitação '0000009'."
-        in caplog.text
+        "Erro ao enviar e-mail de aprovação da solicitação '0000009' "
+        "para 'maria@email.com'." in caplog.text
     )
 
 
-def test_reprovacao_pela_dre_nao_envia_e_mail_de_aprovacao(
-    solicitacao_aguardando_dre: SolicitacaoManutencao,
-    gestor_dre: Usuario,
-    celery_sincrono: None,
-    django_capture_on_commit_callbacks: Any,
-) -> None:
-    """Não dispara o e-mail de aprovação ao reprovar a solicitação."""
-    with django_capture_on_commit_callbacks(execute=True):
-        SolicitacaoManutencaoUeService().reprovar(
+TEMPLATE_REPROVACAO = "solicitacao_manutencao/solicitacao_reprovada_dre.html"
+
+
+def _reprovar(
+    solicitacao: SolicitacaoManutencao,
+    reprovador: Usuario,
+    capture: Any,
+    observacoes: str = "Fora do escopo.",
+) -> dict[str, Any]:
+    with capture(execute=True):
+        return SolicitacaoManutencaoUeService().reprovar(
             {
-                "id": solicitacao_aguardando_dre.id,
-                "codigo": solicitacao_aguardando_dre.codigo,
-                "situacao": solicitacao_aguardando_dre.situacao,
+                "id": solicitacao.id,
+                "codigo": solicitacao.codigo,
+                "situacao": solicitacao.situacao,
             },
             {
                 "decisao": SituacaoSolicitacao.REPROVADA_DRE,
-                "observacoes": "Fora do escopo.",
+                "observacoes": observacoes,
             },
-            gestor_dre,
+            reprovador,
         )
 
+
+@override_settings(
+    FRONTEND_URL="https://comapre.exemplo.gov.br/",
+    DEFAULT_FROM_EMAIL="Manutenção Escolar <noreply@exemplo.gov.br>",
+)
+def test_reprovacao_pela_dre_envia_e_mail_aos_usuarios_da_ue(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    usuario_ue: Usuario,
+    celery_sincrono: None,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    """Envia ao usuário UE o e-mail de reprovação com os dados da história."""
+    resultado = _reprovar(
+        solicitacao_aguardando_dre,
+        gestor_dre,
+        django_capture_on_commit_callbacks,
+    )
+
+    assert len(mail.outbox) == 1
+    email = mail.outbox[0]
+    assert email.subject == (
+        "Solicitação de manutenção escolar nº 0000009 REPROVADA"
+    )
+    assert email.to == [usuario_ue.email]
+    html = str(email.alternatives[0][0])
+    data_registro = timezone.localtime(solicitacao_aguardando_dre.criado_em)
+    data_alteracao = timezone.localtime(resultado["analise"]["criado_em"])
+    assert f"Prezado(a) Maria Diretora - RF{usuario_ue.username}," in html
+    assert "foi <strong>REPROVADA</strong>." in html
+    assert "APROVADA" not in html
+    assert "Número da Solicitação:</strong> 0000009" in html
+    assert (
+        "Data de registro da Solicitação:</strong> "
+        f"{data_registro.strftime('%d/%m/%Y')}"
+    ) in html
+    assert "Grau de Urgência:</strong> Urgente" in html
+    assert "Unidade Escolar (UE):</strong> EMEF ESCOLA TESTE" in html
+    assert (
+        f"Solicitante:</strong> Maria Diretora - RF {usuario_ue.username}"
+    ) in html
+    assert (
+        "Usuário DRE responsável pela reprovação:</strong> "
+        "Ana Gestora - RF 1234567"
+    ) in html
+    assert (
+        "Data da alteração de situação:</strong> "
+        f"{data_alteracao.strftime('%d/%m/%Y')}"
+    ) in html
+    assert f"Hora:</strong> {data_alteracao.strftime('%H:%M')}" in html
+    assert (
+        "Observações da situação de reprovação:</strong> Fora do escopo."
+    ) in html
+    assert (
+        'href="https://comapre.exemplo.gov.br/solicitacao_manutencao/'
+        f'visualizar/{solicitacao_aguardando_dre.uuid}"'
+    ) in html
+    assert ">AQUI</a>" in html
+    assert "Mensagem automática. Por favor, não responda" in html
+
+
+@override_settings(
+    DEFAULT_FROM_EMAIL="Manutenção Escolar <noreply@exemplo.gov.br>"
+)
+@pytest.mark.parametrize(
+    ("analisar", "assunto"),
+    [
+        (_aprovar, "Solicitação de manutenção escolar 0000009 APROVADA!"),
+        (_reprovar, "Solicitação de manutenção escolar nº 0000009 REPROVADA"),
+    ],
+)
+def test_analise_da_dre_envia_e_mail_a_cada_usuario_da_ue(
+    analisar: Callable[..., dict[str, Any]],
+    assunto: str,
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    usuario_ue: Usuario,
+    cargo_perfil_diretor: CargoEOL,
+    unidade_educacional_emef: Unidadeeducacional,
+    diretoria_regional_centro: DiretoriaRegional,
+    celery_sincrono: None,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    """Envia um e-mail a cada usuário UE ativo, com e-mail, da unidade."""
+
+    def _usuario(username: str, **campos: Any) -> Usuario:
+        dados: dict[str, Any] = {
+            "username": username,
+            "nome": f"Usuário {username}",
+            "email": f"{username}@ue.com",
+            "cargo": cargo_perfil_diretor,
+        }
+        dados.update(campos)
+        return Usuario.objects.create(**dados)
+
+    colega = _usuario("2000001", nome="João Assistente")
+    _vincular_a_unidade(colega, unidade_educacional_emef, cargo_perfil_diretor)
+    inativo = _usuario("2000002", is_active=False)
+    _vincular_a_unidade(
+        inativo, unidade_educacional_emef, cargo_perfil_diretor
+    )
+    sem_email = _usuario("2000003", email=" ")
+    _vincular_a_unidade(
+        sem_email, unidade_educacional_emef, cargo_perfil_diretor
+    )
+    _usuario("2000004")
+    outra_unidade = Unidadeeducacional.objects.create(
+        codigo_eol="100002",
+        nome="EMEF OUTRA",
+        diretoria_regional=diretoria_regional_centro,
+        tipo_escola=unidade_educacional_emef.tipo_escola,
+        subprefeitura=unidade_educacional_emef.subprefeitura,
+        status=True,
+    )
+    de_outra_unidade = _usuario("2000005")
+    _vincular_a_unidade(de_outra_unidade, outra_unidade, cargo_perfil_diretor)
+
+    analisar(
+        solicitacao_aguardando_dre,
+        gestor_dre,
+        django_capture_on_commit_callbacks,
+    )
+
+    destinatarios = sorted(email.to[0] for email in mail.outbox)
+    assert destinatarios == ["2000001@ue.com", usuario_ue.email]
+    assert all(len(email.to) == 1 for email in mail.outbox)
+    assert all(email.subject == assunto for email in mail.outbox)
+    html_colega = next(
+        str(email.alternatives[0][0])
+        for email in mail.outbox
+        if email.to == ["2000001@ue.com"]
+    )
+    assert "Prezado(a) João Assistente - RF2000001," in html_colega
+    assert (
+        f"Solicitante:</strong> Maria Diretora - RF {usuario_ue.username}"
+    ) in html_colega
+
+
+def test_reprovacao_nao_envia_e_mail_sem_usuarios_da_ue_com_e_mail(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    usuario_ue: Usuario,
+    celery_sincrono: None,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    """Não envia e-mail de reprovação sem usuários da UE com e-mail."""
+    usuario_ue.email = ""
+    usuario_ue.save(update_fields=["email"])
+
+    _reprovar(
+        solicitacao_aguardando_dre,
+        gestor_dre,
+        django_capture_on_commit_callbacks,
+    )
+
     assert mail.outbox == []
+
+
+def test_falha_no_envio_da_reprovacao_e_registrada_sem_interromper(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Registra o erro de envio da reprovação sem propagar a exceção."""
+    service = NotificacaoSolicitacaoService(
+        email_service=_EmailServiceComFalha  # type: ignore[arg-type]
+    )
+
+    notificacao_service.logger.addHandler(caplog.handler)
+    try:
+        service.notificar_reprovacao_dre(
+            solicitacao_aguardando_dre.id,
+            {"data_alteracao": timezone.now(), "observacoes": None},
+            gestor_dre,
+        )
+    finally:
+        notificacao_service.logger.removeHandler(caplog.handler)
+
+    assert (
+        "Erro ao enviar e-mail de reprovação da solicitação '0000009' "
+        "para 'maria@email.com'." in caplog.text
+    )
+
+
+def test_template_de_reprovacao_exibe_rf_dos_usuarios() -> None:
+    """Exibe o RF do solicitante e do responsável DRE quando informados."""
+    html = render_to_string(
+        TEMPLATE_REPROVACAO,
+        {
+            "nome_destinatario": "João Assistente",
+            "rf_destinatario": "1112223",
+            "solicitante": "Maria Diretora",
+            "rf_solicitante": "7654321",
+            "analisador": "Ana Gestora",
+            "rf_analisador": "1234567",
+        },
+    )
+
+    assert "Prezado(a) João Assistente - RF1112223," in html
+    assert "Solicitante:</strong> Maria Diretora - RF 7654321" in html
+    assert "reprovação:</strong> Ana Gestora - RF 1234567" in html
 
 
 def test_template_de_aprovacao_exibe_rf_dos_usuarios() -> None:
@@ -493,15 +723,15 @@ def test_template_de_aprovacao_exibe_rf_dos_usuarios() -> None:
     html = render_to_string(
         TEMPLATE_APROVACAO,
         {
-            "nome_responsavel": "Maria Diretora",
-            "rf_responsavel": "7654321",
+            "nome_destinatario": "João Assistente",
+            "rf_destinatario": "1112223",
             "solicitante": "Maria Diretora",
             "rf_solicitante": "7654321",
-            "aprovador": "Ana Gestora",
-            "rf_aprovador": "1234567",
+            "analisador": "Ana Gestora",
+            "rf_analisador": "1234567",
         },
     )
 
-    assert "Prezado(a) Maria Diretora - RF7654321," in html
+    assert "Prezado(a) João Assistente - RF1112223," in html
     assert "Solicitante:</strong> Maria Diretora - RF 7654321" in html
     assert "aprovação:</strong> Ana Gestora - RF 1234567" in html
