@@ -321,8 +321,10 @@ SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
             "Retorna a lista paginada de solicitações de manutenção "
             "visíveis ao usuário autenticado. A DRE consulta somente as "
             "solicitações com situação `aguardando_analise_dre` das unidades "
-            "da sua diretoria regional; os demais perfis autorizados "
-            "consultam as solicitações vinculadas ao seu RF."
+            "da sua diretoria regional; a GME/SME consulta as solicitações "
+            "de todas as unidades a partir da situação "
+            "`aguardando_analise_gme_sme`; a UE consulta as solicitações "
+            "vinculadas ao seu RF."
         ),
         operation_id="listarSolicitacoesManutencao",
         parameters=[

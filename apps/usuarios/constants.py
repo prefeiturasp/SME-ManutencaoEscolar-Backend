@@ -30,6 +30,7 @@ FUNCIONALIDADES_POR_PERFIL: dict[str, frozenset[str]] = {
         {
             Funcionalidade.CADASTROS,
             Funcionalidade.RELATORIOS,
+            Funcionalidade.SOLICITACAO_MANUTENCAO,
         }
     ),
     PerfilAcesso.DRE: frozenset(

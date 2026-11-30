@@ -615,3 +615,39 @@ def test_reprovar_registra_analise_e_reprova_solicitacao(
     assert resultado["mensagem"] == MSG_SOLICITACAO_REPROVADA_DRE.format(
         codigo=solicitacao.codigo
     )
+
+
+def test_lista_e_detalha_solicitacoes_para_usuario_sme(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ativo: Usuario,
+) -> None:
+    """Usa o repositório da GME/SME para usuários com perfil SME."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="sme-service",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
+        criado_por=usuario_ativo,
+    )
+    SolicitacaoManutencao.objects.create(
+        codigo="aguardando-dre",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
+        criado_por=usuario_ativo,
+    )
+    service = SolicitacaoManutencaoService()
+
+    resultado = service.listar_por_usuario(usuario_ativo)
+    detalhes = service.get_detalhes_solicitacao(
+        usuario_ativo, str(solicitacao.uuid)
+    )
+    nao_visivel = service.get_detalhes_solicitacao(
+        usuario_ativo,
+        str(SolicitacaoManutencao.objects.get(codigo="aguardando-dre").uuid),
+    )
+
+    assert [item["codigo"] for item in resultado] == ["sme-service"]
+    assert detalhes is not None
+    assert detalhes["codigo"] == "sme-service"
+    assert nao_visivel is None
