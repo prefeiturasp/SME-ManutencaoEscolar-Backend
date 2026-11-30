@@ -63,6 +63,7 @@ class SolicitacaoManutencaoUeRepository(SolicitacaoManutencaoBaseRepository):
             Dicionário com os dados da solicitação criada.
         """
         solicitacao = self.model.objects.create(**dados, criado_por=usuario)
+        self.registrar_situacao(solicitacao.id, solicitacao.situacao, usuario)
         return self._serializar(solicitacao)
 
     def atualizar(
@@ -83,6 +84,10 @@ class SolicitacaoManutencaoUeRepository(SolicitacaoManutencaoBaseRepository):
         """
         self._atualizar_campos(solicitacao, dados, usuario)
         dados_atualizados = self.model.objects.get(pk=solicitacao["id"])
+        if dados_atualizados.situacao != solicitacao.get("situacao"):
+            self.registrar_situacao(
+                solicitacao["id"], dados_atualizados.situacao, usuario
+            )
         return self._serializar(dados_atualizados)
 
     @transaction.atomic

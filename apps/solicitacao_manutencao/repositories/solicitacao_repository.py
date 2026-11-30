@@ -2,11 +2,13 @@
 
 from typing import Any, cast
 
-from django.db.models import QuerySet
+from django.db.models import F, QuerySet
+from django.db.models.functions import Coalesce
 
 from apps.solicitacao_manutencao.models import (
     FotoLocalReparo,
     HistoricoAnaliseSolicitacao,
+    HistoricoSituacaoSolicitacao,
     ServicoManutencao,
     SolicitacaoManutencao,
 )
@@ -98,6 +100,66 @@ class SolicitacaoManutencaoBaseRepository:
             "username": analise["usuario__username"],
             "observacoes": analise["observacoes"],
         }
+
+    def registrar_situacao(
+        self,
+        solicitacao_id: int,
+        situacao: str,
+        usuario: Usuario | None,
+        observacoes: str = "",
+    ) -> None:
+        """Registra no histórico a situação assumida pela solicitação.
+
+        A fase gravada é a que a solicitação tem no momento do registro.
+
+        Args:
+            solicitacao_id: Identificador da solicitação.
+            situacao: Situação registrada.
+            usuario: Usuário responsável pela alteração.
+            observacoes: Texto gravado junto com a situação.
+        """
+        fase = self.model.objects.values_list("fase", flat=True).get(
+            pk=solicitacao_id
+        )
+        HistoricoSituacaoSolicitacao.objects.create(
+            solicitacao_manutencao_id=solicitacao_id,
+            situacao=situacao,
+            fase=fase,
+            usuario=usuario,
+            criado_por=usuario,
+            observacoes=observacoes,
+        )
+
+    def listar_historico_situacoes(
+        self, solicitacao_id: int
+    ) -> QuerySet[HistoricoSituacaoSolicitacao, dict[str, Any]]:
+        """Lista o histórico de situações, do mais recente ao mais antigo.
+
+        Args:
+            solicitacao_id: Identificador da solicitação.
+
+        Returns:
+            Queryset de dicionários com situação, fase, data e hora,
+            usuário (nome e registro funcional) e observações.
+        """
+        return cast(
+            QuerySet[HistoricoSituacaoSolicitacao, dict[str, Any]],
+            HistoricoSituacaoSolicitacao.objects.filter(
+                solicitacao_manutencao_id=solicitacao_id
+            )
+            .order_by("-criado_em", "-id")
+            .values(
+                "uuid",
+                "situacao",
+                "fase",
+                "observacoes",
+                data_hora=F("criado_em"),
+                nome=F("usuario__nome"),
+                registro_funcional=Coalesce(
+                    "usuario__registro_funcional", "usuario__username"
+                ),
+            ),
+        )
 
     def obter_dados_notificacao(
         self, solicitacao_id: int

@@ -30,6 +30,7 @@ from apps.solicitacao_manutencao.serializers import (
     HistoricoAnaliseSolicitacaoSerializer,
     HistoricoReprovacaoSolicitacaoSerializer,
     HistoricoRevisaoSolicitacaoSerializer,
+    HistoricoSituacaoSolicitacaoSerializer,
     SolicitacaoManutencaoCriarEditarSerializer,
     SolicitacaoManutencaoDetalheSerializer,
     SolicitacaoManutencaoListSerializer,
@@ -69,6 +70,7 @@ class SolicitacaoManutencaoViewSet(ListModelMixin, GenericViewSet):
             HistoricoReprovacaoSolicitacaoSerializer
         ),
         "dre_solicita_revisao": HistoricoRevisaoSolicitacaoSerializer,
+        "historico": HistoricoSituacaoSolicitacaoSerializer,
     }
 
     def __init__(self, **kwargs: Any) -> None:
@@ -117,6 +119,27 @@ class SolicitacaoManutencaoViewSet(ListModelMixin, GenericViewSet):
             raise Http404(MSG_SOLICITACAO_NAO_ENCONTRADA)
         serializer = self.get_serializer(solicitacao)
         return Response(serializer.data)
+
+    @action(detail=True, methods=["get"], url_path="historico")
+    def historico(self, request: Request, uuid: str) -> Response:
+        """Retorna o histórico de situações de uma solicitação visível.
+
+        Args:
+            request: Requisição de consulta.
+            uuid: UUID da solicitação.
+
+        Returns:
+            Resposta com os registros do mais recente ao mais antigo.
+
+        Raises:
+            Http404: Se a solicitação não existir ou não estiver visível.
+        """
+        historico = self.service.listar_historico_situacoes(
+            self._usuario_logado(), uuid
+        )
+        if historico is None:
+            raise Http404(MSG_SOLICITACAO_NAO_ENCONTRADA)
+        return Response(self.get_serializer(historico, many=True).data)
 
     @action(detail=False, methods=["get"], url_path="situacoes")
     def situacoes(self, request: Request) -> Response:
