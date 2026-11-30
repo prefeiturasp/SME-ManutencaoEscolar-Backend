@@ -262,3 +262,23 @@ class UsuarioRepository:
             .values("nome", "email", "registro_funcional")
         )
         return cast(list[dict[str, Any]], list(gestores))
+
+    @staticmethod
+    def listar_ids_usuarios_dre(diretoria_regional_id: int) -> list[int]:
+        """Lista os IDs dos usuários DRE ativos de uma diretoria regional.
+
+        Diferente de ``listar_gestores_dre``, não exige e-mail cadastrado.
+
+        Args:
+            diretoria_regional_id: ID da diretoria regional.
+
+        Returns:
+            IDs dos usuários com perfil DRE vinculados à diretoria.
+        """
+        return list(
+            Usuario.objects.filter(
+                is_active=True,
+                cargo__perfil=PerfilAcesso.DRE,
+                diretoria_regional_id=diretoria_regional_id,
+            ).values_list("id", flat=True)
+        )

@@ -7,6 +7,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from apps.core.services.email_service import EmailService
+from apps.notificacao.services.notificacao_service import NotificacaoService
 from apps.solicitacao_manutencao.constants import (
     ROTA_VISUALIZAR_SOLICITACAO,
     TipoAtendimento,
@@ -26,20 +27,27 @@ class NotificacaoSolicitacaoService:
         self,
         usuario_repository: type[UsuarioRepository] | None = None,
         email_service: type[EmailService] | None = None,
+        notificacao_service: NotificacaoService | None = None,
     ) -> None:
         """Inicializa o serviço com suas dependências.
 
         Args:
             usuario_repository: Repositório de usuários.
             email_service: Serviço de envio de e-mails.
+            notificacao_service: Serviço de notificações internas.
         """
         self.usuario_repository = usuario_repository or UsuarioRepository
         self.email_service = email_service or EmailService
+        self.notificacao_service = notificacao_service or NotificacaoService()
 
     def notificar_envio_para_dre(
         self, solicitacao: dict[str, Any], solicitante: Usuario
     ) -> None:
-        """Avisa os gestores da DRE sobre uma solicitação enviada para análise.
+        """Avisa a DRE sobre uma solicitação enviada para análise.
+
+        Cria a notificação interna de cada usuário DRE da diretoria e envia
+        o e-mail aos gestores. Uma falha na notificação interna é registrada
+        e não impede o envio dos e-mails.
 
         Cada gestor com e-mail cadastrado recebe uma mensagem própria. Uma
         falha no envio para um gestor é registrada e não impede o envio aos
@@ -49,6 +57,15 @@ class NotificacaoSolicitacaoService:
             solicitacao: Dados da solicitação enviada.
             solicitante: Usuário da UE que enviou a solicitação.
         """
+        try:
+            self.notificacao_service.notificar_envio_para_dre(
+                solicitacao, solicitante
+            )
+        except Exception:
+            logger.exception(
+                "Erro ao criar notificações da solicitação '%s'.",
+                solicitacao["codigo"],
+            )
         unidade = solicitacao["unidade_educacional"]
         gestores = self.usuario_repository.listar_gestores_dre(
             unidade.diretoria_regional_id
