@@ -651,7 +651,7 @@ def test_exclui_solicitacao_e_arquivo_apos_commit(
 
     with transaction.atomic():
         SolicitacaoManutencaoUeRepository().deletar(
-            solicitacao, usuario_ativo
+            solicitacao.id, usuario_ativo
         )
         assert arquivo.storage.exists(nome_arquivo)
 

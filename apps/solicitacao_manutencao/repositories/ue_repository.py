@@ -87,14 +87,15 @@ class SolicitacaoManutencaoUeRepository(SolicitacaoManutencaoBaseRepository):
 
     @transaction.atomic
     def deletar(
-        self, solicitacao: SolicitacaoManutencao, usuario: Usuario
+        self, solicitacao_id: int, usuario: Usuario
     ) -> None:
         """Exclui logicamente a solicitação e seus registros associados.
 
         Args:
-            solicitacao: Instância da solicitação a excluir.
+            solicitacao_id: Identificador da solicitação a excluir.
             usuario: Usuário responsável pela exclusão.
         """
+        solicitacao = self.model.objects.get(pk=solicitacao_id)
         servicos = solicitacao.servicos_manutencao.all()
 
         for servico in servicos:
