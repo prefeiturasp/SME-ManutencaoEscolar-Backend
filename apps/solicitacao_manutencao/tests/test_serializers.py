@@ -8,12 +8,14 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from apps.solicitacao_manutencao.constants import (
     MSG_DECISAO_DRE_DEVE_SER_APROVADA,
     MSG_DECISAO_DRE_DEVE_SER_REPROVADA,
+    MSG_DECISAO_DRE_DEVE_SER_REVISAO,
     SituacaoSolicitacao,
 )
 from apps.solicitacao_manutencao.serializers import (
     FotoLocalReparoSerializer,
     HistoricoAnaliseSolicitacaoSerializer,
     HistoricoReprovacaoSolicitacaoSerializer,
+    HistoricoRevisaoSolicitacaoSerializer,
     ServicoManutencaoSerializer,
     SolicitacaoManutencaoCriarEditarSerializer,
 )
@@ -191,6 +193,28 @@ def test_reprovacao_dre_rejeita_decisao_diferente_de_reprovada() -> None:
 
     assert not serializer.is_valid()
     assert serializer.errors["decisao"] == [MSG_DECISAO_DRE_DEVE_SER_REPROVADA]
+
+
+def test_revisao_dre_valida_decisao_de_revisao() -> None:
+    """Aceita a solicitação de revisão da DRE."""
+    serializer = HistoricoRevisaoSolicitacaoSerializer(
+        data={"decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE}
+    )
+
+    assert serializer.is_valid(), serializer.errors
+    assert serializer.validated_data == {
+        "decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE
+    }
+
+
+def test_revisao_dre_rejeita_decisao_diferente_de_revisao() -> None:
+    """Rejeita uma revisão da DRE cuja decisão não é de revisão."""
+    serializer = HistoricoRevisaoSolicitacaoSerializer(
+        data={"decisao": SituacaoSolicitacao.REPROVADA_DRE}
+    )
+
+    assert not serializer.is_valid()
+    assert serializer.errors["decisao"] == [MSG_DECISAO_DRE_DEVE_SER_REVISAO]
 
 
 def test_analise_dre_exige_decisao() -> None:

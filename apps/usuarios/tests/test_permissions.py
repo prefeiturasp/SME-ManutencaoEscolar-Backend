@@ -48,7 +48,11 @@ class TestFuncionalidadesPorPerfil:
         [
             (
                 PerfilAcesso.SME,
-                {Funcionalidade.CADASTROS, Funcionalidade.RELATORIOS},
+                {
+                    Funcionalidade.CADASTROS,
+                    Funcionalidade.RELATORIOS,
+                    Funcionalidade.SOLICITACAO_MANUTENCAO,
+                },
             ),
             (
                 PerfilAcesso.DRE,
@@ -78,13 +82,17 @@ class TestFuncionalidadesPorPerfil:
         }
         assert perfis_com_cadastros == {PerfilAcesso.SME}
 
-    def test_ue_e_dre_acessam_solicitacao_manutencao(self):
+    def test_ue_dre_e_sme_acessam_solicitacao_manutencao(self):
         perfis_com_solicitacao = {
             perfil
             for perfil, funcionalidades in FUNCIONALIDADES_POR_PERFIL.items()
             if Funcionalidade.SOLICITACAO_MANUTENCAO in funcionalidades
         }
-        assert perfis_com_solicitacao == {PerfilAcesso.UE, PerfilAcesso.DRE}
+        assert perfis_com_solicitacao == {
+            PerfilAcesso.UE,
+            PerfilAcesso.DRE,
+            PerfilAcesso.SME,
+        }
 
     def test_todos_os_perfis_acessam_relatorios(self):
         assert all(
@@ -104,10 +112,9 @@ class TestUsuarioFuncionalidades:
         assert usuario_ativo.funcionalidades == [
             "CADASTROS",
             "RELATORIOS",
+            "SOLICITACAO_MANUTENCAO",
         ]
-        assert not usuario_ativo.tem_acesso(
-            Funcionalidade.SOLICITACAO_MANUTENCAO
-        )
+        assert usuario_ativo.tem_acesso(Funcionalidade.SOLICITACAO_MANUTENCAO)
 
     def test_usuario_ue_nao_tem_acesso_a_cadastros(self, cargo_perfil_diretor):
         usuario = Usuario.objects.create(
