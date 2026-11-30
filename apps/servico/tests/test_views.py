@@ -21,7 +21,10 @@ from apps.servico.api.views import (
     ServicoViewSet,
 )
 from apps.servico.constants import ServicoErrorMessages
-from apps.servico.exceptions import ServicoJaCadastradoError
+from apps.servico.exceptions import (
+    ServicoJaCadastradoError,
+    ServicoVinculadoError,
+)
 from apps.servico.filters import ServicoFilter
 from apps.servico.models import Servico
 from apps.servico.serializers import (
@@ -435,6 +438,24 @@ class TestServicoViewSet:
             servico,
             usuario,
         )
+
+    def test_deve_retornar_erro_ao_excluir_servico_vinculado(self) -> None:
+        """Deve converter o vínculo com ordem de serviço em erro 400."""
+        view, service = self.criar_view_com_usuario(usuario_id=30)
+        erro = ServicoVinculadoError(
+            title=ServicoErrorMessages.SERVICO_VINCULADO_TITULO,
+            detail=ServicoErrorMessages.SERVICO_VINCULADO,
+        )
+        service.deletar.side_effect = erro
+
+        with pytest.raises(DRFValidationError) as exc_info:
+            view.perform_destroy(self.criar_servico())
+
+        assert exc_info.value.detail == {
+            "title": ServicoErrorMessages.SERVICO_VINCULADO_TITULO,
+            "detail": ServicoErrorMessages.SERVICO_VINCULADO,
+        }
+        assert exc_info.value.__cause__ is erro
 
     def test_deve_permitir_listagem_para_usuario_com_permissao_cadastros(
         self,

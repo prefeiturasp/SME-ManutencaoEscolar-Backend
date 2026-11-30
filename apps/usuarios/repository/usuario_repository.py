@@ -5,7 +5,8 @@ from typing import Any, cast
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 
-from apps.usuarios.constants import PerfilAcesso
+from apps.escola.models import HistoricoResponsavel
+from apps.usuarios.constants import REGEX_EMAIL_VAZIO, PerfilAcesso
 from apps.usuarios.exceptions import (
     UsuarioNaoEncontradoError,
 )
@@ -258,7 +259,79 @@ class UsuarioRepository:
                 cargo__perfil=PerfilAcesso.DRE,
                 diretoria_regional_id=diretoria_regional_id,
             )
-            .exclude(email__regex=r"^\s*$")
+            .exclude(email__regex=REGEX_EMAIL_VAZIO)
             .values("nome", "email", "registro_funcional")
         )
         return cast(list[dict[str, Any]], list(gestores))
+
+    @staticmethod
+    def listar_ids_usuarios_dre(diretoria_regional_id: int) -> list[int]:
+        """Lista os IDs dos usuários DRE ativos de uma diretoria regional.
+
+        Diferente de ``listar_gestores_dre``, não exige e-mail cadastrado.
+
+        Args:
+            diretoria_regional_id: ID da diretoria regional.
+
+        Returns:
+            IDs dos usuários com perfil DRE vinculados à diretoria.
+        """
+        return list(
+            Usuario.objects.filter(
+                is_active=True,
+                cargo__perfil=PerfilAcesso.DRE,
+                diretoria_regional_id=diretoria_regional_id,
+            ).values_list("id", flat=True)
+        )
+
+    @staticmethod
+    def listar_usuarios_gme_sme() -> list[dict[str, Any]]:
+        """Lista os usuários GME/SME ativos com e-mail cadastrado.
+
+        Returns:
+            Lista com ``nome``, ``email`` e ``registro_funcional`` dos
+            usuários com perfil GME/SME, ordenada por nome.
+        """
+        usuarios = (
+            Usuario.objects.filter(
+                is_active=True,
+                cargo__perfil=PerfilAcesso.SME,
+            )
+            .exclude(email__regex=REGEX_EMAIL_VAZIO)
+            .order_by("nome")
+            .values("nome", "email", "registro_funcional")
+        )
+        return cast(list[dict[str, Any]], list(usuarios))
+
+    @staticmethod
+    def listar_usuarios_ue(
+        unidade_educacional_id: int,
+    ) -> list[dict[str, Any]]:
+        """Lista os usuários UE ativos com e-mail de uma unidade educacional.
+
+        O vínculo com a unidade é obtido pelos históricos ativos dos
+        responsáveis, cujo registro funcional corresponde ao ``username``
+        do usuário.
+
+        Args:
+            unidade_educacional_id: ID da unidade educacional.
+
+        Returns:
+            Lista com ``nome``, ``email`` e ``username`` dos usuários com
+            perfil UE vinculados à unidade educacional.
+        """
+        registros_funcionais = HistoricoResponsavel.objects.filter(
+            unidade_educacional_id=unidade_educacional_id,
+            ativo=True,
+        ).values("responsavel__registro_funcional")
+        usuarios = (
+            Usuario.objects.filter(
+                is_active=True,
+                cargo__perfil=PerfilAcesso.UE,
+                username__in=registros_funcionais,
+            )
+            .exclude(email__regex=REGEX_EMAIL_VAZIO)
+            .order_by("nome")
+            .values("nome", "email", "username")
+        )
+        return cast(list[dict[str, Any]], list(usuarios))

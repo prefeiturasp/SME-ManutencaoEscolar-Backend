@@ -9,9 +9,16 @@ from apps.escola.serializers.unidade_educacional_serializers import (
     UnidadeEducacionalSerializer,
 )
 from apps.servico.models import Servico
-from apps.solicitacao_manutencao.constants import PerfisSolicitacao
+from apps.solicitacao_manutencao.constants import (
+    MSG_DECISAO_DRE_DEVE_SER_APROVADA,
+    MSG_DECISAO_DRE_DEVE_SER_REPROVADA,
+    MSG_DECISAO_DRE_DEVE_SER_REVISAO,
+    PerfisSolicitacao,
+    SituacaoSolicitacao,
+)
 from apps.solicitacao_manutencao.models import (
     FotoLocalReparo,
+    HistoricoAnaliseSolicitacao,
     ServicoManutencao,
     SolicitacaoManutencao,
 )
@@ -181,6 +188,78 @@ class SolicitacaoManutencaoCriarEditarSerializer(serializers.ModelSerializer):
         return value
 
 
+class HistoricoSituacaoSolicitacaoSerializer(serializers.Serializer):
+    """Serializa um registro do histórico de situações da solicitação."""
+
+    uuid = serializers.UUIDField(read_only=True)
+    situacao = serializers.CharField(read_only=True)
+    fase = serializers.CharField(read_only=True)
+    data_hora = serializers.DateTimeField(read_only=True)
+    nome = serializers.CharField(read_only=True, allow_null=True)
+    registro_funcional = serializers.CharField(read_only=True, allow_null=True)
+    observacoes = serializers.CharField(read_only=True, allow_blank=True)
+
+
+class HistoricoAnaliseSolicitacaoSerializer(serializers.ModelSerializer):
+    """Valida e serializa a análise de uma solicitação pelo perfil DRE."""
+
+    usuario = serializers.IntegerField(read_only=True)
+    decisao = serializers.ChoiceField(
+        choices=[
+            (
+                SituacaoSolicitacao.APROVADA_DRE.value,
+                SituacaoSolicitacao.APROVADA_DRE.label,
+            )
+        ],
+        error_messages={"invalid_choice": MSG_DECISAO_DRE_DEVE_SER_APROVADA},
+    )
+
+    class Meta:
+        """Configura os campos da análise da DRE."""
+
+        model = HistoricoAnaliseSolicitacao
+        fields = (
+            "uuid",
+            "usuario",
+            "decisao",
+            "observacoes",
+            "data_alteracao",
+        )
+        read_only_fields = ("uuid", "usuario")
+
+
+class HistoricoReprovacaoSolicitacaoSerializer(
+    HistoricoAnaliseSolicitacaoSerializer
+):
+    """Valida e serializa a reprovação de uma solicitação pela DRE."""
+
+    decisao = serializers.ChoiceField(
+        choices=[
+            (
+                SituacaoSolicitacao.REPROVADA_DRE.value,
+                SituacaoSolicitacao.REPROVADA_DRE.label,
+            )
+        ],
+        error_messages={"invalid_choice": MSG_DECISAO_DRE_DEVE_SER_REPROVADA},
+    )
+
+
+class HistoricoRevisaoSolicitacaoSerializer(
+    HistoricoAnaliseSolicitacaoSerializer
+):
+    """Valida e serializa a solicitação de revisão da DRE para a UE."""
+
+    decisao = serializers.ChoiceField(
+        choices=[
+            (
+                SituacaoSolicitacao.NECESSIDADE_REVISAO_UE.value,
+                SituacaoSolicitacao.NECESSIDADE_REVISAO_UE.label,
+            )
+        ],
+        error_messages={"invalid_choice": MSG_DECISAO_DRE_DEVE_SER_REVISAO},
+    )
+
+
 class ServicoManutencaoDetalhesSerializer(serializers.ModelSerializer):
     """Serializa os dados de leitura de um serviço da solicitação."""
 
@@ -218,6 +297,11 @@ class SolicitacaoManutencaoDetalheSerializer(serializers.ModelSerializer):
     solicitante = serializers.CharField(
         source="get_solicitante_display", read_only=True
     )
+
+    # Presentes apenas para o perfil UE; omitidos quando ausentes nos dados.
+    nome_usuario = serializers.CharField(read_only=True)
+    username = serializers.CharField(read_only=True)
+    observacoes = serializers.CharField(read_only=True)
 
     def get_unidade_educacional(
         self, obj: dict[str, Any] | SolicitacaoManutencao
@@ -267,4 +351,7 @@ class SolicitacaoManutencaoDetalheSerializer(serializers.ModelSerializer):
             "fase",
             "servicos",
             "solicitante",
+            "nome_usuario",
+            "username",
+            "observacoes",
         )

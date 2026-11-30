@@ -9,26 +9,18 @@ from django.db import transaction
 from django.db.models import QuerySet
 
 from apps.solicitacao_manutencao.models import (
-    FotoLocalReparo,
-    ServicoManutencao,
     SolicitacaoManutencao,
+)
+from apps.solicitacao_manutencao.repositories.solicitacao_repository import (
+    ArquivoServicoManutencaoBaseRepository,
+    ServicoManutencaoBaseRepository,
+    SolicitacaoManutencaoBaseRepository,
 )
 from apps.usuarios.models import Usuario
 
 
-class SolicitacaoManutencaoRepository:
+class SolicitacaoManutencaoUeRepository(SolicitacaoManutencaoBaseRepository):
     """Gerencia a persistência de solicitações de manutenção."""
-
-    model = SolicitacaoManutencao
-    campos_listagem = (
-        "uuid",
-        "codigo",
-        "tipo_atendimento",
-        "solicitante",
-        "situacao",
-        "data_envio",
-        "fase",
-    )
 
     def listar_por_usuario(
         self, usuario: Usuario | None
@@ -43,14 +35,6 @@ class SolicitacaoManutencaoRepository:
         filtros: dict[str, Any] = {}
         if usuario is None:
             queryset = self.model.objects.none()
-        elif usuario.perfil == "DRE":
-            if usuario.diretoria_regional_id is None:
-                queryset = self.model.objects.none()
-            else:
-                filtros["unidade_educacional__diretoria_regional_id"] = (
-                    usuario.diretoria_regional_id
-                )
-                queryset = self.model.objects.filter(**filtros)
         elif usuario.username:
             filtros.update(
                 {
@@ -68,32 +52,6 @@ class SolicitacaoManutencaoRepository:
             queryset.values(*self.campos_listagem),
         )
 
-    def get_detalhes_solicitacao(
-        self, usuario: Usuario | None, uuid: str
-    ) -> dict[str, Any] | None:
-        """Busca os detalhes de uma solicitação visível ao usuário.
-
-        Args:
-            usuario: Usuário responsável pela solicitação.
-            uuid: UUID da solicitação.
-
-        Returns:
-            Dicionário com os detalhes ou ``None`` se não for encontrada.
-        """
-        campos = self.campos_listagem + (
-            "id",
-            "informacoes_adicionais",
-            "unidade_educacional_id",
-            "solicitante",
-        )
-        return cast(
-            dict[str, Any] | None,
-            self.listar_por_usuario(usuario)
-            .filter(uuid=uuid)
-            .values(*campos)
-            .first(),
-        )
-
     def criar(self, dados: dict[str, Any], usuario: Usuario) -> dict[str, Any]:
         """Cria uma solicitação de manutenção.
 
@@ -105,6 +63,7 @@ class SolicitacaoManutencaoRepository:
             Dicionário com os dados da solicitação criada.
         """
         solicitacao = self.model.objects.create(**dados, criado_por=usuario)
+        self.registrar_situacao(solicitacao.id, solicitacao.situacao, usuario)
         return self._serializar(solicitacao)
 
     def atualizar(
@@ -113,7 +72,7 @@ class SolicitacaoManutencaoRepository:
         dados: dict[str, Any],
         usuario: Usuario,
     ) -> dict[str, Any]:
-        """Atualiza uma solicitação acessível pela UE.
+        """Atualiza uma solicitação de manutenção.
 
         Args:
             solicitacao: Instância da solicitação a atualizar.
@@ -123,12 +82,39 @@ class SolicitacaoManutencaoRepository:
         Returns:
             Dados atualizados da solicitação.
         """
-        dados_atualizacao = {**dados, "atualizado_por": usuario}
-        self.model.objects.filter(pk=solicitacao["id"]).update(
-            **dados_atualizacao
-        )
+        self._atualizar_campos(solicitacao, dados, usuario)
         dados_atualizados = self.model.objects.get(pk=solicitacao["id"])
+        if dados_atualizados.situacao != solicitacao.get("situacao"):
+            self.registrar_situacao(
+                solicitacao["id"], dados_atualizados.situacao, usuario
+            )
         return self._serializar(dados_atualizados)
+
+    @transaction.atomic
+    def deletar(
+        self, solicitacao_id: int, usuario: Usuario
+    ) -> None:
+        """Exclui logicamente a solicitação e seus registros associados.
+
+        Args:
+            solicitacao_id: Identificador da solicitação a excluir.
+            usuario: Usuário responsável pela exclusão.
+        """
+        solicitacao = self.model.objects.get(pk=solicitacao_id)
+        servicos = solicitacao.servicos_manutencao.all()
+
+        for servico in servicos:
+            fotos = servico.fotos.all()
+            for foto in fotos:
+                transaction.on_commit(partial(foto.arquivo.delete, save=False))
+                foto.soft_delete(usuario=usuario)
+
+            servico.soft_delete(usuario=usuario)
+
+        for historico in solicitacao.analises_solicitacao.all():
+            historico.soft_delete(usuario=usuario)
+
+        solicitacao.soft_delete(usuario=usuario)
 
     def obter_ultimo_codigo(self) -> dict[str, str]:
         """Consulta o maior código de solicitação persistido.
@@ -184,10 +170,8 @@ class SolicitacaoManutencaoRepository:
         }
 
 
-class ServicoManutencaoRepository:
+class ServicoManutencaoUeRepository(ServicoManutencaoBaseRepository):
     """Gerencia a persistência de serviços de manutenção."""
-
-    model = ServicoManutencao
 
     def criar(
         self,
@@ -214,24 +198,6 @@ class ServicoManutencaoRepository:
         servico.full_clean()
         servico.save()
         return self._serializar(servico)
-
-    def listar_servicos_por_solicitacao(
-        self, solicitacao_id: int
-    ) -> list[dict[str, Any]]:
-        """Lista serviços ativos de uma solicitação.
-
-        Args:
-            solicitacao_id: Identificador da solicitação.
-
-        Returns:
-            Serviços serializados da solicitação.
-        """
-        return [
-            self._serializar(servico)
-            for servico in self.model.objects.filter(
-                solicitacao_manutencao_id=solicitacao_id
-            )
-        ]
 
     def atualizar(
         self,
@@ -264,32 +230,11 @@ class ServicoManutencaoRepository:
         instancia = self.model.objects.get(pk=servico_id)
         instancia.soft_delete(usuario=usuario)
 
-    def _serializar(self, servico: ServicoManutencao) -> dict[str, Any]:
-        """Serializa um serviço de manutenção.
 
-        Args:
-            servico: Instância do serviço a ser serializado.
-
-        Returns:
-            Dicionário com os dados do serviço.
-        """
-        return {
-            "id": servico.id,
-            "uuid": str(servico.uuid),
-            "solicitacao_manutencao": servico.solicitacao_manutencao,
-            "servico": servico.servico,
-            "servico_especifico": servico.servico_especifico,
-            "local_reparo": servico.local_reparo,
-            "descricao": servico.descricao,
-            "criado_por": servico.criado_por,
-            "criado_em": servico.criado_em,
-        }
-
-
-class ArquivoServicoManutencaoRepository:
+class ArquivoServicoManutencaoUeRepository(
+    ArquivoServicoManutencaoBaseRepository
+):
     """Gerencia a persistência de arquivos de serviços de manutenção."""
-
-    model = FotoLocalReparo
 
     def criar(
         self,
@@ -313,46 +258,6 @@ class ArquivoServicoManutencaoRepository:
             **dados,
         )
         return self.serializar(arquivo)
-
-    def listar_anexos_por_servico(
-        self, servico_id: int
-    ) -> list[dict[str, Any]]:
-        """Lista anexos de um serviço de manutenção.
-
-        Args:
-            servico_id: Identificador do serviço.
-
-        Returns:
-            Anexos serializados do serviço.
-        """
-        return [
-            self.serializar(arquivo)
-            for arquivo in FotoLocalReparo.objects.filter(
-                servico_manutencao_id=servico_id
-            )
-        ]
-
-    def serializar(self, arquivo: FotoLocalReparo) -> dict[str, Any]:
-        """Serializa um arquivo de serviço de manutenção.
-
-        Args:
-            arquivo: Instância do arquivo a ser serializado.
-
-        Returns:
-            Dicionário com os dados do arquivo.
-        """
-        return {
-            "id": arquivo.id,
-            "uuid": str(arquivo.uuid),
-            "servico_manutencao": arquivo.servico_manutencao,
-            "nome_original": arquivo.nome_original,
-            "arquivo": arquivo.arquivo,
-            "tipo": arquivo.tipo,
-            "tipo_mime": arquivo.tipo_mime,
-            "tamanho_bytes": arquivo.tamanho_bytes,
-            "criado_por": arquivo.criado_por,
-            "criado_em": arquivo.criado_em,
-        }
 
     @transaction.atomic
     def excluir_nao_preservados(

@@ -11,7 +11,10 @@ from rest_framework.serializers import BaseSerializer
 
 from apps.core.pagination import PaginacaoPadrao
 from apps.servico.constants import ServicoErrorMessages
-from apps.servico.exceptions import ServicoJaCadastradoError
+from apps.servico.exceptions import (
+    ServicoJaCadastradoError,
+    ServicoVinculadoError,
+)
 from apps.servico.filters import ServicoFilter
 from apps.servico.models import Servico
 from apps.servico.permissions import PermissaoLeituraServico
@@ -167,6 +170,15 @@ class ServicoViewSet(viewsets.ModelViewSet):
         Args:
             instance (Servico): Instância do serviço a ser deletada.
         Raises:
-            DRFValidationError: Se ocorrer algum erro de validação.
+            DRFValidationError: Se o serviço estiver vinculado a uma ordem
+                de serviço.
         """
-        self.service.deletar(instance, self._obter_usuario())
+        try:
+            self.service.deletar(instance, self._obter_usuario())
+        except ServicoVinculadoError as exc:
+            raise DRFValidationError(
+                {
+                    "title": exc.title,
+                    "detail": exc.detail,
+                }
+            ) from exc

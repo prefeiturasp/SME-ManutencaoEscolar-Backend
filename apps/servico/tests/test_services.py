@@ -7,7 +7,10 @@ from uuid import uuid4
 import pytest
 
 from apps.servico.constants import ServicoErrorMessages
-from apps.servico.exceptions import ServicoJaCadastradoError
+from apps.servico.exceptions import (
+    ServicoJaCadastradoError,
+    ServicoVinculadoError,
+)
 from apps.servico.models import Servico
 from apps.servico.repository.servico_repository import ServicoRepository
 from apps.servico.services.servico_service import ServicoService
@@ -224,6 +227,7 @@ class TestServicoService:
     def test_deve_delegar_exclusao_logica_ao_repository(self) -> None:
         """Deve delegar a exclusão lógica ao repository."""
         repository = Mock(spec=ServicoRepository)
+        repository.possui_ordem_servico.return_value = False
         usuario = self.criar_usuario(usuario_id=30)
         servico = Mock(spec=Servico)
         resultado_esperado = (
@@ -241,8 +245,31 @@ class TestServicoService:
             usuario=usuario,
         )
 
+        repository.possui_ordem_servico.assert_called_once_with(servico)
         repository.deletar.assert_called_once_with(
             usuario,
             servico,
         )
         assert resultado == resultado_esperado
+
+    def test_nao_deve_excluir_servico_vinculado_a_ordem_de_servico(
+        self,
+    ) -> None:
+        """Deve impedir a exclusão de serviço com ordem de serviço."""
+        repository = Mock(spec=ServicoRepository)
+        repository.possui_ordem_servico.return_value = True
+        servico = Mock(spec=Servico)
+
+        service = ServicoService(repository=repository)
+
+        with pytest.raises(ServicoVinculadoError) as exc_info:
+            service.deletar(
+                model_servico=servico,
+                usuario=self.criar_usuario(usuario_id=30),
+            )
+
+        assert exc_info.value.title == (
+            ServicoErrorMessages.SERVICO_VINCULADO_TITULO
+        )
+        assert exc_info.value.detail == ServicoErrorMessages.SERVICO_VINCULADO
+        repository.deletar.assert_not_called()

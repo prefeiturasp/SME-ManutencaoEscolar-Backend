@@ -4,7 +4,15 @@ import pytest
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.db.models import ObjectDoesNotExist
 
+from apps.escola.models import (
+    DiretoriaRegional,
+    HistoricoResponsavel,
+    ResponsavelUnidade,
+    Unidadeeducacional,
+)
+from apps.usuarios.constants import PerfilAcesso
 from apps.usuarios.exceptions import UsuarioNaoEncontradoError
+from apps.usuarios.models import CargoEOL
 from apps.usuarios.models.usuario import Usuario
 from apps.usuarios.repository.usuario_repository import UsuarioRepository
 
@@ -201,3 +209,115 @@ class TestUsuarioRepository:
         usuario_ativo.refresh_from_db()
 
         assert not token_generator.check_token(usuario_ativo, token)
+
+    def test_listar_usuarios_ue_retorna_apenas_usuarios_da_unidade(
+        self,
+        cargo_perfil_diretor: CargoEOL,
+        unidade_educacional_emef: Unidadeeducacional,
+        diretoria_regional_centro: DiretoriaRegional,
+    ) -> None:
+        """Lista usuários UE ativos, com e-mail, vinculados à unidade."""
+        cargo_dre = CargoEOL.objects.create(
+            codigo="7001", nome="Gestor DRE", perfil=PerfilAcesso.DRE
+        )
+        outra_unidade = Unidadeeducacional.objects.create(
+            codigo_eol="100002",
+            nome="EMEF OUTRA",
+            diretoria_regional=diretoria_regional_centro,
+            tipo_escola=unidade_educacional_emef.tipo_escola,
+            subprefeitura=unidade_educacional_emef.subprefeitura,
+            status=True,
+        )
+
+        def _criar_usuario(username: str, **campos: object) -> None:
+            dados: dict[str, object] = {
+                "username": username,
+                "nome": f"Usuário {username}",
+                "email": f"{username}@teste.com",
+                "cargo": cargo_perfil_diretor,
+            }
+            dados.update(campos)
+            Usuario.objects.create(**dados)
+
+        def _vincular(
+            username: str, unidade: Unidadeeducacional, ativo: bool
+        ) -> None:
+            responsavel = ResponsavelUnidade.objects.create(
+                registro_funcional=username, nome=f"Responsável {username}"
+            )
+            HistoricoResponsavel.objects.create(
+                responsavel=responsavel,
+                unidade_educacional=unidade,
+                cargo=cargo_perfil_diretor,
+                ativo=ativo,
+            )
+
+        unidade = unidade_educacional_emef
+        cenarios: list[tuple[str, dict[str, object], Unidadeeducacional, bool]]
+        cenarios = [
+            ("1000021", {}, unidade, True),
+            ("1000020", {}, unidade, True),
+            ("1000022", {"is_active": False}, unidade, True),
+            ("1000023", {"email": " "}, unidade, True),
+            ("1000024", {}, unidade, False),
+            ("1000025", {}, outra_unidade, True),
+            ("1000026", {"cargo": cargo_dre}, unidade, True),
+        ]
+        for username, campos, unidade_vinculo, ativo in cenarios:
+            _criar_usuario(username, **campos)
+            _vincular(username, unidade_vinculo, ativo)
+        _criar_usuario("1000027")
+
+        usuarios = UsuarioRepository.listar_usuarios_ue(unidade.id)
+
+        assert usuarios == [
+            {
+                "nome": "Usuário 1000020",
+                "email": "1000020@teste.com",
+                "username": "1000020",
+            },
+            {
+                "nome": "Usuário 1000021",
+                "email": "1000021@teste.com",
+                "username": "1000021",
+            },
+        ]
+
+    def test_listar_usuarios_gme_sme_retorna_apenas_ativos_com_email(
+        self,
+        cargo_perfil_sme: CargoEOL,
+        cargo_perfil_diretor: CargoEOL,
+    ) -> None:
+        """Lista usuários GME/SME ativos e com e-mail, ordenados por nome."""
+        cenarios: list[tuple[str, dict[str, object]]] = [
+            ("3000002", {"nome": "Bruna GME"}),
+            ("3000001", {"nome": "Alice GME"}),
+            ("3000003", {"is_active": False}),
+            ("3000004", {"email": " "}),
+            ("3000005", {"cargo": cargo_perfil_diretor}),
+        ]
+        for username, campos in cenarios:
+            dados: dict[str, object] = {
+                "username": username,
+                "registro_funcional": username,
+                "nome": f"Usuário {username}",
+                "email": f"{username}@sme.com",
+                "cargo": cargo_perfil_sme,
+            }
+            dados.update(campos)
+            Usuario.objects.create(**dados)
+
+        usuarios = UsuarioRepository.listar_usuarios_gme_sme()
+
+        assert usuarios == [
+            {
+                "nome": "Alice GME",
+                "email": "3000001@sme.com",
+                "registro_funcional": "3000001",
+            },
+            {
+                "nome": "Bruna GME",
+                "email": "3000002@sme.com",
+                "registro_funcional": "3000002",
+            },
+        ]

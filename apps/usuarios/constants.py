@@ -4,6 +4,8 @@ from django.db import models
 
 ENDPOINT_CARGOS_EOL = "/cargos"
 
+REGEX_EMAIL_VAZIO = r"^\s*$"
+
 
 class PerfilAcesso(models.TextChoices):
     """Perfis de acesso disponíveis no sistema."""
@@ -30,6 +32,7 @@ FUNCIONALIDADES_POR_PERFIL: dict[str, frozenset[str]] = {
         {
             Funcionalidade.CADASTROS,
             Funcionalidade.RELATORIOS,
+            Funcionalidade.SOLICITACAO_MANUTENCAO,
         }
     ),
     PerfilAcesso.DRE: frozenset(

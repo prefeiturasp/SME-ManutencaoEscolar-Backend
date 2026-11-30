@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <title>{% block titulo %}{% endblock %}</title>
+  </head>
+  <body>
+    <p>
+      Prezado(a) {{ nome_destinatario }}{% if rf_destinatario %} - RF{{ rf_destinatario }}{% endif %},
+    </p>
+
+    <p>{% block mensagem %}{% endblock %}</p>
+
+    <p><strong>Dados da solicitação:</strong></p>
+    {% block dados %}{% endblock %}
+
+    <p>
+      {% block chamada_link %}Para visualizar os detalhes da solicitação, clique{% endblock %}
+      <a
+        href="{{ url }}"
+        style="
+          background: #0d6efd;
+          color: #ffffff;
+          text-decoration: none;
+          padding: 6px 14px;
+          border-radius: 4px;
+          display: inline-block;
+          font-weight: bold;
+        "
+        >AQUI</a>.
+    </p>
+
+    <p>
+      Atenciosamente,<br />
+      Sistema Manutenção Escolar
+    </p>
+
+    <p style="color: #6c757d; font-size: 12px">
+      Mensagem automática. Por favor, não responda a este e-mail.
+    </p>
+  </body>
+</html>
