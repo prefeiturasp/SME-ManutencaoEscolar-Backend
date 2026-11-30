@@ -99,3 +99,24 @@ def test_lista_apenas_gestores_dre_elegiveis(
             "registro_funcional": "1000010",
         }
     ]
+
+
+def test_lista_ids_de_usuarios_dre_ativos_sem_exigir_email(
+    cargo_dre: CargoEOL,
+    cargo_perfil_diretor: CargoEOL,
+    diretoria_regional_centro: DiretoriaRegional,
+    outra_dre: DiretoriaRegional,
+) -> None:
+    """Lista usuários DRE ativos da diretoria, com ou sem e-mail."""
+    centro = {"diretoria_regional": diretoria_regional_centro}
+    com_email = _criar_usuario("1000020", cargo=cargo_dre, **centro)
+    sem_email = _criar_usuario("1000021", cargo=cargo_dre, email="", **centro)
+    _criar_usuario("1000022", cargo=cargo_dre, is_active=False, **centro)
+    _criar_usuario("1000023", cargo=cargo_dre, diretoria_regional=outra_dre)
+    _criar_usuario("1000024", cargo=cargo_perfil_diretor, **centro)
+
+    ids = UsuarioRepository.listar_ids_usuarios_dre(
+        diretoria_regional_centro.id
+    )
+
+    assert sorted(ids) == sorted([com_email.id, sem_email.id])

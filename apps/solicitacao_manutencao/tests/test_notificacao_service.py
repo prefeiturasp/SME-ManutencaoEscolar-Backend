@@ -16,6 +16,7 @@ from apps.escola.models import (
     ResponsavelUnidade,
     Unidadeeducacional,
 )
+from apps.notificacao.models import Notificacao
 from apps.solicitacao_manutencao.constants import SituacaoSolicitacao
 from apps.solicitacao_manutencao.models import SolicitacaoManutencao
 from apps.solicitacao_manutencao.services import notificacao_service
@@ -287,6 +288,41 @@ def test_rascunho_nao_notifica_a_dre(
 
     assert callbacks == []
     notificacao.notificar_envio_para_dre.assert_not_called()
+
+
+def test_envio_cria_notificacao_interna_para_o_usuario_dre(
+    gestor_dre: Usuario,
+    solicitacao: Callable[..., dict[str, Any]],
+    usuario_ue: Usuario,
+    email_service: MagicMock,
+) -> None:
+    """Além do e-mail, cria a notificação interna da DRE."""
+    _service(email_service).notificar_envio_para_dre(solicitacao(), usuario_ue)
+
+    assert Notificacao.objects.filter(destinatario=gestor_dre).count() == 1
+    email_service.enviar.assert_called_once()
+
+
+def test_falha_na_notificacao_interna_nao_impede_o_e_mail(
+    gestor_dre: Usuario,
+    solicitacao: Callable[..., dict[str, Any]],
+    usuario_ue: Usuario,
+    email_service: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Registra o erro e segue com o envio dos e-mails."""
+    logger = MagicMock()
+    monkeypatch.setattr(notificacao_service, "logger", logger)
+    interno = MagicMock()
+    interno.notificar_envio_para_dre.side_effect = RuntimeError("falhou")
+    service = NotificacaoSolicitacaoService(
+        email_service=email_service, notificacao_service=interno
+    )
+
+    service.notificar_envio_para_dre(solicitacao(), usuario_ue)
+
+    logger.exception.assert_called_once()
+    email_service.enviar.assert_called_once()
 
 
 TEMPLATE_APROVACAO = "solicitacao_manutencao/solicitacao_aprovada_dre.html"
