@@ -29,6 +29,7 @@ from apps.solicitacao_manutencao.schemas import SOLICITACAO_MANUTENCAO_SCHEMA
 from apps.solicitacao_manutencao.serializers import (
     HistoricoAnaliseSolicitacaoSerializer,
     HistoricoReprovacaoSolicitacaoSerializer,
+    HistoricoRevisaoSolicitacaoSerializer,
     HistoricoSituacaoSolicitacaoSerializer,
     SolicitacaoManutencaoCriarEditarSerializer,
     SolicitacaoManutencaoDetalheSerializer,
@@ -57,10 +58,20 @@ class SolicitacaoManutencaoViewSet(ListModelMixin, GenericViewSet):
 
     permission_classes = [PermissaoSolicitacoes]
 
-    http_method_names = ["get", "post", "put", "options"]
+    http_method_names = ["get", "post", "put", "delete", "options"]
     filter_backends = [DjangoFilterBackend]
     filterset_class = SolicitacaoManutencaoFilter
     lookup_field = "uuid"
+    serializer_classes: dict[str, type[BaseSerializer]] = {
+        "list": SolicitacaoManutencaoListSerializer,
+        "retrieve": SolicitacaoManutencaoDetalheSerializer,
+        "aprovar_solicitacao_pela_dre": HistoricoAnaliseSolicitacaoSerializer,
+        "reprovar_solicitacao_pela_dre": (
+            HistoricoReprovacaoSolicitacaoSerializer
+        ),
+        "dre_solicita_revisao": HistoricoRevisaoSolicitacaoSerializer,
+        "historico": HistoricoSituacaoSolicitacaoSerializer,
+    }
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -69,17 +80,9 @@ class SolicitacaoManutencaoViewSet(ListModelMixin, GenericViewSet):
 
     def get_serializer_class(self) -> type[BaseSerializer]:
         """Retorna o serializer apropriado para a ação atual."""
-        if self.action == "list":
-            return SolicitacaoManutencaoListSerializer
-        if self.action == "retrieve":
-            return SolicitacaoManutencaoDetalheSerializer
-        if self.action == "historico":
-            return HistoricoSituacaoSolicitacaoSerializer
-        if self.action == "aprovar_solicitacao_pela_dre":
-            return HistoricoAnaliseSolicitacaoSerializer
-        if self.action == "reprovar_solicitacao_pela_dre":
-            return HistoricoReprovacaoSolicitacaoSerializer
-        return SolicitacaoManutencaoCriarEditarSerializer
+        return self.serializer_classes.get(
+            self.action, SolicitacaoManutencaoCriarEditarSerializer
+        )
 
     def _usuario_logado(self) -> Usuario | None:
         """Retorna o usuário autenticado, quando houver."""
@@ -233,6 +236,40 @@ class SolicitacaoManutencaoViewSet(ListModelMixin, GenericViewSet):
 
     @action(
         detail=False,
+        methods=["delete"],
+        url_path=r"deletar-solicitacao-ue/(?P<uuid>[^/.]+)",
+        permission_classes=[PermissaoSolicitacoes, PermissaoPerfilUE],
+    )
+    def unidade_deleta_solicitacao(
+        self, request: Request, uuid: str
+    ) -> Response:
+        """Exclui logicamente uma solicitação visível à unidade.
+
+        Args:
+            request: Requisição de exclusão.
+            uuid: UUID da solicitação.
+
+        Returns:
+            Resposta sem conteúdo após a exclusão.
+
+        Raises:
+            NotAuthenticated: Se o usuário não for identificado.
+            Http404: Se a solicitação não estiver visível.
+        """
+        usuario = self._usuario_logado()
+        if usuario is None:
+            raise NotAuthenticated(MSG_USUARIO_NAO_IDENTIFICADO)
+        solicitacao = self.service.get_detalhes_solicitacao(usuario, uuid)
+        if solicitacao is None:
+            raise Http404(MSG_SOLICITACAO_NAO_ENCONTRADA)
+        try:
+            self.ue_service.deletar(solicitacao, usuario)
+        except DjangoValidationError as exc:
+            raise DRFValidationError(exc.message_dict) from exc
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(
+        detail=False,
         methods=["put"],
         url_path=r"editar-solicitacao-ue/(?P<uuid>[^/.]+)",
         permission_classes=[PermissaoSolicitacoes, PermissaoPerfilUE],
@@ -324,6 +361,29 @@ class SolicitacaoManutencaoViewSet(ListModelMixin, GenericViewSet):
         """
         return self._analisar_solicitacao_pela_dre(
             request, uuid, self.ue_service.reprovar
+        )
+
+    @action(
+        detail=False,
+        methods=["put"],
+        url_path=r"solicitar-revisao-pela-dre/(?P<uuid>[^/.]+)",
+        permission_classes=[PermissaoSolicitacoes, PermissaoPerfilDRE],
+    )
+    def dre_solicita_revisao(self, request: Request, uuid: str) -> Response:
+        """Solicita revisão de uma solicitação pela DRE.
+
+        Args:
+            request: Requisição com os dados da análise.
+            uuid: UUID da solicitação a ser revisada.
+
+        Returns:
+            Resposta com os dados da análise e a mensagem de confirmação.
+
+        Raises:
+            NotAuthenticated: Se o usuário autenticado não for identificado.
+        """
+        return self._analisar_solicitacao_pela_dre(
+            request, uuid, self.ue_service.solicitar_revisao
         )
 
     def _analisar_solicitacao_pela_dre(

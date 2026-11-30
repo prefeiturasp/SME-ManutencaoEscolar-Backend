@@ -1,0 +1,26 @@
+{% extends "solicitacao_manutencao/base_email.html" %}
+
+{% block titulo %}Nova Solicitação de Manutenção Escolar{% endblock %}
+
+{% block mensagem %}
+      Informamos que uma nova <strong>Solicitação de Manutenção Escolar</strong>
+      foi criada e encaminhada para sua análise.
+{% endblock %}
+
+{% block dados %}
+    <ul>
+      <li><strong>Número da Solicitação:</strong> {{ numero }}</li>
+      <li><strong>Grau de Urgência:</strong> {{ tipo }}</li>
+      <li><strong>DRE:</strong> {{ dre }}</li>
+      <li><strong>Unidade Escolar (UE):</strong> {{ unidade }}</li>
+      <li><strong>Solicitante:</strong> {{ solicitante }}{% if rf_solicitante %} - RF {{ rf_solicitante }}{% endif %}</li>
+      <li>
+        <strong>Data de registro da solicitação (UE):</strong> {{ data_registro }} - Hora: {{ hora_registro }}
+      </li>
+      <li>
+        <strong>Data de envio para análise GME:</strong> {{ data_envio }} - Hora: {{ hora_envio }}
+      </li>
+    </ul>
+{% endblock %}
+
+{% block chamada_link %}Para visualizar os detalhes e realizar a análise da solicitação, clique{% endblock %}

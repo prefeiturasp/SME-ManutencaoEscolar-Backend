@@ -11,30 +11,180 @@ from apps.solicitacao_manutencao.constants import (
     ROTA_VISUALIZAR_SOLICITACAO,
     TipoAtendimento,
 )
+from apps.solicitacao_manutencao.repositories.solicitacao_repository import (
+    SolicitacaoManutencaoBaseRepository,
+)
 from apps.usuarios.models import Usuario
 from apps.usuarios.repository.usuario_repository import UsuarioRepository
 
 logger = logging.getLogger(__name__)
+
+FORMATO_DATA = "%d/%m/%Y"
 
 
 class NotificacaoSolicitacaoService:
     """Envia e-mails sobre o andamento das solicitações de manutenção."""
 
     template_envio_dre = "solicitacao_manutencao/solicitacao_enviada_dre.html"
+    template_envio_gme = "solicitacao_manutencao/solicitacao_enviada_gme.html"
+    template_aprovacao_dre = (
+        "solicitacao_manutencao/solicitacao_aprovada_dre.html"
+    )
+    template_reprovacao_dre = (
+        "solicitacao_manutencao/solicitacao_reprovada_dre.html"
+    )
 
     def __init__(
         self,
         usuario_repository: type[UsuarioRepository] | None = None,
         email_service: type[EmailService] | None = None,
+        solicitacao_repository: (
+            SolicitacaoManutencaoBaseRepository | None
+        ) = None,
     ) -> None:
         """Inicializa o serviço com suas dependências.
 
         Args:
             usuario_repository: Repositório de usuários.
             email_service: Serviço de envio de e-mails.
+            solicitacao_repository: Repositório de solicitações.
         """
         self.usuario_repository = usuario_repository or UsuarioRepository
         self.email_service = email_service or EmailService
+        self.solicitacao_repository = (
+            solicitacao_repository or SolicitacaoManutencaoBaseRepository()
+        )
+
+    def notificar_aprovacao_dre(
+        self,
+        solicitacao_id: int,
+        analise: dict[str, Any],
+        aprovador: Usuario,
+    ) -> None:
+        """Avisa os usuários da UE que a DRE aprovou a solicitação.
+
+        O e-mail é enviado a todos os usuários UE da unidade da
+        solicitação. Sem usuários com e-mail, apenas registra um aviso. Uma
+        falha no envio é registrada e não interrompe o fluxo de quem aprovou.
+
+        Args:
+            solicitacao_id: Identificador da solicitação aprovada.
+            analise: Dados da análise registrada pela DRE.
+            aprovador: Usuário DRE responsável pela aprovação.
+        """
+        self._notificar_analise_dre(
+            solicitacao_id,
+            analise,
+            aprovador,
+            template=self.template_aprovacao_dre,
+            assunto="Solicitação de manutenção escolar {codigo} APROVADA!",
+            descricao="aprovação",
+        )
+
+    def notificar_reprovacao_dre(
+        self,
+        solicitacao_id: int,
+        analise: dict[str, Any],
+        reprovador: Usuario,
+    ) -> None:
+        """Avisa os usuários da UE que a DRE reprovou a solicitação.
+
+        O e-mail é enviado a todos os usuários UE da unidade da
+        solicitação. Sem usuários com e-mail, apenas registra um aviso. Uma
+        falha no envio é registrada e não interrompe o fluxo de quem reprovou.
+
+        Args:
+            solicitacao_id: Identificador da solicitação reprovada.
+            analise: Dados da análise registrada pela DRE.
+            reprovador: Usuário DRE responsável pela reprovação.
+        """
+        self._notificar_analise_dre(
+            solicitacao_id,
+            analise,
+            reprovador,
+            template=self.template_reprovacao_dre,
+            assunto="Solicitação de manutenção escolar nº {codigo} REPROVADA",
+            descricao="reprovação",
+        )
+
+    def _notificar_analise_dre(
+        self,
+        solicitacao_id: int,
+        analise: dict[str, Any],
+        responsavel: Usuario,
+        template: str,
+        assunto: str,
+        descricao: str,
+    ) -> None:
+        """Envia aos usuários da UE o e-mail sobre a análise feita pela DRE.
+
+        Cada usuário UE vinculado à unidade da solicitação e com e-mail
+        cadastrado recebe uma mensagem própria. Uma falha no envio para um
+        usuário é registrada e não impede o envio aos demais.
+
+        Args:
+            solicitacao_id: Identificador da solicitação analisada.
+            analise: Dados da análise registrada pela DRE.
+            responsavel: Usuário DRE responsável pela análise.
+            template: Template do corpo do e-mail.
+            assunto: Assunto do e-mail com o marcador `{codigo}`.
+            descricao: Descrição da análise usada nos registros de log.
+        """
+        dados = self.solicitacao_repository.obter_dados_notificacao(
+            solicitacao_id
+        )
+        usuarios = (
+            self.usuario_repository.listar_usuarios_ue(
+                dados["unidade_educacional_id"]
+            )
+            if dados is not None
+            else []
+        )
+        if dados is None or not usuarios:
+            logger.warning(
+                "Nenhum usuário da UE com e-mail para a solicitação '%s'.",
+                solicitacao_id,
+            )
+            return
+
+        data_alteracao = timezone.localtime(analise["data_alteracao"])
+        contexto_base = {
+            "numero": dados["codigo"],
+            "data_registro": timezone.localtime(dados["criado_em"]).strftime(
+                FORMATO_DATA
+            ),
+            "tipo": TipoAtendimento(dados["tipo_atendimento"]).label,
+            "unidade": dados["unidade"],
+            "solicitante": dados["nome_solicitante"],
+            "rf_solicitante": dados["rf_solicitante"],
+            "analisador": responsavel.nome,
+            "rf_analisador": responsavel.username,
+            "data": data_alteracao.strftime(FORMATO_DATA),
+            "hora": data_alteracao.strftime("%H:%M"),
+            "observacoes": analise.get("observacoes") or "",
+            "url": self._montar_url(dados["uuid"]),
+        }
+        for usuario in usuarios:
+            contexto = {
+                **contexto_base,
+                "nome_destinatario": usuario["nome"],
+                "rf_destinatario": usuario["username"],
+            }
+            try:
+                self.email_service.enviar(
+                    assunto=assunto.format(codigo=dados["codigo"]),
+                    template=template,
+                    contexto=contexto,
+                    destinatarios=[usuario["email"]],
+                )
+            except Exception:
+                logger.exception(
+                    "Erro ao enviar e-mail de %s da solicitação '%s' "
+                    "para '%s'.",
+                    descricao,
+                    dados["codigo"],
+                    usuario["email"],
+                )
 
     def notificar_envio_para_dre(
         self, solicitacao: dict[str, Any], solicitante: Usuario
@@ -75,7 +225,7 @@ class NotificacaoSolicitacaoService:
                 "unidade": unidade.nome,
                 "solicitante": solicitante.nome,
                 "rf_solicitante": solicitante.registro_funcional,
-                "data": data_envio.strftime("%d/%m/%Y"),
+                "data": data_envio.strftime(FORMATO_DATA),
                 "hora": data_envio.strftime("%H:%M"),
                 "url": self._montar_url(solicitacao["uuid"]),
             }
@@ -91,6 +241,75 @@ class NotificacaoSolicitacaoService:
                     "Erro ao enviar e-mail da solicitação '%s' para '%s'.",
                     solicitacao["codigo"],
                     gestor["email"],
+                )
+
+    def notificar_envio_para_gme(
+        self, solicitacao_id: int, analise: dict[str, Any]
+    ) -> None:
+        """Avisa os usuários GME/SME sobre uma solicitação enviada à análise.
+
+        Cada usuário GME/SME ativo com e-mail cadastrado recebe uma mensagem
+        própria. Uma falha no envio para um usuário é registrada e não impede
+        o envio aos demais nem interrompe o fluxo de quem aprovou.
+
+        Args:
+            solicitacao_id: Identificador da solicitação enviada à GME/SME.
+            analise: Dados da análise registrada pela DRE.
+        """
+        dados = self.solicitacao_repository.obter_dados_notificacao(
+            solicitacao_id
+        )
+        usuarios = (
+            self.usuario_repository.listar_usuarios_gme_sme()
+            if dados is not None
+            else []
+        )
+        if dados is None or not usuarios:
+            logger.warning(
+                "Nenhum usuário GME/SME com e-mail para a solicitação '%s'.",
+                solicitacao_id,
+            )
+            return
+
+        tipo = TipoAtendimento(dados["tipo_atendimento"]).label
+        assunto = (
+            "Nova Solicitação de Manutenção Escolar "
+            f"nº {dados['codigo']} - {tipo}"
+        )
+        data_registro = timezone.localtime(dados["criado_em"])
+        data_envio = timezone.localtime(analise["data_alteracao"])
+        contexto_base = {
+            "numero": dados["codigo"],
+            "tipo": tipo,
+            "dre": dados["dre"],
+            "unidade": dados["unidade"],
+            "solicitante": dados["nome_solicitante"],
+            "rf_solicitante": dados["rf_solicitante"],
+            "data_registro": data_registro.strftime(FORMATO_DATA),
+            "hora_registro": data_registro.strftime("%H:%M"),
+            "data_envio": data_envio.strftime(FORMATO_DATA),
+            "hora_envio": data_envio.strftime("%H:%M"),
+            "url": self._montar_url(dados["uuid"]),
+        }
+        for usuario in usuarios:
+            contexto = {
+                **contexto_base,
+                "nome_destinatario": usuario["nome"],
+                "rf_destinatario": usuario["registro_funcional"],
+            }
+            try:
+                self.email_service.enviar(
+                    assunto=assunto,
+                    template=self.template_envio_gme,
+                    contexto=contexto,
+                    destinatarios=[usuario["email"]],
+                )
+            except Exception:
+                logger.exception(
+                    "Erro ao enviar e-mail de envio para GME da solicitação "
+                    "'%s' para '%s'.",
+                    dados["codigo"],
+                    usuario["email"],
                 )
 
     @staticmethod

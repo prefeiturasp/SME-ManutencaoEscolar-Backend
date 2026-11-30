@@ -2,6 +2,7 @@
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import transaction
 
 from apps.escola.models import HistoricoResponsavel, Unidadeeducacional
 from apps.solicitacao_manutencao.constants import (
@@ -15,6 +16,9 @@ from apps.solicitacao_manutencao.models import (
 )
 from apps.solicitacao_manutencao.repositories.dre_repository import (
     SolicitacaoManutencaoDreRepository,
+)
+from apps.solicitacao_manutencao.repositories.sme_repository import (
+    SolicitacaoManutencaoSmeRepository,
 )
 from apps.solicitacao_manutencao.repositories.solicitacao_repository import (
     SolicitacaoManutencaoBaseRepository,
@@ -252,13 +256,13 @@ def test_lista_solicitacoes_de_todas_as_unidades_da_dre(
         SolicitacaoManutencao.objects.create(
             codigo=codigo,
             tipo_atendimento="comum",
-            unidade_educacional=unidade,
-            situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
+            unidade_educacional=unidade_educacional_emef,
+            situacao=situacao,
             criado_por=usuario_ativo,
         )
-        for codigo, unidade in (
-            ("dre-1", unidade_educacional_emef),
-            ("dre-2", unidade_educacional_emef),
+        for codigo, situacao in (
+            ("dre-1", SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE),
+            ("dre-2", SituacaoSolicitacao.APROVADA_DRE),
         )
     ]
     SolicitacaoManutencao.objects.create(
@@ -608,6 +612,62 @@ def test_remove_servico_logicamente(
 
 
 @pytest.mark.django_db(transaction=True)
+def test_exclui_solicitacao_e_arquivo_apos_commit(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ativo: Usuario,
+) -> None:
+    """Exclui logicamente a foto e remove seu arquivo após o commit."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="0000013",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+    )
+    historico = HistoricoAnaliseSolicitacao.objects.create(
+        solicitacao_manutencao=solicitacao,
+        usuario=usuario_ativo,
+        decisao=SituacaoSolicitacao.APROVADA_DRE,
+    )
+    servico = ServicoManutencaoUeRepository().criar(
+        {
+            "servico_especifico": "Reparo hidráulico",
+            "local_reparo": "Cozinha",
+            "descricao": "Vazamento na pia",
+        },
+        solicitacao.id,
+        usuario_ativo,
+    )
+    anexo = ArquivoServicoManutencaoUeRepository().criar(
+        {
+            "nome_original": "excluir.jpg",
+            "arquivo": SimpleUploadedFile(
+                "excluir.jpg", b"imagem", content_type="image/jpeg"
+            ),
+            "tipo": "imagem",
+            "tipo_mime": "image/jpeg",
+            "tamanho_bytes": 6,
+        },
+        servico["id"],
+        usuario_ativo,
+    )
+    arquivo = anexo["arquivo"]
+    nome_arquivo = arquivo.name
+
+    with transaction.atomic():
+        SolicitacaoManutencaoUeRepository().deletar(
+            solicitacao.id, usuario_ativo
+        )
+        assert arquivo.storage.exists(nome_arquivo)
+
+    assert not arquivo.storage.exists(nome_arquivo)
+    foto = FotoLocalReparo.dm_objects.get(pk=anexo["id"])
+    assert foto.deletado_em is not None
+    assert foto.deletado_por == usuario_ativo
+    historico.refresh_from_db()
+    assert historico.deletado_em is not None
+    assert historico.deletado_por == usuario_ativo
+
+
+@pytest.mark.django_db(transaction=True)
 def test_exclui_anexo_e_arquivo_apos_commit(
     unidade_educacional_emef: Unidadeeducacional,
     usuario_ativo: Usuario,
@@ -732,3 +792,78 @@ def test_obtem_ultima_analise_vazia_quando_nao_ha_historico(
         "username": None,
         "observacoes": None,
     }
+
+
+def _criar_solicitacoes_por_situacao(
+    unidade: Unidadeeducacional, usuario: Usuario
+) -> dict[str, SolicitacaoManutencao]:
+    """Cria uma solicitação para cada situação do fluxo de análise."""
+    return {
+        situacao.value: SolicitacaoManutencao.objects.create(
+            codigo=f"sme-{situacao.value}",
+            tipo_atendimento="comum",
+            unidade_educacional=unidade,
+            situacao=situacao,
+            criado_por=usuario,
+        )
+        for situacao in SituacaoSolicitacao
+    }
+
+
+def test_sme_lista_solicitacoes_a_partir_da_analise_gme_sme(
+    unidade_educacional_emef: Unidadeeducacional,
+    unidade_educacional_cemei: Unidadeeducacional,
+    usuario_ativo: Usuario,
+) -> None:
+    """Lista solicitações de todas as unidades já enviadas à GME/SME."""
+    SolicitacaoManutencao.objects.create(
+        codigo="sme-outra-unidade",
+        tipo_atendimento="urgente",
+        unidade_educacional=unidade_educacional_cemei,
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
+        criado_por=usuario_ativo,
+    )
+    _criar_solicitacoes_por_situacao(unidade_educacional_emef, usuario_ativo)
+
+    resultados = SolicitacaoManutencaoSmeRepository().listar_por_usuario(
+        usuario_ativo
+    )
+
+    assert {resultado["codigo"] for resultado in resultados} == {
+        "sme-outra-unidade",
+        "sme-aguardando_analise_gme_sme",
+        "sme-aprovada_gme_sme",
+        "sme-reprovada_gme_sme",
+        "sme-necessidade_revisao_dre",
+    }
+
+
+def test_sme_nao_lista_solicitacoes_anteriores_a_analise_gme_sme(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ativo: Usuario,
+) -> None:
+    """Não lista solicitações que ainda dependem da UE ou da DRE."""
+    _criar_solicitacoes_por_situacao(unidade_educacional_emef, usuario_ativo)
+
+    resultados = SolicitacaoManutencaoSmeRepository().listar_por_usuario(
+        usuario_ativo
+    )
+
+    codigos = {resultado["codigo"] for resultado in resultados}
+    assert "sme-nao_enviado_dre" not in codigos
+    assert "sme-aguardando_analise_dre" not in codigos
+    assert "sme-aprovada_dre" not in codigos
+    assert "sme-reprovada_dre" not in codigos
+    assert "sme-necessidade_revisao_ue" not in codigos
+
+
+def test_sme_sem_usuario_nao_lista_solicitacoes(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ativo: Usuario,
+) -> None:
+    """Não lista solicitações quando não há usuário identificado."""
+    _criar_solicitacoes_por_situacao(unidade_educacional_emef, usuario_ativo)
+
+    resultados = SolicitacaoManutencaoSmeRepository().listar_por_usuario(None)
+
+    assert not resultados.exists()
