@@ -56,6 +56,9 @@ URL_SOLICITACAO_UE = "/api/v1/solicitacoes-manutencao/solicitacao-ue/"
 URL_EDITAR_SOLICITACAO_UE = (
     "/api/v1/solicitacoes-manutencao/editar-solicitacao-ue/{}/"
 )
+URL_DELETE_SOLICITACAO_UE = (
+    "/api/v1/solicitacoes-manutencao/deletar-solicitacao-ue/{}/"
+)
 URL_APROVAR_SOLICITACAO_PELA_DRE = (
     "/api/v1/solicitacoes-manutencao/aprovar-solicitacao-pela-dre/{}/"
 )
@@ -220,6 +223,118 @@ def test_lista_tipos_atendimento(api_cliente_perfil) -> None:
         {"value": "comum", "label": "Comum"},
         {"value": "urgente", "label": "Urgente"},
     ]
+
+
+def test_exclusao_rejeita_usuario_nao_identificado() -> None:
+    """Rejeita exclusão direta sem usuário autenticado identificado."""
+    view = SolicitacaoManutencaoViewSet()
+    view.request = Request(APIRequestFactory().delete("/"))
+    view.request.user = AnonymousUser()
+
+    with pytest.raises(NotAuthenticated, match="Usuário não identificado"):
+        view.unidade_deleta_solicitacao(
+            view.request, "00000000-0000-0000-0000-000000000000"
+        )
+
+
+def test_exclui_solicitacao_visivel_da_ue(
+    api_cliente_ue: APIClient,
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ue: Usuario,
+    historico_responsavel: HistoricoResponsavel,
+) -> None:
+    """Registra a exclusão lógica e impede uma segunda exclusão."""
+    usuario_ue.username = historico_responsavel.responsavel.registro_funcional
+    usuario_ue.save(update_fields=["username"])
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="0000001",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+    )
+    url = URL_DELETE_SOLICITACAO_UE.format(solicitacao.uuid)
+
+    resposta = api_cliente_ue.delete(url)
+
+    assert resposta.status_code == status.HTTP_204_NO_CONTENT
+    solicitacao.refresh_from_db()
+    assert solicitacao.deletado_em is not None
+    assert solicitacao.deletado_por == usuario_ue
+    assert not SolicitacaoManutencao.objects.filter(pk=solicitacao.pk).exists()
+    assert api_cliente_ue.delete(url).status_code == status.HTTP_404_NOT_FOUND
+
+
+@pytest.mark.parametrize(
+    "situacao",
+    [
+        situacao
+        for situacao in SituacaoSolicitacao
+        if situacao != SituacaoSolicitacao.NAO_ENVIADO_DRE
+    ]
+    + list(FaseVistoria)
+    + list(FaseExecucao),
+)
+def test_nao_exclui_solicitacao_em_outra_situacao(
+    api_cliente_ue: APIClient,
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ue: Usuario,
+    historico_responsavel: HistoricoResponsavel,
+    situacao: str,
+) -> None:
+    """Preserva solicitações cuja situação não permite exclusão."""
+    usuario_ue.username = historico_responsavel.responsavel.registro_funcional
+    usuario_ue.save(update_fields=["username"])
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="0000001",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        situacao=situacao,
+    )
+    resposta = api_cliente_ue.delete(
+        URL_DELETE_SOLICITACAO_UE.format(solicitacao.uuid)
+    )
+    assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+    assert "situacao" in resposta.json()
+    solicitacao.refresh_from_db()
+    assert solicitacao.deletado_em is None
+    assert solicitacao.deletado_por is None
+
+
+def test_nao_exclui_solicitacao_invisivel_a_ue(
+    api_cliente_ue: APIClient,
+    unidade_educacional_emef: Unidadeeducacional,
+) -> None:
+    """Impede excluir uma solicitação fora das unidades visíveis."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="0000001",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+    )
+
+    resposta = api_cliente_ue.delete(
+        URL_DELETE_SOLICITACAO_UE.format(solicitacao.uuid)
+    )
+
+    assert resposta.status_code == status.HTTP_404_NOT_FOUND
+    solicitacao.refresh_from_db()
+    assert solicitacao.deletado_em is None
+
+
+def test_exclusao_exige_perfil_ue(
+    api_cliente_perfil: Any, unidade_educacional_emef: Unidadeeducacional
+) -> None:
+    """Impede a exclusão por usuário com perfil DRE."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="0000001",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+    )
+    resposta = api_cliente_perfil(PerfilAcesso.DRE).delete(
+        URL_DELETE_SOLICITACAO_UE.format(solicitacao.uuid)
+    )
+
+    assert resposta.status_code == status.HTTP_403_FORBIDDEN
+    solicitacao.refresh_from_db()
+    assert solicitacao.deletado_em is None
 
 
 def test_lista_solicitacoes_paginadas(
@@ -857,7 +972,13 @@ def test_exige_arquivos_em_cada_servico(
         solicitacao_payload,
     )
     assert resposta.status_code == status.HTTP_400_BAD_REQUEST
-    erro_arquivos = resposta.json()["servicos"]["0"]["arquivos"]
+    erros_servicos = resposta.json()["servicos"]
+    primeiro_servico = (
+        erros_servicos[0]
+        if isinstance(erros_servicos, list)
+        else erros_servicos["0"]
+    )
+    erro_arquivos = primeiro_servico["arquivos"]
     assert erro_arquivos == ["Este campo é obrigatório."]
     assert SolicitacaoManutencao.objects.count() == 0
 

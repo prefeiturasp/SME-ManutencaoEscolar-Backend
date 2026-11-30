@@ -2,6 +2,7 @@
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import transaction
 
 from apps.escola.models import HistoricoResponsavel, Unidadeeducacional
 from apps.solicitacao_manutencao.constants import (
@@ -608,6 +609,62 @@ def test_remove_servico_logicamente(
 
     assert not ServicoManutencao.objects.filter(pk=servico["id"]).exists()
     assert ServicoManutencao.dm_objects.filter(pk=servico["id"]).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_exclui_solicitacao_e_arquivo_apos_commit(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ativo: Usuario,
+) -> None:
+    """Exclui logicamente a foto e remove seu arquivo após o commit."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="0000013",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+    )
+    historico = HistoricoAnaliseSolicitacao.objects.create(
+        solicitacao_manutencao=solicitacao,
+        usuario=usuario_ativo,
+        decisao=SituacaoSolicitacao.APROVADA_DRE,
+    )
+    servico = ServicoManutencaoUeRepository().criar(
+        {
+            "servico_especifico": "Reparo hidráulico",
+            "local_reparo": "Cozinha",
+            "descricao": "Vazamento na pia",
+        },
+        solicitacao.id,
+        usuario_ativo,
+    )
+    anexo = ArquivoServicoManutencaoUeRepository().criar(
+        {
+            "nome_original": "excluir.jpg",
+            "arquivo": SimpleUploadedFile(
+                "excluir.jpg", b"imagem", content_type="image/jpeg"
+            ),
+            "tipo": "imagem",
+            "tipo_mime": "image/jpeg",
+            "tamanho_bytes": 6,
+        },
+        servico["id"],
+        usuario_ativo,
+    )
+    arquivo = anexo["arquivo"]
+    nome_arquivo = arquivo.name
+
+    with transaction.atomic():
+        SolicitacaoManutencaoUeRepository().deletar(
+            solicitacao.id, usuario_ativo
+        )
+        assert arquivo.storage.exists(nome_arquivo)
+
+    assert not arquivo.storage.exists(nome_arquivo)
+    foto = FotoLocalReparo.dm_objects.get(pk=anexo["id"])
+    assert foto.deletado_em is not None
+    assert foto.deletado_por == usuario_ativo
+    historico.refresh_from_db()
+    assert historico.deletado_em is not None
+    assert historico.deletado_por == usuario_ativo
 
 
 @pytest.mark.django_db(transaction=True)
