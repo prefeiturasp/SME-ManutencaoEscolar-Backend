@@ -752,7 +752,10 @@ def usuario_gme(cargo_perfil_sme: CargoEOL) -> Usuario:
     )
 
 
-@override_settings(FRONTEND_URL="https://comapre.exemplo.gov.br/")
+@override_settings(
+    FRONTEND_URL="https://comapre.exemplo.gov.br/",
+    DEFAULT_FROM_EMAIL="Manutenção Escolar <noreply@exemplo.gov.br>",
+)
 def test_aprovacao_pela_dre_envia_e_mail_aos_usuarios_gme(
     solicitacao_aguardando_dre: SolicitacaoManutencao,
     gestor_dre: Usuario,
@@ -807,6 +810,9 @@ def test_aprovacao_pela_dre_envia_e_mail_aos_usuarios_gme(
     assert "Mensagem automática. Por favor, não responda" in html
 
 
+@override_settings(
+    DEFAULT_FROM_EMAIL="Manutenção Escolar <noreply@exemplo.gov.br>"
+)
 def test_aprovacao_envia_e_mail_a_cada_usuario_gme_elegivel(
     solicitacao_aguardando_dre: SolicitacaoManutencao,
     gestor_dre: Usuario,
