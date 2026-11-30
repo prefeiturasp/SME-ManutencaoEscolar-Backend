@@ -8,11 +8,17 @@ MSG_SOLICITACAO_APROVADA_DRE = (
     "A solicitação nº {codigo} foi aprovada e enviada para a GME/SME."
 )
 MSG_SOLICITACAO_REPROVADA_DRE = "A solicitação nº {codigo} foi reprovada."
+MSG_SOLICITACAO_REVISAO_DRE = (
+    "Solicitação de manutenção cód: {codigo} foi enviada para a revisão da UE."
+)
 MSG_DECISAO_DRE_DEVE_SER_APROVADA = (
     "A decisão informada deve ser de aprovação da DRE."
 )
 MSG_DECISAO_DRE_DEVE_SER_REPROVADA = (
     "A decisão informada deve ser de reprovação da DRE."
+)
+MSG_DECISAO_DRE_DEVE_SER_REVISAO = (
+    "A decisão informada deve ser de necessidade de revisão da UE."
 )
 
 

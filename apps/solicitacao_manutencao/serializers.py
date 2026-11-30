@@ -12,6 +12,7 @@ from apps.servico.models import Servico
 from apps.solicitacao_manutencao.constants import (
     MSG_DECISAO_DRE_DEVE_SER_APROVADA,
     MSG_DECISAO_DRE_DEVE_SER_REPROVADA,
+    MSG_DECISAO_DRE_DEVE_SER_REVISAO,
     PerfisSolicitacao,
     SituacaoSolicitacao,
 )
@@ -228,6 +229,22 @@ class HistoricoReprovacaoSolicitacaoSerializer(
             )
         ],
         error_messages={"invalid_choice": MSG_DECISAO_DRE_DEVE_SER_REPROVADA},
+    )
+
+
+class HistoricoRevisaoSolicitacaoSerializer(
+    HistoricoAnaliseSolicitacaoSerializer
+):
+    """Valida e serializa a solicitação de revisão da DRE para a UE."""
+
+    decisao = serializers.ChoiceField(
+        choices=[
+            (
+                SituacaoSolicitacao.NECESSIDADE_REVISAO_UE.value,
+                SituacaoSolicitacao.NECESSIDADE_REVISAO_UE.label,
+            )
+        ],
+        error_messages={"invalid_choice": MSG_DECISAO_DRE_DEVE_SER_REVISAO},
     )
 
 

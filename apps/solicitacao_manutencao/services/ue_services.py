@@ -9,6 +9,7 @@ from apps.core.services.anexo_service import AnexoService
 from apps.solicitacao_manutencao.constants import (
     MSG_SOLICITACAO_APROVADA_DRE,
     MSG_SOLICITACAO_REPROVADA_DRE,
+    MSG_SOLICITACAO_REVISAO_DRE,
     PerfisSolicitacao,
 )
 from apps.solicitacao_manutencao.models import (
@@ -177,6 +178,7 @@ class SolicitacaoManutencaoUeService:
             )
         return solicitacao_atualizada
 
+    @transaction.atomic
     def aprovar(
         self,
         solicitacao: dict[str, Any],
@@ -184,6 +186,9 @@ class SolicitacaoManutencaoUeService:
         usuario: Usuario,
     ) -> dict[str, Any]:
         """Aprova uma solicitação pela DRE e a envia para a GME/SME.
+
+        Após a confirmação da transação, notifica por e-mail o usuário UE
+        que registrou a solicitação.
 
         Args:
             solicitacao: Solicitação a ser aprovada.
@@ -194,7 +199,7 @@ class SolicitacaoManutencaoUeService:
             Dicionário com os dados da análise registrada (`analise`) e a
             mensagem de confirmação da aprovação (`mensagem`).
         """
-        return self._registrar_analise_pela_dre(
+        resultado = self._registrar_analise_pela_dre(
             solicitacao,
             registrar_envio(
                 dados, SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
@@ -202,6 +207,12 @@ class SolicitacaoManutencaoUeService:
             usuario,
             MSG_SOLICITACAO_APROVADA_DRE,
         )
+        transaction.on_commit(
+            lambda: self.notificacao_service.notificar_aprovacao_dre(
+                solicitacao["id"], resultado["analise"], usuario
+            )
+        )
+        return resultado
 
     def reprovar(
         self,
@@ -225,6 +236,30 @@ class SolicitacaoManutencaoUeService:
             {**dados, "situacao": SituacaoSolicitacao.REPROVADA_DRE},
             usuario,
             MSG_SOLICITACAO_REPROVADA_DRE,
+        )
+
+    def solicitar_revisao(
+        self,
+        solicitacao: dict[str, Any],
+        dados: dict[str, Any],
+        usuario: Usuario,
+    ) -> dict[str, Any]:
+        """Solicita revisão de uma solicitação pela DRE.
+
+        Args:
+            solicitacao: Solicitação a ser revisada.
+            dados: Dados validados da análise.
+            usuario: Usuário responsável pela solicitação de revisão.
+
+        Returns:
+            Dicionário com os dados da análise registrada (`analise`) e a
+            mensagem de confirmação da solicitação de revisão (`mensagem`).
+        """
+        return self._registrar_analise_pela_dre(
+            solicitacao,
+            {**dados, "situacao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE},
+            usuario,
+            MSG_SOLICITACAO_REVISAO_DRE,
         )
 
     def _registrar_analise_pela_dre(
