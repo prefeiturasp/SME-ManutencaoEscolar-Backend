@@ -27,13 +27,13 @@ _CREDENCIAIS_INVALIDAS = "Credenciais inválidas."
 _ERRO_SERVIDOR = "Erro no servidor."
 _DADOS_INVALIDOS = "Dados inválidos."
 _SOLICITACAO_NAO_ENCONTRADA = "Solicitação não encontrada."
-_SOLICITACAO_NAO_ENCONTRADA_OU_NAO_AGUARDANDO_DRE = (
-    "Solicitação não encontrada ou não aguardando análise da DRE."
-)
 _SOMENTE_PERFIL_UE = "Acesso permitido somente para usuários do perfil UE."
 _SOMENTE_PERFIL_DRE = "Acesso permitido somente para usuários do perfil DRE."
 _REPARO_PRIORITARIO = "Reparo prioritário."
 _DISJUNTOR_DESARMADO = "Disjuntor desarmando constantemente."
+_NAO_ENCONTRADA_OU_AGUARDANDO = (
+    "Solicitação não encontrada ou não aguardando análise da DRE."
+)
 
 _SOLICITACOES_LISTAGEM_SERIALIZER = inline_serializer(
     name="SolicitacoesManutencaoListagemPaginada",
@@ -553,9 +553,7 @@ SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
             ),
             401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
             403: OpenApiResponse(description=_SOMENTE_PERFIL_DRE),
-            404: OpenApiResponse(
-                description=_SOLICITACAO_NAO_ENCONTRADA_OU_NAO_AGUARDANDO_DRE
-            ),
+            404: OpenApiResponse(description=(_NAO_ENCONTRADA_OU_AGUARDANDO)),
             500: OpenApiResponse(description=_ERRO_SERVIDOR),
         },
         examples=[
@@ -594,9 +592,7 @@ SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
             ),
             401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
             403: OpenApiResponse(description=_SOMENTE_PERFIL_DRE),
-            404: OpenApiResponse(
-                description=_SOLICITACAO_NAO_ENCONTRADA_OU_NAO_AGUARDANDO_DRE
-            ),
+            404: OpenApiResponse(description=_NAO_ENCONTRADA_OU_AGUARDANDO),
             500: OpenApiResponse(description=_ERRO_SERVIDOR),
         },
         examples=[
@@ -636,9 +632,7 @@ SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
             ),
             401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
             403: OpenApiResponse(description=_SOMENTE_PERFIL_DRE),
-            404: OpenApiResponse(
-                description=_SOLICITACAO_NAO_ENCONTRADA_OU_NAO_AGUARDANDO_DRE
-            ),
+            404: OpenApiResponse(description=_NAO_ENCONTRADA_OU_AGUARDANDO),
             500: OpenApiResponse(description=_ERRO_SERVIDOR),
         },
         examples=[
