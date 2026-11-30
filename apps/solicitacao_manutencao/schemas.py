@@ -16,6 +16,7 @@ from rest_framework import serializers
 from apps.solicitacao_manutencao.serializers import (
     HistoricoAnaliseSolicitacaoSerializer,
     HistoricoReprovacaoSolicitacaoSerializer,
+    HistoricoSituacaoSolicitacaoSerializer,
     SolicitacaoManutencaoCriarEditarSerializer,
     SolicitacaoManutencaoDetalheSerializer,
     SolicitacaoManutencaoListSerializer,
@@ -284,6 +285,22 @@ _REPROVACAO_DRE_RESPOSTA_SERIALIZER = inline_serializer(
 )
 
 SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
+    historico=extend_schema(
+        tags=[_TAG_SOLICITACAO],
+        summary="Lista o histórico de situações da solicitação",
+        description=(
+            "Retorna os registros de situação da solicitação, do mais "
+            "recente ao mais antigo, com a fase, a data e hora, o usuário "
+            "(nome e registro funcional) e o texto gravado na devolução."
+        ),
+        operation_id="listarHistoricoSituacoesSolicitacaoManutencao",
+        responses={
+            200: HistoricoSituacaoSolicitacaoSerializer(many=True),
+            401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
+            404: OpenApiResponse(description=_SOLICITACAO_NAO_ENCONTRADA),
+            500: OpenApiResponse(description=_ERRO_SERVIDOR),
+        },
+    ),
     situacoes=extend_schema(
         tags=[_TAG_SOLICITACAO],
         summary="Lista as situações das solicitações de manutenção",

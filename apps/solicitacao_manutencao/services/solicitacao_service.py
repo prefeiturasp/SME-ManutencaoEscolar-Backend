@@ -111,6 +111,26 @@ class SolicitacaoManutencaoService:
             usuario
         )
 
+    def listar_historico_situacoes(
+        self, usuario: Usuario | None, uuid: str
+    ) -> QuerySet[Any, dict[str, Any]] | None:
+        """Lista o histórico de situações de uma solicitação visível.
+
+        Args:
+            usuario: Usuário que consulta o histórico.
+            uuid: UUID da solicitação.
+
+        Returns:
+            Queryset de dicionários com o histórico, do mais recente ao mais
+            antigo, ou ``None`` se a solicitação não estiver visível.
+        """
+        solicitacao = self._repository_por_usuario(
+            usuario
+        ).get_detalhes_solicitacao(usuario, uuid)
+        if solicitacao is None:
+            return None
+        return self.repository.listar_historico_situacoes(solicitacao["id"])
+
     def get_detalhes_solicitacao(
         self, usuario: Usuario | None, uuid: str
     ) -> dict[str, Any] | None:

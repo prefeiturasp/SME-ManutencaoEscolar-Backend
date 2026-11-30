@@ -75,9 +75,43 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
             if campo not in self.campos_analise
         }
         self._atualizar_campos(solicitacao, dados_solicitacao, usuario)
-        return self.criar_historico_analise(
+        analise = self.criar_historico_analise(
             solicitacao, dados_analise, usuario
         )
+        self._registrar_situacoes_da_analise(
+            solicitacao["id"], dados_analise, dados_solicitacao, usuario
+        )
+        return analise
+
+    def _registrar_situacoes_da_analise(
+        self,
+        solicitacao_id: int,
+        dados_analise: dict[str, Any],
+        dados_solicitacao: dict[str, Any],
+        usuario: Usuario,
+    ) -> None:
+        """Registra no histórico a decisão da DRE e a nova situação.
+
+        A decisão leva as observações da análise. Quando a solicitação passa
+        para outra situação (por exemplo, aguardando análise da GME/SME), ela
+        também é registrada.
+
+        Args:
+            solicitacao_id: Identificador da solicitação analisada.
+            dados_analise: Decisão e observações da análise.
+            dados_solicitacao: Campos aplicados à solicitação.
+            usuario: Usuário responsável pela análise.
+        """
+        decisao = dados_analise["decisao"]
+        self.registrar_situacao(
+            solicitacao_id,
+            decisao,
+            usuario,
+            dados_analise.get("observacoes", ""),
+        )
+        nova_situacao = dados_solicitacao.get("situacao")
+        if nova_situacao not in (None, decisao):
+            self.registrar_situacao(solicitacao_id, nova_situacao, usuario)
 
     def criar_historico_analise(
         self,

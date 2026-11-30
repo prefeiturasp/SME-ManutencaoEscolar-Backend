@@ -187,6 +187,18 @@ class SolicitacaoManutencaoCriarEditarSerializer(serializers.ModelSerializer):
         return value
 
 
+class HistoricoSituacaoSolicitacaoSerializer(serializers.Serializer):
+    """Serializa um registro do histórico de situações da solicitação."""
+
+    uuid = serializers.UUIDField(read_only=True)
+    situacao = serializers.CharField(read_only=True)
+    fase = serializers.CharField(read_only=True)
+    data_hora = serializers.DateTimeField(read_only=True)
+    nome = serializers.CharField(read_only=True, allow_null=True)
+    registro_funcional = serializers.CharField(read_only=True, allow_null=True)
+    observacoes = serializers.CharField(read_only=True, allow_blank=True)
+
+
 class HistoricoAnaliseSolicitacaoSerializer(serializers.ModelSerializer):
     """Valida e serializa a análise de uma solicitação pelo perfil DRE."""
 
