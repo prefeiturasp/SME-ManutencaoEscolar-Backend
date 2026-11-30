@@ -16,6 +16,7 @@ from rest_framework import serializers
 from apps.solicitacao_manutencao.serializers import (
     HistoricoAnaliseSolicitacaoSerializer,
     HistoricoReprovacaoSolicitacaoSerializer,
+    HistoricoRevisaoSolicitacaoSerializer,
     SolicitacaoManutencaoCriarEditarSerializer,
     SolicitacaoManutencaoDetalheSerializer,
     SolicitacaoManutencaoListSerializer,
@@ -30,6 +31,9 @@ _SOMENTE_PERFIL_UE = "Acesso permitido somente para usuários do perfil UE."
 _SOMENTE_PERFIL_DRE = "Acesso permitido somente para usuários do perfil DRE."
 _REPARO_PRIORITARIO = "Reparo prioritário."
 _DISJUNTOR_DESARMADO = "Disjuntor desarmando constantemente."
+_NAO_ENCONTRADA_OU_AGUARDANDO = (
+    "Solicitação não encontrada ou não aguardando análise da DRE."
+)
 
 _SOLICITACOES_LISTAGEM_SERIALIZER = inline_serializer(
     name="SolicitacoesManutencaoListagemPaginada",
@@ -283,6 +287,29 @@ _REPROVACAO_DRE_RESPOSTA_SERIALIZER = inline_serializer(
     },
 )
 
+_REVISAO_DRE_EXEMPLO_ENTRADA: dict[str, Any] = {
+    "decisao": "necessidade_revisao_ue",
+    "observacoes": "Detalhar melhor o local do reparo.",
+}
+
+_REVISAO_DRE_EXEMPLO_SAIDA: dict[str, Any] = {
+    "dados": {
+        "uuid": "9f4e4e4e-7c7c-4d4d-bfbf-890abcdef123",
+        "usuario": 1,
+        **_REVISAO_DRE_EXEMPLO_ENTRADA,
+        "data_alteracao": None,
+    },
+    "detail": "A solicitação nº 123 foi enviada para revisão da UE.",
+}
+
+_REVISAO_DRE_RESPOSTA_SERIALIZER = inline_serializer(
+    name="HistoricoRevisaoSolicitacaoResposta",
+    fields={
+        "dados": HistoricoRevisaoSolicitacaoSerializer(),
+        "detail": serializers.CharField(),
+    },
+)
+
 SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
     situacoes=extend_schema(
         tags=[_TAG_SOLICITACAO],
@@ -321,8 +348,10 @@ SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
             "Retorna a lista paginada de solicitações de manutenção "
             "visíveis ao usuário autenticado. A DRE consulta somente as "
             "solicitações com situação `aguardando_analise_dre` das unidades "
-            "da sua diretoria regional; os demais perfis autorizados "
-            "consultam as solicitações vinculadas ao seu RF."
+            "da sua diretoria regional; a GME/SME consulta as solicitações "
+            "de todas as unidades a partir da situação "
+            "`aguardando_analise_gme_sme`; a UE consulta as solicitações "
+            "vinculadas ao seu RF."
         ),
         operation_id="listarSolicitacoesManutencao",
         parameters=[
@@ -513,12 +542,7 @@ SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
             ),
             401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
             403: OpenApiResponse(description=_SOMENTE_PERFIL_DRE),
-            404: OpenApiResponse(
-                description=(
-                    "Solicitação não encontrada ou não aguardando análise "
-                    "da DRE."
-                )
-            ),
+            404: OpenApiResponse(description=(_NAO_ENCONTRADA_OU_AGUARDANDO)),
             500: OpenApiResponse(description=_ERRO_SERVIDOR),
         },
         examples=[
@@ -557,12 +581,7 @@ SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
             ),
             401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
             403: OpenApiResponse(description=_SOMENTE_PERFIL_DRE),
-            404: OpenApiResponse(
-                description=(
-                    "Solicitação não encontrada ou não aguardando análise "
-                    "da DRE."
-                )
-            ),
+            404: OpenApiResponse(description=_NAO_ENCONTRADA_OU_AGUARDANDO),
             500: OpenApiResponse(description=_ERRO_SERVIDOR),
         },
         examples=[
@@ -576,6 +595,46 @@ SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
                 response_only=True,
                 status_codes=["200"],
                 value=_REPROVACAO_DRE_EXEMPLO_SAIDA,
+            ),
+        ],
+    ),
+    dre_solicita_revisao=extend_schema(
+        tags=[_TAG_SOLICITACAO],
+        summary="Solicita revisão de uma solicitação pela DRE",
+        description=(
+            "Registra a solicitação de revisão do perfil DRE para uma "
+            "solicitação com situação `aguardando_analise_dre` da sua "
+            "diretoria regional, alterando sua situação para "
+            "`necessidade_revisao_ue`. A `decisao` informada deve ser "
+            "`necessidade_revisao_ue`. Retorna os dados da análise "
+            "registrada em `dados` e a confirmação para o usuário em `detail`."
+        ),
+        operation_id="solicitarRevisaoSolicitacaoManutencaoPelaDre",
+        request=HistoricoRevisaoSolicitacaoSerializer,
+        responses={
+            200: _REVISAO_DRE_RESPOSTA_SERIALIZER,
+            400: OpenApiResponse(
+                description=(
+                    f"{_DADOS_INVALIDOS} Também retornado quando a decisão "
+                    "não é de necessidade de revisão."
+                )
+            ),
+            401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
+            403: OpenApiResponse(description=_SOMENTE_PERFIL_DRE),
+            404: OpenApiResponse(description=_NAO_ENCONTRADA_OU_AGUARDANDO),
+            500: OpenApiResponse(description=_ERRO_SERVIDOR),
+        },
+        examples=[
+            OpenApiExample(
+                name="Revisão solicitada pela DRE",
+                request_only=True,
+                value=_REVISAO_DRE_EXEMPLO_ENTRADA,
+            ),
+            OpenApiExample(
+                name="Revisão registrada",
+                response_only=True,
+                status_codes=["200"],
+                value=_REVISAO_DRE_EXEMPLO_SAIDA,
             ),
         ],
     ),

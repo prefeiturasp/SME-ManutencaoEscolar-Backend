@@ -9,6 +9,7 @@ from apps.core.services.anexo_service import AnexoService
 from apps.solicitacao_manutencao.constants import (
     MSG_SOLICITACAO_APROVADA_DRE,
     MSG_SOLICITACAO_REPROVADA_DRE,
+    MSG_SOLICITACAO_REVISAO_DRE,
     PerfisSolicitacao,
 )
 from apps.solicitacao_manutencao.models import (
@@ -252,6 +253,30 @@ class SolicitacaoManutencaoUeService:
             )
         )
         return resultado
+
+    def solicitar_revisao(
+        self,
+        solicitacao: dict[str, Any],
+        dados: dict[str, Any],
+        usuario: Usuario,
+    ) -> dict[str, Any]:
+        """Solicita revisão de uma solicitação pela DRE.
+
+        Args:
+            solicitacao: Solicitação a ser revisada.
+            dados: Dados validados da análise.
+            usuario: Usuário responsável pela solicitação de revisão.
+
+        Returns:
+            Dicionário com os dados da análise registrada (`analise`) e a
+            mensagem de confirmação da solicitação de revisão (`mensagem`).
+        """
+        return self._registrar_analise_pela_dre(
+            solicitacao,
+            {**dados, "situacao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE},
+            usuario,
+            MSG_SOLICITACAO_REVISAO_DRE,
+        )
 
     def _registrar_analise_pela_dre(
         self,

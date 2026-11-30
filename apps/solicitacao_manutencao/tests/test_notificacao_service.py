@@ -359,8 +359,11 @@ def _aprovar(
         )
 
 
-@override_settings(FRONTEND_URL="https://comapre.exemplo.gov.br/")
-def test_aprovacao_pela_dre_envia_e_mail_aos_usuarios_da_ue(
+@override_settings(
+    FRONTEND_URL="https://comapre.exemplo.gov.br/",
+    DEFAULT_FROM_EMAIL="Manutenção Escolar <noreply@exemplo.gov.br>",
+)
+def test_aprovacao_pela_dre_envia_e_mail_ao_solicitante_ue(
     solicitacao_aguardando_dre: SolicitacaoManutencao,
     gestor_dre: Usuario,
     usuario_ue: Usuario,
@@ -513,7 +516,10 @@ def _reprovar(
         )
 
 
-@override_settings(FRONTEND_URL="https://comapre.exemplo.gov.br/")
+@override_settings(
+    FRONTEND_URL="https://comapre.exemplo.gov.br/",
+    DEFAULT_FROM_EMAIL="Manutenção Escolar <noreply@exemplo.gov.br>",
+)
 def test_reprovacao_pela_dre_envia_e_mail_aos_usuarios_da_ue(
     solicitacao_aguardando_dre: SolicitacaoManutencao,
     gestor_dre: Usuario,
@@ -570,6 +576,9 @@ def test_reprovacao_pela_dre_envia_e_mail_aos_usuarios_da_ue(
     assert "Mensagem automática. Por favor, não responda" in html
 
 
+@override_settings(
+    DEFAULT_FROM_EMAIL="Manutenção Escolar <noreply@exemplo.gov.br>"
+)
 @pytest.mark.parametrize(
     ("analisar", "assunto"),
     [
