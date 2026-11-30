@@ -99,6 +99,45 @@ class SolicitacaoManutencaoBaseRepository:
             "observacoes": analise["observacoes"],
         }
 
+    def obter_dados_notificacao(
+        self, solicitacao_id: int
+    ) -> dict[str, Any] | None:
+        """Consulta os dados da solicitação usados nas notificações à UE.
+
+        Args:
+            solicitacao_id: Identificador da solicitação.
+
+        Returns:
+            Dicionário com dados da solicitação, da unidade e do usuário UE
+            que a registrou, ou ``None`` se a solicitação não existir.
+        """
+        dados = (
+            self.model.objects.filter(pk=solicitacao_id)
+            .values(
+                "uuid",
+                "codigo",
+                "tipo_atendimento",
+                "criado_em",
+                "unidade_educacional__nome",
+                "criado_por__nome",
+                "criado_por__username",
+                "criado_por__email",
+            )
+            .first()
+        )
+        if dados is None:
+            return None
+        return {
+            "uuid": dados["uuid"],
+            "codigo": dados["codigo"],
+            "tipo_atendimento": dados["tipo_atendimento"],
+            "criado_em": dados["criado_em"],
+            "unidade": dados["unidade_educacional__nome"],
+            "nome_solicitante": dados["criado_por__nome"],
+            "rf_solicitante": dados["criado_por__username"],
+            "email_solicitante": dados["criado_por__email"],
+        }
+
     def _atualizar_campos(
         self,
         solicitacao: dict[str, Any],
