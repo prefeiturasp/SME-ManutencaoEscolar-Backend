@@ -225,6 +225,18 @@ def test_lista_tipos_atendimento(api_cliente_perfil) -> None:
     ]
 
 
+def test_exclusao_rejeita_usuario_nao_identificado() -> None:
+    """Rejeita exclusão direta sem usuário autenticado identificado."""
+    view = SolicitacaoManutencaoViewSet()
+    view.request = Request(APIRequestFactory().delete("/"))
+    view.request.user = AnonymousUser()
+
+    with pytest.raises(NotAuthenticated, match="Usuário não identificado"):
+        view.unidade_deleta_solicitacao(
+            view.request, "00000000-0000-0000-0000-000000000000"
+        )
+
+
 def test_exclui_solicitacao_visivel_da_ue(
     api_cliente_ue: APIClient,
     unidade_educacional_emef: Unidadeeducacional,

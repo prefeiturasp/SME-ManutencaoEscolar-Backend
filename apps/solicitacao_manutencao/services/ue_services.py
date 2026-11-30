@@ -91,7 +91,8 @@ class SolicitacaoManutencaoUeService:
                     )
                 }
             )
-        self.repository.deletar(solicitacao, usuario)
+        instancia = self.repository.model.objects.get(pk=solicitacao["id"])
+        self.repository.deletar(instancia, usuario)
 
     def gerar_codigo(self) -> str:
         """Gera o próximo código numérico com sete dígitos.

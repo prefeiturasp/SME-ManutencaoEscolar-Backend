@@ -8,7 +8,9 @@ from uuid import UUID
 from django.db import transaction
 from django.db.models import QuerySet
 
-from apps.solicitacao_manutencao.models import SolicitacaoManutencao
+from apps.solicitacao_manutencao.models import (
+    SolicitacaoManutencao,
+)
 from apps.solicitacao_manutencao.repositories.solicitacao_repository import (
     ArquivoServicoManutencaoBaseRepository,
     ServicoManutencaoBaseRepository,
@@ -83,15 +85,30 @@ class SolicitacaoManutencaoUeRepository(SolicitacaoManutencaoBaseRepository):
         dados_atualizados = self.model.objects.get(pk=solicitacao["id"])
         return self._serializar(dados_atualizados)
 
-    def deletar(self, solicitacao: dict[str, Any], usuario: Usuario) -> None:
-        """Registra a exclusão lógica e seu responsável.
+    @transaction.atomic
+    def deletar(
+        self, solicitacao: SolicitacaoManutencao, usuario: Usuario
+    ) -> None:
+        """Exclui logicamente a solicitação e seus registros associados.
 
         Args:
-            solicitacao: Dados da solicitação a excluir.
+            solicitacao: Instância da solicitação a excluir.
             usuario: Usuário responsável pela exclusão.
         """
-        instancia = self.model.objects.get(pk=solicitacao["id"])
-        instancia.soft_delete(usuario=usuario)
+        servicos = solicitacao.servicos_manutencao.all()
+
+        for servico in servicos:
+            fotos = servico.fotos.all()
+            for foto in fotos:
+                transaction.on_commit(partial(foto.arquivo.delete, save=False))
+                foto.soft_delete(usuario=usuario)
+
+            servico.soft_delete(usuario=usuario)
+
+        for historico in solicitacao.analises_solicitacao.all():
+            historico.soft_delete(usuario=usuario)
+
+        solicitacao.soft_delete(usuario=usuario)
 
     def obter_ultimo_codigo(self) -> dict[str, str]:
         """Consulta o maior código de solicitação persistido.
