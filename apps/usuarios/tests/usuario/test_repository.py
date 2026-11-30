@@ -282,3 +282,42 @@ class TestUsuarioRepository:
                 "username": "1000021",
             },
         ]
+
+    def test_listar_usuarios_gme_sme_retorna_apenas_ativos_com_email(
+        self,
+        cargo_perfil_sme: CargoEOL,
+        cargo_perfil_diretor: CargoEOL,
+    ) -> None:
+        """Lista usuários GME/SME ativos e com e-mail, ordenados por nome."""
+        cenarios: list[tuple[str, dict[str, object]]] = [
+            ("3000002", {"nome": "Bruna GME"}),
+            ("3000001", {"nome": "Alice GME"}),
+            ("3000003", {"is_active": False}),
+            ("3000004", {"email": " "}),
+            ("3000005", {"cargo": cargo_perfil_diretor}),
+        ]
+        for username, campos in cenarios:
+            dados: dict[str, object] = {
+                "username": username,
+                "registro_funcional": username,
+                "nome": f"Usuário {username}",
+                "email": f"{username}@sme.com",
+                "cargo": cargo_perfil_sme,
+            }
+            dados.update(campos)
+            Usuario.objects.create(**dados)
+
+        usuarios = UsuarioRepository.listar_usuarios_gme_sme()
+
+        assert usuarios == [
+            {
+                "nome": "Alice GME",
+                "email": "3000001@sme.com",
+                "registro_funcional": "3000001",
+            },
+            {
+                "nome": "Bruna GME",
+                "email": "3000002@sme.com",
+                "registro_funcional": "3000002",
+            },
+        ]

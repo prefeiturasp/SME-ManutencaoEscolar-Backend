@@ -24,7 +24,7 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
     def listar_por_usuario(
         self, usuario: Usuario | None
     ) -> QuerySet[SolicitacaoManutencao, dict[str, Any]]:
-        """Lista solicitações aguardando análise da DRE do usuário.
+        """Lista solicitações enviadas para a DRE do usuário.
 
         Args:
             usuario: Usuário DRE responsável pela análise.
@@ -39,8 +39,7 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
                 unidade_educacional__diretoria_regional_id=(
                     usuario.diretoria_regional_id
                 ),
-                situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
-            )
+            ).exclude(situacao=SituacaoSolicitacao.NAO_ENVIADO_DRE)
 
         return cast(
             QuerySet[SolicitacaoManutencao, dict[str, Any]],

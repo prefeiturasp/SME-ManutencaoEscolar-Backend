@@ -102,14 +102,15 @@ class SolicitacaoManutencaoBaseRepository:
     def obter_dados_notificacao(
         self, solicitacao_id: int
     ) -> dict[str, Any] | None:
-        """Consulta os dados da solicitação usados nas notificações à UE.
+        """Consulta os dados da solicitação usados nas notificações.
 
         Args:
             solicitacao_id: Identificador da solicitação.
 
         Returns:
-            Dicionário com dados da solicitação, da unidade e do usuário UE
-            que a registrou, ou ``None`` se a solicitação não existir.
+            Dicionário com dados da solicitação, da unidade, da DRE e do
+            usuário UE que a registrou, ou ``None`` se a solicitação não
+            existir.
         """
         dados = (
             self.model.objects.filter(pk=solicitacao_id)
@@ -120,6 +121,7 @@ class SolicitacaoManutencaoBaseRepository:
                 "criado_em",
                 "unidade_educacional_id",
                 "unidade_educacional__nome",
+                "unidade_educacional__diretoria_regional__nome",
                 "criado_por__nome",
                 "criado_por__username",
             )
@@ -134,6 +136,7 @@ class SolicitacaoManutencaoBaseRepository:
             "criado_em": dados["criado_em"],
             "unidade_educacional_id": dados["unidade_educacional_id"],
             "unidade": dados["unidade_educacional__nome"],
+            "dre": dados["unidade_educacional__diretoria_regional__nome"],
             "nome_solicitante": dados["criado_por__nome"],
             "rf_solicitante": dados["criado_por__username"],
         }
