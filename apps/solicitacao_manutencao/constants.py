@@ -96,3 +96,11 @@ class FaseExecucao(models.TextChoices):
     EXECUCAO_ATRASADA = "execucao_atrasada", "Execução atrasada"
     EXECUCAO_REALIZADA = "execucao_realizada", "Execução realizada"
     EXECUCAO_COM_ATESTE_UE = "execucao_com_ateste_ue", "Execução com ateste UE"
+
+
+SITUACOES_VISIVEIS_GME_SME = (
+    SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
+    SituacaoSolicitacao.APROVADA_GME_SME,
+    SituacaoSolicitacao.REPROVADA_GME_SME,
+    SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE,
+)

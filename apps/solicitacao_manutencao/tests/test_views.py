@@ -348,7 +348,6 @@ def test_lista_solicitacoes_com_perfil_dre(
 @pytest.mark.parametrize(
     "perfil",
     [
-        PerfilAcesso.SME,
         PerfilAcesso.EMPRESA,
         None,
     ],
@@ -1496,3 +1495,166 @@ def test_demais_perfis_nao_podem_listar_servicos(api_cliente_perfil, perfil):
     resposta = api_cliente_perfil(perfil).get("/api/v1/servicos/")
 
     assert resposta.status_code == status.HTTP_403_FORBIDDEN
+
+
+def _criar_solicitacao_gme_sme(
+    unidade: Any,
+    usuario: Usuario,
+    codigo: str,
+    situacao: str = SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
+    **campos: Any,
+) -> SolicitacaoManutencao:
+    """Cria uma solicitação na situação informada para os testes da GME/SME."""
+    return SolicitacaoManutencao.objects.create(
+        codigo=codigo,
+        tipo_atendimento=campos.pop("tipo_atendimento", "comum"),
+        unidade_educacional=unidade,
+        situacao=situacao,
+        criado_por=usuario,
+        **campos,
+    )
+
+
+def test_sme_lista_solicitacoes_enviadas_para_gme_sme(
+    api_cliente_perfil,
+    unidade_educacional_emef: Any,
+    usuario_ativo: Usuario,
+) -> None:
+    """GME/SME lista só as solicitações que já chegaram a ela."""
+    cliente = api_cliente_perfil(PerfilAcesso.SME)
+    enviada = _criar_solicitacao_gme_sme(
+        unidade_educacional_emef,
+        usuario_ativo,
+        "gme-1",
+        solicitante="dre",
+        data_envio=timezone.now(),
+    )
+    _criar_solicitacao_gme_sme(
+        unidade_educacional_emef,
+        usuario_ativo,
+        "ainda-na-dre",
+        SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
+    )
+
+    resposta = cliente.get(URL_SOLICITACOES)
+
+    assert resposta.status_code == status.HTTP_200_OK
+    resultados = resposta.json()["results"]
+    assert [item["codigo"] for item in resultados] == ["gme-1"]
+    assert resultados[0]["uuid"] == str(enviada.uuid)
+    assert resultados[0]["solicitante"] == "DRE"
+    assert resultados[0]["situacao"] == "aguardando_analise_gme_sme"
+    assert resultados[0]["fase"] == "solicitacao"
+    assert resultados[0]["data_envio"] is not None
+
+
+def test_sme_filtra_solicitacoes_pelos_filtros_da_listagem(
+    api_cliente_perfil,
+    unidade_educacional_emef: Any,
+    usuario_ativo: Usuario,
+) -> None:
+    """GME/SME filtra por solicitante, fase, situação, tipo e data de envio."""
+    cliente = api_cliente_perfil(PerfilAcesso.SME)
+    _criar_solicitacao_gme_sme(
+        unidade_educacional_emef,
+        usuario_ativo,
+        "alvo",
+        SituacaoSolicitacao.APROVADA_GME_SME,
+        tipo_atendimento="urgente",
+        solicitante="dre",
+        fase="vistoria",
+        data_envio=timezone.make_aware(datetime(2026, 11, 10, 12)),
+    )
+    _criar_solicitacao_gme_sme(
+        unidade_educacional_emef,
+        usuario_ativo,
+        "outra",
+        data_envio=timezone.make_aware(datetime(2026, 10, 1, 12)),
+    )
+
+    resposta = cliente.get(
+        URL_SOLICITACOES,
+        {
+            "solicitante": "dre,ue",
+            "fase": "vistoria",
+            "situacao": "aprovada_gme_sme",
+            "tipo_atendimento": "urgente",
+            "data_envio_after": "2026-11-01",
+            "data_envio_before": "2026-11-30",
+        },
+    )
+
+    assert resposta.status_code == status.HTTP_200_OK
+    assert [item["codigo"] for item in resposta.json()["results"]] == ["alvo"]
+
+
+def test_sme_visualiza_solicitacao_enviada_para_gme_sme(
+    api_cliente_perfil,
+    unidade_educacional_emef: Any,
+    usuario_ativo: Usuario,
+) -> None:
+    """GME/SME abre uma solicitação enviada a ela em modo de visualização."""
+    cliente = api_cliente_perfil(PerfilAcesso.SME)
+    solicitacao = _criar_solicitacao_gme_sme(
+        unidade_educacional_emef, usuario_ativo, "gme-detalhe"
+    )
+
+    resposta = cliente.get(URL_SOLICITACAO.format(solicitacao.uuid))
+
+    assert resposta.status_code == status.HTTP_200_OK
+    assert resposta.json()["codigo"] == "gme-detalhe"
+
+
+def test_sme_nao_visualiza_solicitacao_que_ainda_esta_na_dre(
+    api_cliente_perfil,
+    unidade_educacional_emef: Any,
+    usuario_ativo: Usuario,
+) -> None:
+    """GME/SME não acessa solicitações que ainda não chegaram a ela."""
+    cliente = api_cliente_perfil(PerfilAcesso.SME)
+    solicitacao = _criar_solicitacao_gme_sme(
+        unidade_educacional_emef,
+        usuario_ativo,
+        "ainda-na-ue",
+        SituacaoSolicitacao.NAO_ENVIADO_DRE,
+    )
+
+    resposta = cliente.get(URL_SOLICITACAO.format(solicitacao.uuid))
+
+    assert resposta.status_code == status.HTTP_404_NOT_FOUND
+
+
+def test_dre_enviar_para_gme_sme_registra_a_data_de_envio_da_dre(
+    api_cliente_perfil,
+    unidade_educacional_emef: Any,
+    usuario_ativo: Usuario,
+) -> None:
+    """A data de envio exibida à GME/SME é a do envio feito pela DRE."""
+    cliente = api_cliente_perfil(PerfilAcesso.DRE)
+    usuario_dre = Usuario.objects.get(username="usuario-DRE")
+    usuario_dre.diretoria_regional = (
+        unidade_educacional_emef.diretoria_regional
+    )
+    usuario_dre.save(update_fields=["diretoria_regional"])
+    cliente.force_authenticate(user=usuario_dre)
+    data_envio_ue = timezone.make_aware(datetime(2026, 1, 5, 9))
+    solicitacao = _criar_solicitacao_gme_sme(
+        unidade_educacional_emef,
+        usuario_ativo,
+        "data-dre",
+        SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
+        data_envio=data_envio_ue,
+    )
+
+    resposta = cliente.put(
+        URL_APROVAR_SOLICITACAO_PELA_DRE.format(solicitacao.uuid),
+        {"decisao": SituacaoSolicitacao.APROVADA_DRE},
+        format="json",
+    )
+
+    assert resposta.status_code == status.HTTP_200_OK
+    solicitacao.refresh_from_db()
+    assert solicitacao.situacao == (
+        SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    )
+    assert solicitacao.data_envio > data_envio_ue
