@@ -8,6 +8,7 @@
 {% endblock %}
 
 {% block dados %}
+    <ul>
       <li><strong>Número da Solicitação:</strong> {{ numero }}</li>
       <li><strong>Grau de Urgência:</strong> {{ tipo }}</li>
       <li><strong>DRE:</strong> {{ dre }}</li>
@@ -19,6 +20,7 @@
       <li>
         <strong>Data de envio para análise GME:</strong> {{ data_envio }} - Hora: {{ hora_envio }}
       </li>
+    </ul>
 {% endblock %}
 
 {% block chamada_link %}Para visualizar os detalhes e realizar a análise da solicitação, clique{% endblock %}

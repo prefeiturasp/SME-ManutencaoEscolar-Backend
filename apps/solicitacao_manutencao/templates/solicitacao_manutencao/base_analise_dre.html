@@ -1,6 +1,7 @@
 {% extends "solicitacao_manutencao/base_email.html" %}
 
 {% block dados %}
+    <ul>
       <li><strong>Número da Solicitação:</strong> {{ numero }}</li>
       <li>
         <strong>Data de registro da Solicitação:</strong> {{ data_registro }}
@@ -18,4 +19,5 @@
       <li>
         <strong>Observações da situação de {% block acao_observacoes %}{% endblock %}:</strong> {{ observacoes }}
       </li>
+    </ul>
 {% endblock %}

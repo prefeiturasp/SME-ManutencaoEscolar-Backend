@@ -12,9 +12,7 @@
     <p>{% block mensagem %}{% endblock %}</p>
 
     <p><strong>Dados da solicitação:</strong></p>
-    <ul>
-      {% block dados %}{% endblock %}
-    </ul>
+    {% block dados %}{% endblock %}
 
     <p>
       {% block chamada_link %}Para visualizar os detalhes da solicitação, clique{% endblock %}
