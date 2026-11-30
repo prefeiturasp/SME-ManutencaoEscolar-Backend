@@ -359,8 +359,11 @@ def _aprovar(
         )
 
 
-@override_settings(FRONTEND_URL="https://comapre.exemplo.gov.br/")
-def test_aprovacao_pela_dre_envia_e_mail_aos_usuarios_da_ue(
+@override_settings(
+    FRONTEND_URL="https://comapre.exemplo.gov.br/",
+    DEFAULT_FROM_EMAIL="Manutenção Escolar <noreply@exemplo.gov.br>",
+)
+def test_aprovacao_pela_dre_envia_e_mail_ao_solicitante_ue(
     solicitacao_aguardando_dre: SolicitacaoManutencao,
     gestor_dre: Usuario,
     usuario_ue: Usuario,

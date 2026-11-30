@@ -11,6 +11,9 @@ from apps.solicitacao_manutencao.constants import SituacaoSolicitacao
 from apps.solicitacao_manutencao.repositories.dre_repository import (
     SolicitacaoManutencaoDreRepository,
 )
+from apps.solicitacao_manutencao.repositories.sme_repository import (
+    SolicitacaoManutencaoSmeRepository,
+)
 from apps.solicitacao_manutencao.repositories.solicitacao_repository import (
     SolicitacaoManutencaoBaseRepository,
 )
@@ -70,16 +73,22 @@ class SolicitacaoManutencaoService:
         self,
         repository: SolicitacaoManutencaoUeRepository | None = None,
         dre_repository: SolicitacaoManutencaoDreRepository | None = None,
+        sme_repository: SolicitacaoManutencaoSmeRepository | None = None,
     ) -> None:
         """Inicializa o serviço com os repositórios de solicitações.
 
         Args:
             repository: Repositório de solicitações de manutenção da UE.
             dre_repository: Repositório de solicitações de manutenção da DRE.
+            sme_repository: Repositório de solicitações de manutenção da
+                GME/SME.
         """
         self.repository = repository or SolicitacaoManutencaoUeRepository()
         self.dre_repository = (
             dre_repository or SolicitacaoManutencaoDreRepository()
+        )
+        self.sme_repository = (
+            sme_repository or SolicitacaoManutencaoSmeRepository()
         )
 
     def _repository_por_usuario(
@@ -91,10 +100,14 @@ class SolicitacaoManutencaoService:
             usuario: Usuário autenticado.
 
         Returns:
-            Repositório da DRE para perfil DRE; caso contrário, o da UE.
+            Repositório da DRE para perfil DRE, o da GME/SME para perfil
+            SME; caso contrário, o da UE.
         """
-        if usuario is not None and usuario.perfil == PerfilAcesso.DRE:
+        perfil = usuario.perfil if usuario is not None else None
+        if perfil == PerfilAcesso.DRE:
             return self.dre_repository
+        if perfil == PerfilAcesso.SME:
+            return self.sme_repository
         return self.repository
 
     def listar_por_usuario(

@@ -12,6 +12,7 @@ from apps.escola.models import HistoricoResponsavel, Unidadeeducacional
 from apps.solicitacao_manutencao.constants import (
     MSG_SOLICITACAO_APROVADA_DRE,
     MSG_SOLICITACAO_REPROVADA_DRE,
+    MSG_SOLICITACAO_REVISAO_DRE,
     SituacaoSolicitacao,
 )
 from apps.solicitacao_manutencao.models import (
@@ -614,3 +615,79 @@ def test_reprovar_registra_analise_e_reprova_solicitacao(
     assert resultado["mensagem"] == MSG_SOLICITACAO_REPROVADA_DRE.format(
         codigo=solicitacao.codigo
     )
+
+
+def test_solicitar_revisao_registra_analise_e_altera_situacao(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ativo: Usuario,
+) -> None:
+    """Registra a revisão da DRE e envia a solicitação para revisão da UE."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="dre-servico-4",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
+    )
+
+    resultado = SolicitacaoManutencaoUeService().solicitar_revisao(
+        {
+            "id": solicitacao.id,
+            "codigo": solicitacao.codigo,
+            "situacao": solicitacao.situacao,
+        },
+        {
+            "decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
+            "observacoes": "Detalhar o local.",
+        },
+        usuario_ativo,
+    )
+
+    solicitacao.refresh_from_db()
+    analise = HistoricoAnaliseSolicitacao.objects.get(
+        solicitacao_manutencao=solicitacao
+    )
+    assert resultado["analise"]["decisao"] == (
+        SituacaoSolicitacao.NECESSIDADE_REVISAO_UE
+    )
+    assert analise.observacoes == "Detalhar o local."
+    assert solicitacao.situacao == SituacaoSolicitacao.NECESSIDADE_REVISAO_UE
+    assert solicitacao.data_envio is None
+    assert resultado["mensagem"] == MSG_SOLICITACAO_REVISAO_DRE.format(
+        codigo=solicitacao.codigo
+    )
+
+
+def test_lista_e_detalha_solicitacoes_para_usuario_sme(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ativo: Usuario,
+) -> None:
+    """Usa o repositório da GME/SME para usuários com perfil SME."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="sme-service",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
+        criado_por=usuario_ativo,
+    )
+    SolicitacaoManutencao.objects.create(
+        codigo="aguardando-dre",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
+        criado_por=usuario_ativo,
+    )
+    service = SolicitacaoManutencaoService()
+
+    resultado = service.listar_por_usuario(usuario_ativo)
+    detalhes = service.get_detalhes_solicitacao(
+        usuario_ativo, str(solicitacao.uuid)
+    )
+    nao_visivel = service.get_detalhes_solicitacao(
+        usuario_ativo,
+        str(SolicitacaoManutencao.objects.get(codigo="aguardando-dre").uuid),
+    )
+
+    assert [item["codigo"] for item in resultado] == ["sme-service"]
+    assert detalhes is not None
+    assert detalhes["codigo"] == "sme-service"
+    assert nao_visivel is None
