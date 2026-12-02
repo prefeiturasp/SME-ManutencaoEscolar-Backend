@@ -19,19 +19,18 @@ persistidas integralmente ou revertidas em caso de erro não tratado.
 
 from __future__ import annotations
 
-import logging
 from typing import Any
 
-import requests
+import httpx
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from sme_sidecar_sdk import CircuitOpenError, build_http_client, get_logger
 
-from apps.core.constants import TIMEOUT_DEFAULT
 from apps.usuarios.constants import ENDPOINT_CARGOS_EOL
 from apps.usuarios.models import CargoEOL
 from config.settings import SME_API_EOL_TOKEN, SME_API_EOL_URL
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class Command(BaseCommand):
@@ -85,12 +84,10 @@ class Command(BaseCommand):
             "x-api-eol-key": token,
         }
 
-        api_url = f"{base_url}{ENDPOINT_CARGOS_EOL}"
-
         logger.info("Iniciando importação dos cargos EOL.")
 
         payload = self._obter_cargos_da_api(
-            api_url=api_url,
+            base_url=base_url,
             headers=headers,
         )
 
@@ -117,7 +114,7 @@ class Command(BaseCommand):
 
     @staticmethod
     def _obter_cargos_da_api(
-        api_url: str,
+        base_url: str,
         headers: dict[str, str],
     ) -> list[Any]:
         """Consulta a API EOL e retorna os registros de cargos.
@@ -127,7 +124,7 @@ class Command(BaseCommand):
         JSON..
 
         Args:
-            api_url (str): URL completa do endpoint de cargos da API EOL.
+            base_url (str): URL base da API EOL.
             headers (dict[str, str]): Cabeçalhos utilizados na requisição
                 HTTP.
 
@@ -141,13 +138,16 @@ class Command(BaseCommand):
             list[Any]: Lista de cargos retornados pela API EOL.
         """
         try:
-            response = requests.get(
-                api_url,
-                headers=headers,
-                timeout=TIMEOUT_DEFAULT,
-            )
-            response.raise_for_status()
-        except requests.RequestException as exc:
+            with build_http_client(
+                "sme-api-eol",
+                base_url=base_url,
+                follow_redirects=True,
+            ) as client:
+                response = client.get(
+                    ENDPOINT_CARGOS_EOL,
+                    headers=headers,
+                )
+        except (httpx.HTTPError, CircuitOpenError) as exc:
             logger.exception("Erro ao consultar a API EOL de cargos.")
             raise CommandError(
                 f"Erro ao consultar a API EOL de cargos: {exc}"
