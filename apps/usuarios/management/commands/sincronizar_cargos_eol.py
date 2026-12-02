@@ -141,7 +141,6 @@ class Command(BaseCommand):
             with build_http_client(
                 "sme-api-eol",
                 base_url=base_url,
-                follow_redirects=True,
             ) as client:
                 response = client.get(
                     ENDPOINT_CARGOS_EOL,
