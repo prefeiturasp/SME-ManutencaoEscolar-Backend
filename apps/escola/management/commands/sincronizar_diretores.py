@@ -310,9 +310,8 @@ class Command(BaseCommand):
 
         try:
             with build_http_client(
-                "api-eol",
+                "sme-api-eol",
                 base_url=base_url,
-                follow_redirects=True,
             ) as client:
                 response = client.get(
                     endpoint,
@@ -514,9 +513,8 @@ class Command(BaseCommand):
 
         try:
             with build_http_client(
-                "api-eol",
+                "sme-api-eol",
                 base_url=base_url,
-                follow_redirects=True,
             ) as client:
                 response = client.get(
                     endpoint,
