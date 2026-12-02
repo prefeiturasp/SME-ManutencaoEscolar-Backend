@@ -285,7 +285,7 @@ LOGGING = {
     },
     "loggers": {
         "apps": {
-            "handlers": ["console"],
+            # "handlers": ["console"],
             "level": "INFO",
             "propagate": True,
         },
