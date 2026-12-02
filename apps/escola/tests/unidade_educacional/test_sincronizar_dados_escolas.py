@@ -55,7 +55,7 @@ class TestSincronizarDadosUnidadesEducacionais:
         with (
             patch(
                 "apps.escola.management.commands."
-                "sincronizar_dados_escolas."
+                "_sincronizar_dados_base."
                 "SME_API_EOL_URL",
                 "",
             ),
@@ -73,7 +73,7 @@ class TestSincronizarDadosUnidadesEducacionais:
         with (
             patch(
                 "apps.escola.management.commands."
-                "sincronizar_dados_escolas."
+                "_sincronizar_dados_base."
                 "SME_API_EOL_TOKEN",
                 "",
             ),
@@ -103,7 +103,7 @@ class TestSincronizarDadosUnidadesEducacionais:
 
     @patch(
         "apps.escola.management.commands."
-        "sincronizar_dados_escolas.requests.get"
+        "_sincronizar_dados_base.requests.get"
     )
     def test_deve_criar_dados_da_unidade(
         self,
@@ -137,7 +137,7 @@ class TestSincronizarDadosUnidadesEducacionais:
 
     @patch(
         "apps.escola.management.commands."
-        "sincronizar_dados_escolas.requests.get"
+        "_sincronizar_dados_base.requests.get"
     )
     def test_deve_atualizar_dados_da_unidade_existente(
         self,
@@ -181,7 +181,7 @@ class TestSincronizarDadosUnidadesEducacionais:
 
     @patch(
         "apps.escola.management.commands."
-        "sincronizar_dados_escolas.requests.get"
+        "_sincronizar_dados_base.requests.get"
     )
     def test_deve_consultar_endpoint_com_codigo_eol(
         self,
@@ -206,7 +206,7 @@ class TestSincronizarDadosUnidadesEducacionais:
 
     @patch(
         "apps.escola.management.commands."
-        "sincronizar_dados_escolas.requests.get"
+        "_sincronizar_dados_base.requests.get"
     )
     def test_deve_consultar_api_com_token(
         self,
@@ -463,7 +463,7 @@ class TestSincronizarDadosUnidadesEducacionais:
 
     @patch(
         "apps.escola.management.commands."
-        "sincronizar_dados_escolas.requests.get"
+        "_sincronizar_dados_base.requests.get"
     )
     def test_deve_obter_dados_da_escola(
         self,
@@ -475,7 +475,7 @@ class TestSincronizarDadosUnidadesEducacionais:
         resposta.json.return_value = self.DADOS_API
         mock_get.return_value = resposta
 
-        resultado = Command._obter_dados_escola(
+        resultado = Command._obter_dados_eol(
             base_url=self.BASE_URL,
             headers=self.HEADERS,
             codigo_eol="100001",
@@ -494,17 +494,17 @@ class TestSincronizarDadosUnidadesEducacionais:
         with (
             patch(
                 "apps.escola.management.commands."
-                "sincronizar_dados_escolas.requests.get",
+                "_sincronizar_dados_base.requests.get",
                 side_effect=requests.RequestException(
                     "Erro de conexão",
                 ),
             ),
             pytest.raises(
                 CommandError,
-                match="Erro ao consultar a unidade 100001",
+                match="Erro ao consultar o código 100001",
             ),
         ):
-            Command._obter_dados_escola(
+            Command._obter_dados_eol(
                 base_url=self.BASE_URL,
                 headers=self.HEADERS,
                 codigo_eol="100001",
@@ -532,7 +532,7 @@ class TestSincronizarDadosUnidadesEducacionais:
         with (
             patch(
                 "apps.escola.management.commands."
-                "sincronizar_dados_escolas.requests.get",
+                "_sincronizar_dados_base.requests.get",
                 return_value=resposta,
             ),
             pytest.raises(
@@ -540,7 +540,7 @@ class TestSincronizarDadosUnidadesEducacionais:
                 match=f"HTTP {status_code}",
             ),
         ):
-            Command._obter_dados_escola(
+            Command._obter_dados_eol(
                 base_url=self.BASE_URL,
                 headers=self.HEADERS,
                 codigo_eol="100001",
@@ -557,7 +557,7 @@ class TestSincronizarDadosUnidadesEducacionais:
         with (
             patch(
                 "apps.escola.management.commands."
-                "sincronizar_dados_escolas.requests.get",
+                "_sincronizar_dados_base.requests.get",
                 return_value=resposta,
             ),
             pytest.raises(
@@ -565,7 +565,7 @@ class TestSincronizarDadosUnidadesEducacionais:
                 match="JSON inválido",
             ),
         ):
-            Command._obter_dados_escola(
+            Command._obter_dados_eol(
                 base_url=self.BASE_URL,
                 headers=self.HEADERS,
                 codigo_eol="100001",
@@ -593,7 +593,7 @@ class TestSincronizarDadosUnidadesEducacionais:
         with (
             patch(
                 "apps.escola.management.commands."
-                "sincronizar_dados_escolas.requests.get",
+                "_sincronizar_dados_base.requests.get",
                 return_value=resposta,
             ),
             pytest.raises(
@@ -601,7 +601,7 @@ class TestSincronizarDadosUnidadesEducacionais:
                 match="deveria retornar um objeto",
             ),
         ):
-            Command._obter_dados_escola(
+            Command._obter_dados_eol(
                 base_url=self.BASE_URL,
                 headers=self.HEADERS,
                 codigo_eol="100001",
@@ -609,7 +609,7 @@ class TestSincronizarDadosUnidadesEducacionais:
 
     @patch(
         "apps.escola.management.commands."
-        "sincronizar_dados_escolas.requests.get"
+        "_sincronizar_dados_base.requests.get"
     )
     def test_deve_nao_criar_dados_quando_api_falhar(
         self,
@@ -631,7 +631,7 @@ class TestSincronizarDadosUnidadesEducacionais:
 
     @patch(
         "apps.escola.management.commands."
-        "sincronizar_dados_escolas.requests.get"
+        "_sincronizar_dados_base.requests.get"
     )
     def test_deve_processar_todas_as_unidades(
         self,
@@ -688,7 +688,7 @@ class TestSincronizarDadosUnidadesEducacionais:
 
     @patch(
         "apps.escola.management.commands."
-        "sincronizar_dados_escolas.requests.get"
+        "_sincronizar_dados_base.requests.get"
     )
     def test_deve_ser_idempotente(
         self,
@@ -821,7 +821,7 @@ class TestSincronizarDadosUnidadesEducacionais:
 
     @patch(
         "apps.escola.management.commands."
-        "sincronizar_dados_escolas.requests.get"
+        "_sincronizar_dados_base.requests.get"
     )
     def test_deve_falhar_quando_usuario_sincronizacao_nao_existir(
         self,
@@ -847,7 +847,7 @@ class TestSincronizarDadosUnidadesEducacionais:
         unidade_educacional_emef,
     ):
         """Deve atualizar os dados quando alterados pelo sincronização."""
-        resultado = Command._salvar_dados_unidade(
+        resultado = Command()._salvar_registro(
             {
                 "unidade_educacional": dados_unidade_emef.unidade_educacional,
                 "email": "eol@email.com",
@@ -880,7 +880,7 @@ class TestSincronizarDadosUnidadesEducacionais:
         dados_unidade_emef.save()
         dados_unidade_emef.refresh_from_db()
 
-        resultado = Command._salvar_dados_unidade(
+        resultado = Command()._salvar_registro(
             {
                 "unidade_educacional": dados_unidade_emef.unidade_educacional,
                 "email": "eol@email.com",
