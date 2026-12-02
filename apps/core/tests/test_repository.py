@@ -1,5 +1,6 @@
 from unittest.mock import Mock, patch
 
+import httpx
 import pytest
 import requests
 
@@ -20,29 +21,33 @@ class TestApiEOLRepository:
     }
     DATA = '{"login": "1234567", "senha": "senha123"}'
 
-    @patch("apps.core.repository.autenticacao_eol_repository.requests.post")
-    def test_post_realiza_requisicao_com_parametros_corretos(self, mock_post):
-        """Deve realizar requisição POST com URL, headers, data e timeout."""
-        mock_response = Mock(spec=requests.Response)
-        mock_post.return_value = mock_response
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.request")
+    def test_post_realiza_requisicao_com_parametros_corretos(
+        self, mock_request
+    ):
+        """Deve realizar POST com os parâmetros corretos."""
+        mock_response = httpx.Response(200)
+        mock_request.return_value = mock_response
 
         resultado = ApiEOLRepository.post(
-            url=self.URL, headers=self.HEADERS, data=self.DATA
+            url=self.URL,
+            headers=self.HEADERS,
+            data=self.DATA,
         )
 
         assert resultado == mock_response
-        mock_post.assert_called_once_with(
+
+        mock_request.assert_called_once_with(
+            "POST",
             self.URL,
             headers=self.HEADERS,
-            data=self.DATA,
-            timeout=10,
+            content=self.DATA,
         )
 
-    @patch("apps.core.repository.autenticacao_eol_repository.requests.post")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.request")
     def test_post_retorna_response_do_servico(self, mock_post):
         """Deve retornar o objeto Response da biblioteca requests."""
-        mock_response = Mock(spec=requests.Response)
-        mock_response.status_code = 200
+        mock_response = mock_response = httpx.Response(200)
         mock_post.return_value = mock_response
 
         resultado = ApiEOLRepository.post(
@@ -50,85 +55,117 @@ class TestApiEOLRepository:
         )
 
         assert resultado.status_code == 200
-        assert isinstance(resultado, requests.Response)
+        assert isinstance(resultado, httpx.Response)
 
     @patch.object(ApiEOLRepository, "post")
     def test_autentica_usuario_chama_metodo_post(self, mock_post):
         """Deve delegar a chamada de autenticação para o método post."""
-        mock_response = Mock(spec=requests.Response)
-        mock_response.status_code = 200
-        mock_response.ok = True
-        mock_response.json.return_value = {"token": "fake-token"}
+        mock_response = httpx.Response(
+            200,
+            json={"token": "fake-token"},
+        )
         mock_post.return_value = mock_response
 
         resultado = ApiEOLRepository.autentica_usuario(
-            url=self.URL, headers=self.HEADERS, data=self.DATA
+            url=self.URL,
+            headers=self.HEADERS,
+            data=self.DATA,
         )
 
         assert resultado == {"token": "fake-token"}
-        mock_post.assert_called_once_with(
-            self.URL, headers=self.HEADERS, data=self.DATA
-        )
 
-    @patch("apps.core.repository.autenticacao_eol_repository.requests.post")
-    def test_usuario_existe_realiza_requisicao_com_arquivos(self, mock_post):
-        """Deve realizar requisição POST com files para verificar usuário."""
-        mock_response = Mock(spec=requests.Response)
-        mock_post.return_value = mock_response
-        files = {"usuario": (None, "1234567")}
-
-        resultado = ApiEOLRepository.usuario_existe(
-            url=self.URL, headers=self.HEADERS, files=files
-        )
-
-        assert resultado == mock_response
         mock_post.assert_called_once_with(
             self.URL,
             headers=self.HEADERS,
-            files=files,
-            timeout=10,
+            data=self.DATA,
         )
 
-    @patch("apps.core.repository.autenticacao_eol_repository.requests.post")
-    def test_post_propaga_excecoes_de_requests(self, mock_post):
-        """Deve propagar exceções da biblioteca requests sem tratamento."""
-        mock_post.side_effect = requests.exceptions.Timeout("Tempo excedido")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.request")
+    def test_usuario_existe_realiza_requisicao_com_arquivos(
+        self, mock_request
+    ):
+        """Deve realizar POST multipart para verificar usuário."""
+        mock_response = httpx.Response(200)
+        mock_request.return_value = mock_response
+
+        files = {"usuario": (None, "1234567")}
+
+        resultado = ApiEOLRepository.usuario_existe(
+            url=self.URL,
+            headers=self.HEADERS,
+            files=files,
+        )
+
+        assert resultado == mock_response
+
+        mock_request.assert_called_once_with(
+            "POST",
+            self.URL,
+            headers=self.HEADERS,
+            files=files,
+        )
+
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.request")
+    def test_post_converte_erro_de_comunicacao(self, mock_request):
+        """Deve converter erros HTTP em erro de integração."""
+        mock_request.side_effect = httpx.ConnectError(
+            "Falha na conexão",
+            request=httpx.Request("POST", self.URL),
+        )
 
         with pytest.raises(
-            requests.exceptions.Timeout, match="Tempo excedido"
+            SmeIntegracaoError,
+            match="Erro de comunicação com o serviço EOL",
         ):
             ApiEOLRepository.post(
-                url=self.URL, headers=self.HEADERS, data=self.DATA
+                url=self.URL,
+                headers=self.HEADERS,
+                data=self.DATA,
             )
 
-    @patch("apps.core.repository.autenticacao_eol_repository.requests.post")
-    def test_post_com_timeout_padrao_de_10_segundos(self, mock_post):
-        """Deve usar timeout padrão de 10 segundos na requisição."""
-        mock_response = Mock(spec=requests.Response)
-        mock_post.return_value = mock_response
+    @patch(
+        "apps.core.repository.autenticacao_eol_repository.build_http_client"
+    )
+    def test_post_com_timeout_padrao_de_10_segundos(self, mock_build_client):
+        """Deve configurar timeout de 10 segundos no cliente HTTP."""
+        client = mock_build_client.return_value.__enter__.return_value
+        client.request.return_value = httpx.Response(200)
 
         ApiEOLRepository.post(
-            url=self.URL, headers=self.HEADERS, data=self.DATA
+            url=self.URL,
+            headers=self.HEADERS,
+            data=self.DATA,
         )
 
-        call_kwargs = mock_post.call_args.kwargs
-        assert call_kwargs["timeout"] == 10
+        settings = mock_build_client.call_args.kwargs["settings"]
 
-    @patch("apps.core.repository.autenticacao_eol_repository.requests.post")
-    def test_usuario_existe_com_timeout_padrao_de_10_segundos(self, mock_post):
-        """Deve usar timeout de 10 segundos na verificação de usuário."""
-        mock_response = Mock(spec=requests.Response)
-        mock_post.return_value = mock_response
+        assert settings.timeout_enabled is True
+        assert settings.timeout_seconds == pytest.approx(10.0)
+
+    @patch(
+        "apps.core.repository.autenticacao_eol_repository.build_http_client"
+    )
+    def test_usuario_existe_com_timeout_padrao_de_10_segundos(
+        self, mock_build_client
+    ):
+        """Deve configurar timeout de 10 segundos na verificação de usuário."""
+        client = mock_build_client.return_value.__enter__.return_value
+        client.request.return_value = httpx.Response(200)
+
         files = {"usuario": (None, "1234567")}
 
         ApiEOLRepository.usuario_existe(
-            url=self.URL, headers=self.HEADERS, files=files
+            url=self.URL,
+            headers=self.HEADERS,
+            files=files,
         )
 
-        call_kwargs = mock_post.call_args.kwargs
-        assert call_kwargs["timeout"] == 10
+        settings = mock_build_client.call_args.kwargs["settings"]
 
-    @patch("apps.core.repository.autenticacao_eol_repository.requests.post")
+        assert settings.timeout_enabled is True
+        assert settings.timeout_seconds == pytest.approx(10.0)
+
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.request")
     def test_post_erro_de_conexao(self, mock_post):
         """Deve propagar ConnectionError sem tratamento adicional."""
         mock_post.side_effect = requests.exceptions.ConnectionError(
@@ -142,10 +179,11 @@ class TestApiEOLRepository:
                 url=self.URL, headers=self.HEADERS, data=self.DATA
             )
 
-    @patch("apps.core.repository.autenticacao_eol_repository.requests.get")
-    def test_get(self, mock_get):
-        response = Mock()
-        mock_get.return_value = response
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.request")
+    def test_get(self, mock_request):
+        """Deve realizar uma requisição GET."""
+        response = httpx.Response(200)
+        mock_request.return_value = response
 
         resultado = ApiEOLRepository.get(
             url=URL,
@@ -154,10 +192,10 @@ class TestApiEOLRepository:
 
         assert resultado is response
 
-        mock_get.assert_called_once_with(
+        mock_request.assert_called_once_with(
+            "GET",
             URL,
             headers={"Authorization": "Bearer token"},
-            timeout=10,
         )
 
     @patch.object(ApiEOLRepository, "get")
@@ -244,46 +282,46 @@ class TestApiEOLRepository:
             )
 
     def test_tratar_resposta_200(self):
-        response = Mock()
-        response.status_code = 200
-        response.json.return_value = {"ok": True}
+        response = httpx.Response(
+            200,
+            json={"ok": True},
+        )
 
         resultado = ApiEOLRepository._tratar_resposta(response)
 
         assert resultado == {"ok": True}
 
     def test_tratar_resposta_401(self):
-        response = Mock()
-        response.status_code = 401
+        response = httpx.Response(401)
 
         with pytest.raises(FalhaAutenticacaoError):
             ApiEOLRepository._tratar_resposta(response)
 
     def test_tratar_resposta_429(self):
-        response = Mock()
-        response.status_code = 429
+        response = httpx.Response(429)
 
         with pytest.raises(SmeIntegracaoError):
             ApiEOLRepository._tratar_resposta(response)
 
     def test_tratar_resposta_500(self):
-        response = Mock()
-        response.status_code = 500
-        response.ok = False
-        response.text = "Erro"
+        response = httpx.Response(
+            500,
+            text="Erro",
+        )
 
         with pytest.raises(SmeIntegracaoError):
             ApiEOLRepository._tratar_resposta(response)
 
     def test_tratar_resposta_json_invalido(self):
-        response = Mock()
-        response.status_code = 200
-        response.json.side_effect = ValueError()
+        response = httpx.Response(
+            200,
+            content=b"JSON invalido",
+        )
 
         with pytest.raises(SmeIntegracaoError):
             ApiEOLRepository._tratar_resposta(response)
 
-    @patch("apps.core.repository.autenticacao_eol_repository.requests.post")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.request")
     def test_alterar_senha_realiza_requisicao_com_parametros_corretos(
         self, mock_post
     ):
@@ -303,13 +341,13 @@ class TestApiEOLRepository:
             files=files,
         )
         mock_post.assert_called_once_with(
+            "POST",
             self.URL,
             headers=self.HEADERS,
             files=files,
-            timeout=10,
         )
 
-    @patch("apps.core.repository.autenticacao_eol_repository.requests.post")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.request")
     def test_alterar_senha_falha_autenticacao(self, mock_post):
         """Deve lançar erro quando a API retornar status 401."""
         mock_response = Mock(spec=requests.Response)
@@ -333,16 +371,19 @@ class TestApiEOLRepository:
             )
 
         mock_post.assert_called_once_with(
+            "POST",
             self.URL,
             headers=self.HEADERS,
             files=files,
-            timeout=10,
         )
 
-    @patch("apps.core.repository.autenticacao_eol_repository.requests.post")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.request")
     def test_alterar_senha_erro_comunicacao(self, mock_post):
         """Deve lançar erro quando a requisição falhar por comunicação."""
-        mock_post.side_effect = requests.exceptions.ConnectionError()
+        mock_post.side_effect = httpx.ConnectError(
+            "Falha na conexão",
+            request=httpx.Request("POST", self.URL),
+        )
 
         files = {
             "Usuario": (None, "1234567"),
@@ -360,13 +401,13 @@ class TestApiEOLRepository:
             )
 
         mock_post.assert_called_once_with(
+            "POST",
             self.URL,
             headers=self.HEADERS,
             files=files,
-            timeout=10,
         )
 
-    @patch("apps.core.repository.autenticacao_eol_repository.requests.post")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.request")
     def test_alterar_senha_erro_integracao(self, mock_post):
         """Deve lançar erro quando a API retornar status 5xx."""
         mock_response = Mock(spec=requests.Response)
@@ -390,10 +431,10 @@ class TestApiEOLRepository:
             )
 
         mock_post.assert_called_once_with(
+            "POST",
             self.URL,
             headers=self.HEADERS,
             files=files,
-            timeout=10,
         )
 
 

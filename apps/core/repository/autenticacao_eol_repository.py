@@ -7,15 +7,20 @@ verificação de existência de usuários e alteração de senha.
 As operações de comunicação utilizam um timeout fixo de 10 segundos.
 """
 
-import logging
 from typing import Any
 
-import requests
+import httpx
 from rest_framework import status
+from sme_sidecar_sdk import (
+    CircuitOpenError,
+    build_http_client,
+    get_logger,
+    get_settings,
+)
 
 from apps.core.exceptions import FalhaAutenticacaoError, SmeIntegracaoError
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class ApiEOLRepository:
@@ -34,10 +39,10 @@ class ApiEOLRepository:
     As requisições HTTP possuem timeout de 10 segundos.
     """
 
-    @staticmethod
+    @classmethod
     def post(
-        url: str, headers: dict[str, str], data: str
-    ) -> requests.Response:
+        cls, url: str, headers: dict[str, str], data: str
+    ) -> httpx.Response:
         """
         Realiza uma requisição HTTP POST ao serviço EOL.
 
@@ -47,18 +52,22 @@ class ApiEOLRepository:
             data (str): Corpo da requisição serializado em JSON.
 
         Returns:
-            requests.Response: Resposta HTTP retornada pelo serviço
+            httpx.Response: Resposta HTTP retornada pelo serviço
                 EOL.
         """
-        return requests.post(
+        kwargs = {}
+        if data is not None:
+            kwargs["content"] = data
+
+        return cls._request(
+            "POST",
             url,
-            headers=headers,
-            data=data,
-            timeout=10,
+            headers,
+            **kwargs,
         )
 
-    @staticmethod
-    def get(url: str, headers: dict[str, str]) -> requests.Response:
+    @classmethod
+    def get(cls, url: str, headers: dict[str, str]) -> httpx.Response:
         """
         Realiza uma requisição HTTP GET ao serviço EOL.
 
@@ -67,13 +76,13 @@ class ApiEOLRepository:
             headers (dict[str, str]): Cabeçalhos HTTP enviados na requisição.
 
         Returns:
-            requests.Response: Resposta HTTP retornada pelo serviço
+            httpx.Response: Resposta HTTP retornada pelo serviço
                 EOL.
         """
-        return requests.get(
+        return cls._request(
+            "GET",
             url,
-            headers=headers,
-            timeout=10,
+            headers,
         )
 
     @classmethod
@@ -104,10 +113,13 @@ class ApiEOLRepository:
         response = cls.post(url, headers=headers, data=data)
         return cls._tratar_resposta(response)
 
-    @staticmethod
+    @classmethod
     def usuario_existe(
-        url: str, headers: dict[str, str], files: dict[str, tuple[None, str]]
-    ) -> requests.Response:
+        cls,
+        url: str,
+        headers: dict[str, str],
+        files: dict[str, tuple[None, str]],
+    ) -> httpx.Response:
         """Consulta a API do EOL para verificar a existência de um usuário.
 
         Realiza uma requisição POST enviando os dados por meio do parâmetro
@@ -120,13 +132,13 @@ class ApiEOLRepository:
                 multipart/form-data.
 
         Returns:
-            requests.Response: Resposta HTTP retornada pela API do EOL.
+            httpx.Response: Resposta HTTP retornada pela API do EOL.
         """
-        return requests.post(
+        return cls._request(
+            "POST",
             url,
-            headers=headers,
+            headers,
             files=files,
-            timeout=10,
         )
 
     @classmethod
@@ -166,7 +178,7 @@ class ApiEOLRepository:
         return dados
 
     @staticmethod
-    def _tratar_resposta(response: requests.Response) -> dict[str, Any]:
+    def _tratar_resposta(response: httpx.Response) -> dict[str, Any]:
         """
         Processa a resposta retornada pelo serviço de autenticação EOL.
 
@@ -180,7 +192,7 @@ class ApiEOLRepository:
         serviço.
 
         Args:
-            response (requests.Response): Resposta HTTP retornada pela API.
+            response (httpx.Response): Resposta HTTP retornada pela API.
             login (object): Login utilizado na tentativa de autenticação.
 
         Raises:
@@ -207,7 +219,7 @@ class ApiEOLRepository:
                 "alguns minutos antes de tentar novamente."
             )
 
-        if not response.ok:
+        if not response.is_success:
             logger.error(
                 "Erro HTTP %s ao autenticar. Resposta: %s",
                 response.status_code,
@@ -266,9 +278,12 @@ class ApiEOLRepository:
         dados: dict = response.json()
         return dados
 
-    @staticmethod
+    @classmethod
     def alterar_senha(
-        url: str, headers: dict[str, str], files: dict[str, tuple[None, str]]
+        cls,
+        url: str,
+        headers: dict[str, str],
+        files: dict[str, tuple[None, str]],
     ) -> None:
         """Altera a senha do usuário por meio da API de integração.
 
@@ -290,13 +305,13 @@ class ApiEOLRepository:
                 5xx, indicando uma falha no servidor da integração.
         """
         try:
-            response = requests.post(
+            response = cls._request(
+                "POST",
                 url,
-                headers=headers,
+                headers,
                 files=files,
-                timeout=10,
             )
-        except requests.exceptions.RequestException as exc:
+        except SmeIntegracaoError as exc:
             raise SmeIntegracaoError(
                 "Erro de comunicação ao alterar a senha no servidor."
             ) from exc
@@ -305,3 +320,62 @@ class ApiEOLRepository:
 
         if response.status_code >= status.HTTP_500_INTERNAL_SERVER_ERROR:
             raise SmeIntegracaoError("Erro ao alterar a senha no servidor.")
+
+    @staticmethod
+    def _request(
+        metodo: str,
+        url: str,
+        headers: dict[str, str],
+        **kwargs: Any,
+    ) -> httpx.Response:
+        """Executa uma requisição HTTP utilizando o SME Sidecar SDK.
+
+        Cria um cliente HTTP configurado para a integração com o serviço EOL,
+        com timeout de 10 segundos e suporte ao redirecionamento de
+        requisições.
+
+        Args:
+            metodo (str): Método HTTP utilizado na requisição, como GET ou
+                POST.
+            url (str): URL do endpoint que será chamado.
+            headers (dict[str, str]): Cabeçalhos HTTP enviados na requisição.
+            **kwargs (Any): Argumentos adicionais encaminhados ao método
+                ``client.request()``, como dados, parâmetros ou arquivos.
+
+        Returns:
+            httpx.Response: Resposta HTTP recebida do serviço EOL. Caso o SDK
+                lance uma exceção ``httpx.HTTPStatusError``, retorna a resposta
+                associada à exceção para permitir que o chamador trate o status
+                HTTP.
+
+        Raises:
+            SmeIntegracaoError: Quando ocorre uma falha de comunicação HTTP ou
+                quando o circuito de proteção da integração está aberto.
+        """
+        settings = get_settings().model_copy(
+            update={
+                "timeout_enabled": True,
+                "timeout_seconds": 10.0,
+            }
+        )
+
+        try:
+            with build_http_client(
+                "sme-api-eol",
+                settings=settings,
+                follow_redirects=True,
+            ) as client:
+                return client.request(
+                    metodo,
+                    url,
+                    headers=headers,
+                    **kwargs,
+                )
+
+        except httpx.HTTPStatusError as exc:
+            return exc.response
+
+        except (httpx.HTTPError, CircuitOpenError) as exc:
+            raise SmeIntegracaoError(
+                "Erro de comunicação com o serviço EOL."
+            ) from exc
