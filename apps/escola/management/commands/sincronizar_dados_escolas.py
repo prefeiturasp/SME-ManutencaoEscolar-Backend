@@ -27,6 +27,7 @@ from typing import Any
 import requests
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from django.db.models import QuerySet
 
 from apps.core.constants import TIMEOUT_DEFAULT
 from apps.core.exceptions import EmailInvalidoError, TelefoneInvalidoError
@@ -53,7 +54,14 @@ class Command(BaseCommand):
     no log e não interrompem a importação das demais unidades. Falhas na
     comunicação com a API ou respostas inválidas da API interrompem a
     execução do comando.
+
+    Subclasses podem sincronizar outras entidades do EOL que retornam o mesmo
+    payload, sobrescrevendo ``_listar_registros``, ``_obter_codigo_eol``,
+    ``_salvar_registro``, ``campo_relacionado`` e ``mensagem_sem_registros``.
     """
+
+    campo_relacionado = "unidade_educacional"
+    mensagem_sem_registros = "Nenhuma unidade educacional cadastrada."
 
     def handle(self, *args: Any, **options: Any) -> None:
         """Executa a sincronização dos dados das unidades educacionais.
@@ -87,9 +95,9 @@ class Command(BaseCommand):
             "x-api-eol-key": token,
         }
 
-        unidades = Unidadeeducacional.objects.all()
+        unidades = self._listar_registros()
         if not unidades.exists():
-            raise CommandError("Nenhuma unidade educacional cadastrada.")
+            raise CommandError(self.mensagem_sem_registros)
 
         total = unidades.count()
         inicio = time.perf_counter()
@@ -103,21 +111,22 @@ class Command(BaseCommand):
         quantidade_erros = 0
 
         for numero, unidade in enumerate(unidades.iterator(), start=1):
+            codigo_eol = self._obter_codigo_eol(unidade)
             try:
                 dados = self._obter_dados_escola(
                     base_url=base_url,
                     headers=headers,
-                    codigo_eol=unidade.codigo_eol,
+                    codigo_eol=codigo_eol,
                 )
 
                 self._validar_registro(
                     dados=dados,
-                    codigo_eol=unidade.codigo_eol,
+                    codigo_eol=codigo_eol,
                 )
 
                 registros.append(
                     {
-                        "unidade_educacional": unidade,
+                        self.campo_relacionado: unidade,
                         **self._extrair_dados(dados),
                     }
                 )
@@ -142,7 +151,7 @@ class Command(BaseCommand):
 
         with transaction.atomic():
             for registro in registros:
-                resultado = self._salvar_dados_unidade(registro, usuario)
+                resultado = self._salvar_registro(registro, usuario)
                 quantidades[resultado["status"]] += 1
 
         tempo_execucao = (time.perf_counter() - inicio) / 60
@@ -154,6 +163,39 @@ class Command(BaseCommand):
             f"{quantidades['ignorados']} não atualizados\n"
             f"{quantidade_erros} com erros."
         )
+
+    def _listar_registros(self) -> QuerySet[Any]:
+        """Retorna as entidades cujos dados serão sincronizados.
+
+        Returns:
+            QuerySet[Any]: Unidades educacionais cadastradas.
+        """
+        return Unidadeeducacional.objects.all()
+
+    def _obter_codigo_eol(self, registro: Any) -> str:
+        """Retorna o código EOL usado na consulta à API.
+
+        Args:
+            registro (Any): Unidade educacional a sincronizar.
+
+        Returns:
+            str: Código EOL da unidade educacional.
+        """
+        return str(registro.codigo_eol)
+
+    def _salvar_registro(
+        self, registro: dict[str, Any], usuario: Usuario
+    ) -> dict[str, Any]:
+        """Persistir os dados sincronizados de uma entidade.
+
+        Args:
+            registro (dict[str, Any]): Entidade e seus dados normalizados.
+            usuario (Usuario): Usuário responsável pela sincronização.
+
+        Returns:
+            dict[str, Any]: Status da operação.
+        """
+        return self._salvar_dados_unidade(registro, usuario)
 
     @staticmethod
     def _obter_dados_escola(
