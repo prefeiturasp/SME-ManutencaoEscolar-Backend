@@ -12,6 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
     libpq-dev \
     netcat-openbsd \
+    git \
     && addgroup --system app \
     && adduser --system --ingroup app app \
     && rm -rf /var/lib/apt/lists/*
