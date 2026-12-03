@@ -3,8 +3,8 @@
 import json
 from unittest.mock import Mock, patch
 
+import httpx
 import pytest
-import requests
 
 from apps.core.constants import (
     ENDPOINT_ALTERAR_SENHA_CORESSO,
@@ -40,7 +40,7 @@ class TestAutenticacaoEOLService:
     def test_autentica_sucesso(self, mock_autentica_usuario):
         """Deve retornar sucesso na autenticação."""
         response_data = {"nome": "Usuário Teste", "rf": self.LOGIN_VALIDO}
-        mock_response = Mock(spec=requests.Response)
+        mock_response = Mock(spec=httpx.Response)
         mock_response.status_code = 200
         mock_response.ok = True
         mock_autentica_usuario.return_value = response_data
@@ -149,7 +149,7 @@ class TestAutenticacaoEOLService:
     )
     def test_autentica_erro_401(self, mock_autentica_usuario):
         """Deve lançar FalhaAutenticacaoError quando a API retorna 401."""
-        mock_response = Mock(spec=requests.Response)
+        mock_response = Mock(spec=httpx.Response)
         mock_response.status_code = 401
         mock_response.ok = False
         mock_autentica_usuario.side_effect = FalhaAutenticacaoError(
@@ -177,7 +177,7 @@ class TestAutenticacaoEOLService:
     )
     def test_autentica_erro_429_rate_limit(self, mock_autentica_usuario):
         """Deve lançar SmeIntegracaoError quando a API retorna 429."""
-        mock_response = Mock(spec=requests.Response)
+        mock_response = Mock(spec=httpx.Response)
         mock_response.status_code = 429
         mock_response.ok = False
         mock_autentica_usuario.side_effect = SmeIntegracaoError(
@@ -204,7 +204,7 @@ class TestAutenticacaoEOLService:
     )
     def test_autentica_erro_http_geral(self, mock_autentica_usuario):
         """Deve lançar SmeIntegracaoError para outros erros HTTP (ex: 500)."""
-        mock_response = Mock(spec=requests.Response)
+        mock_response = Mock(spec=httpx.Response)
         mock_response.status_code = 500
         mock_response.ok = False
         mock_response.text = "Internal Server Error"
@@ -233,7 +233,7 @@ class TestAutenticacaoEOLService:
     )
     def test_autentica_resposta_json_invalido(self, mock_autentica_usuario):
         """Deve lançar SmeIntegracaoError."""
-        mock_response = Mock(spec=requests.Response)
+        mock_response = Mock(spec=httpx.Response)
         mock_response.status_code = 200
         mock_response.ok = True
         mock_response.json.side_effect = ValueError("Invalid JSON")
@@ -258,7 +258,10 @@ class TestAutenticacaoEOLService:
     )
     def test_autentica_timeout(self, mock_autentica_usuario):
         """Deve lançar SmeIntegracaoError."""
-        mock_autentica_usuario.side_effect = requests.exceptions.Timeout()
+        mock_autentica_usuario.side_effect = httpx.TimeoutException(
+            "Timeout na requisição",
+            request=httpx.Request("POST", self.URL_BASE),
+        )
         with pytest.raises(
             SmeIntegracaoError, match="demorou mais do que o esperado"
         ):
@@ -278,8 +281,9 @@ class TestAutenticacaoEOLService:
     )
     def test_autentica_erro_conexao(self, mock_autentica_usuario):
         """Deve lançar SmeIntegracaoError quando ocorre erro de conexão."""
-        mock_autentica_usuario.side_effect = (
-            requests.exceptions.ConnectionError()
+        mock_autentica_usuario.side_effect = httpx.ConnectError(
+            "Falha na conexão",
+            request=httpx.Request("POST", self.URL_BASE),
         )
         with pytest.raises(
             SmeIntegracaoError, match="Não foi possível acessar o serviço"
@@ -300,8 +304,9 @@ class TestAutenticacaoEOLService:
     )
     def test_autentica_erro_requisicao_generico(self, mock_autentica_usuario):
         """Deve lançar SmeIntegracaoError para outros erros de requisição."""
-        mock_autentica_usuario.side_effect = (
-            requests.exceptions.RequestException()
+        mock_autentica_usuario.side_effect = httpx.RequestError(
+            "Falha na requisição",
+            request=httpx.Request("POST", self.URL_BASE),
         )
         with pytest.raises(SmeIntegracaoError, match="falha na comunicação"):
             AutenticacaoEOLService.autentica(
@@ -387,7 +392,7 @@ class TestAutenticacaoEOLService:
     )
     def test_usuario_existe_no_coresso_sucesso(self, mock_usuario_existe):
         """Deve retornar True quando o usuário existe no CoreSSO (HTTP 200)."""
-        mock_response = Mock(spec=requests.Response)
+        mock_response = Mock(spec=httpx.Response)
         mock_response.status_code = 200
         mock_usuario_existe.return_value = mock_response
 
@@ -414,7 +419,7 @@ class TestAutenticacaoEOLService:
         self, mock_usuario_existe
     ):
         """Deve retornar False quando o usuário não existe no CoreSSO."""
-        mock_response = Mock(spec=requests.Response)
+        mock_response = Mock(spec=httpx.Response)
         mock_response.status_code = 404
         mock_usuario_existe.return_value = mock_response
 
@@ -438,7 +443,7 @@ class TestAutenticacaoEOLService:
         self, mock_usuario_existe
     ):
         """Deve retornar False para qualquer código diferente de 200."""
-        mock_response = Mock(spec=requests.Response)
+        mock_response = Mock(spec=httpx.Response)
         mock_response.status_code = 500
         mock_usuario_existe.return_value = mock_response
         resultado = AutenticacaoEOLService.usuario_existe_no_coresso(
@@ -458,7 +463,7 @@ class TestAutenticacaoEOLService:
     )
     def test_headers_corretos_na_requisicao(self, mock_autentica_usuario):
         """Deve enviar os headers corretos na requisição de autenticação."""
-        mock_response = Mock(spec=requests.Response)
+        mock_response = Mock(spec=httpx.Response)
         mock_response.status_code = 200
         mock_response.ok = True
         mock_response.json.return_value = {}

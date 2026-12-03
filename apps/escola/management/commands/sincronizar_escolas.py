@@ -17,15 +17,14 @@ persistidas integralmente ou revertidas em caso de erro não tratado.
 
 from __future__ import annotations
 
-import logging
 import time
 from typing import Any
 
-import requests
+import httpx
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from sme_sidecar_sdk import CircuitOpenError, build_http_client, get_logger
 
-from apps.core.constants import TIMEOUT_DEFAULT
 from apps.escola.constants import ENDPOINT_OBTER_ESCOLA
 from apps.escola.exceptions import DadosEscolaError
 from apps.escola.models import (
@@ -37,7 +36,7 @@ from apps.escola.models import (
 from apps.usuarios.models.usuario import Usuario
 from config.settings import SME_API_EOL_TOKEN, SME_API_EOL_URL
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class Command(BaseCommand):
@@ -83,13 +82,11 @@ class Command(BaseCommand):
             "accept": "application/json",
             "x-api-eol-key": token,
         }
-
-        api_url = f"{base_url}{ENDPOINT_OBTER_ESCOLA}"
         inicio = time.perf_counter()
 
         logger.info("Iniciando importação de escolas.")
         payload = self._obter_escolas_da_api(
-            api_url=api_url,
+            base_url=base_url,
             headers=headers,
         )
         logger.info(
@@ -333,16 +330,19 @@ class Command(BaseCommand):
                 a resposta for inválida, se não houver Subprefeitura
                 ou se a Subprefeitura não existir no banco local.
         """
-        api_url = f"{base_url}/escolas/{codigo_escola}/subprefeituras"
+        endpoint = f"/escolas/{codigo_escola}/subprefeituras"
 
         try:
-            response = requests.get(
-                api_url,
-                headers=headers,
-                timeout=TIMEOUT_DEFAULT,
-            )
-            response.raise_for_status()
-        except requests.RequestException as exc:
+            with build_http_client(
+                "sme-api-eol",
+                base_url=base_url,
+            ) as client:
+                response = client.get(
+                    endpoint,
+                    headers=headers,
+                )
+
+        except (httpx.HTTPError, CircuitOpenError) as exc:
             logger.exception(
                 f"Erro ao consultar a Subprefeitura da escola {codigo_escola}."
             )
@@ -421,13 +421,13 @@ class Command(BaseCommand):
 
     @staticmethod
     def _obter_escolas_da_api(
-        api_url: str,
+        base_url: str,
         headers: dict[str, str],
     ) -> list[Any]:
         """Consulta a API EOL e retorna os registros das escolas.
 
         Args:
-            api_url (str): URL completa do endpoint de escolas.
+            api_url (str): URL base da API EOL.
             headers (dict[str, str]): Cabeçalhos utilizados na requisição HTTP.
 
         Returns:
@@ -439,13 +439,13 @@ class Command(BaseCommand):
                 seja uma lista.
         """
         try:
-            response = requests.get(
-                api_url,
-                headers=headers,
-                timeout=TIMEOUT_DEFAULT,
-            )
-            response.raise_for_status()
-        except requests.RequestException as exc:
+            with build_http_client("sme-api-eol", base_url=base_url) as client:
+                response = client.get(
+                    ENDPOINT_OBTER_ESCOLA,
+                    headers=headers,
+                )
+
+        except (httpx.HTTPError, CircuitOpenError) as exc:
             logger.exception("Falha ao consultar a API EOL de escolas.")
             raise CommandError(
                 f"Erro ao consultar a API EOL de escolas: {exc}"

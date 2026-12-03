@@ -5,18 +5,17 @@ delegando a geração e a validação de tokens de recuperação ao repositório
 especializado.
 """
 
-import logging
-
 from django.db.models import ObjectDoesNotExist
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken, Token
+from sme_sidecar_sdk import get_logger
 
 from apps.core.exceptions import TokenInvalidoError
 from apps.core.repository.token_repository import TokenRepository
 from apps.usuarios.exceptions import UsuarioNaoEncontradoError
 from apps.usuarios.repository.usuario_repository import UsuarioRepository
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class TokenService:

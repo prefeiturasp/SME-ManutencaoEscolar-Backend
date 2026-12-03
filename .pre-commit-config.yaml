@@ -35,3 +35,4 @@ repos:
           - django-celery-beat
           - djangorestframework-simplejwt
           - django-minio-backend
+          - "sme-sidecar-sdk @ git+https://github.com/prefeiturasp/SME-Sidecar-SDK.git@v1.1.0"

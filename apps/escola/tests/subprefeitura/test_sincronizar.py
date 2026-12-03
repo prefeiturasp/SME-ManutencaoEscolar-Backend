@@ -1,7 +1,7 @@
 from unittest.mock import Mock, patch
 
+import httpx
 import pytest
-import requests
 from django.core.management import CommandError, call_command
 
 from apps.escola.management.commands.sincronizar_subprefeituras import Command
@@ -13,10 +13,7 @@ pytestmark = pytest.mark.django_db
 class TestSincronizarSubprefeituras:
     """Testes do comando de sincronização de Subprefeituras."""
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_subprefeituras.requests."
-        "get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_criar_subprefeituras(
         self,
         mock_get,
@@ -41,10 +38,7 @@ class TestSincronizarSubprefeituras:
             nome="Subprefeitura Lapa",
         ).exists()
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_subprefeituras.requests."
-        "get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_atualizar_subprefeitura_existente(
         self,
         mock_get,
@@ -67,10 +61,7 @@ class TestSincronizarSubprefeituras:
         assert subprefeitura.nome == "Subprefeitura Sé"
         assert Subprefeitura.objects.count() == 2
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_subprefeituras.requests."
-        "get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_criar_e_atualizar_registros(
         self,
         mock_get,
@@ -101,10 +92,7 @@ class TestSincronizarSubprefeituras:
             nome="Subprefeitura Lapa",
         ).exists()
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_subprefeituras.requests."
-        "get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_falhar_quando_nao_houver_diretorias_regionais(
         self,
         mock_get,
@@ -119,10 +107,7 @@ class TestSincronizarSubprefeituras:
 
         mock_get.assert_not_called()
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_subprefeituras.requests."
-        "get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_falhar_quando_api_retornar_json_invalido(
         self,
         mock_get,
@@ -142,10 +127,7 @@ class TestSincronizarSubprefeituras:
         ):
             call_command("sincronizar_subprefeituras")
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_subprefeituras.requests."
-        "get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_falhar_quando_api_nao_retornar_lista(
         self,
         mock_get,
@@ -270,10 +252,7 @@ class TestSincronizarSubprefeituras:
             }
         )
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_subprefeituras.requests."
-        "get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_falhar_quando_api_retornar_erro(
         self,
         mock_get,
@@ -281,8 +260,12 @@ class TestSincronizarSubprefeituras:
         diretoria_regional_centro,
     ):
         """Deve retornar erro quando a API externa falhar."""
-        mock_get.side_effect = requests.RequestException(
+        mock_get.side_effect = httpx.ConnectError(
             "Erro de conexão",
+            request=httpx.Request(
+                "GET",
+                "https://api-eol-teste",
+            ),
         )
 
         with pytest.raises(
@@ -291,10 +274,7 @@ class TestSincronizarSubprefeituras:
         ):
             call_command("sincronizar_subprefeituras")
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_subprefeituras.requests."
-        "get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_consultar_api_com_token(
         self,
         mock_get,
@@ -314,10 +294,7 @@ class TestSincronizarSubprefeituras:
         assert argumentos.kwargs["headers"]["accept"] == "application/json"
         assert argumentos.kwargs["headers"]["x-api-eol-key"] == "token-teste"
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_subprefeituras.requests."
-        "get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_consultar_api_com_codigo_da_dre(
         self,
         mock_get,
@@ -334,10 +311,7 @@ class TestSincronizarSubprefeituras:
 
         assert argumentos.kwargs["params"]["codigoEolDRE"] == "DRE01"
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_subprefeituras.requests."
-        "get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_consultar_endpoint_da_dre(
         self,
         mock_get,
@@ -380,10 +354,7 @@ class TestSincronizarSubprefeituras:
         ):
             call_command("sincronizar_subprefeituras")
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_subprefeituras.requests."
-        "get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_reverter_importacao_quando_um_registro_for_invalido(
         self,
         mock_get,
@@ -414,10 +385,7 @@ class TestSincronizarSubprefeituras:
 
         assert not Subprefeitura.objects.exists()
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_subprefeituras.requests."
-        "get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_consultar_todas_as_dres(
         self,
         mock_get,

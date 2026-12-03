@@ -1,9 +1,9 @@
 """Service do app usuarios."""
 
-import logging
 from typing import Any
 
 from django.core.exceptions import ObjectDoesNotExist
+from sme_sidecar_sdk import get_logger
 
 from apps.core.exceptions import (
     EnvioEmailError,
@@ -24,7 +24,7 @@ from apps.usuarios.exceptions import (
 from apps.usuarios.repository.usuario_repository import UsuarioRepository
 from config import settings
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class UsuarioService:

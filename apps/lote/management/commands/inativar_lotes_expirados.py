@@ -1,14 +1,14 @@
 """Comando para inativação automática de lotes vencidos."""
 
-import logging
 from typing import Any
 
 from django.core.management.base import BaseCommand
 from django.utils import timezone
+from sme_sidecar_sdk import get_logger
 
 from apps.lote.models import Lote
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class Command(BaseCommand):

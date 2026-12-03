@@ -22,16 +22,16 @@ o código EOL correspondente ao cargo de Diretor de Escola.
 
 from __future__ import annotations
 
-import logging
 import time
 from datetime import datetime
 from typing import Any
 
-import requests
+import httpx
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from sme_sidecar_sdk import CircuitOpenError, build_http_client, get_logger
 
-from apps.core.constants import ENDPOINT_DADOS_PARA_COMAPRE, TIMEOUT_DEFAULT
+from apps.core.constants import ENDPOINT_DADOS_PARA_COMAPRE
 from apps.core.exceptions import TelefoneInvalidoError
 from apps.core.validacoes import validar_telefone
 from apps.escola.constants import (
@@ -49,7 +49,7 @@ from apps.usuarios.models import (
 )
 from config.settings import SME_API_EOL_TOKEN, SME_API_EOL_URL
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class Command(BaseCommand):
@@ -304,17 +304,27 @@ class Command(BaseCommand):
                 `None` quando a unidade não possui diretor atual.
         """
         endpoint = ENDPOINT_OBTER_FUNCIONARIOS_POR_CARGO.format(
-            codigo_escola=codigo_escola, codigo_cargo=codigo_diretor
+            codigo_escola=codigo_escola,
+            codigo_cargo=codigo_diretor,
         )
-        url = f"{base_url}{endpoint}"
 
         try:
-            response = requests.get(
-                url,
-                headers=headers,
-                timeout=TIMEOUT_DEFAULT,
-            )
-        except requests.RequestException as exc:
+            with build_http_client(
+                "sme-api-eol",
+                base_url=base_url,
+            ) as client:
+                response = client.get(
+                    endpoint,
+                    headers=headers,
+                )
+
+        except httpx.HTTPStatusError as exc:
+            raise CommandError(
+                f"API de diretores retornou HTTP {exc.response.status_code} "
+                f"para a escola {codigo_escola}."
+            ) from exc
+
+        except (httpx.HTTPError, CircuitOpenError) as exc:
             raise CommandError(
                 f"Erro ao consultar o diretor da escola {codigo_escola}: {exc}"
             ) from exc
@@ -500,15 +510,25 @@ class Command(BaseCommand):
         endpoint = ENDPOINT_DADOS_PARA_COMAPRE.format(
             registro_funcional=registro_funcional
         )
-        url = f"{base_url}{endpoint}"
 
         try:
-            response = requests.get(
-                url,
-                headers=headers,
-                timeout=TIMEOUT_DEFAULT,
-            )
-        except requests.RequestException as exc:
+            with build_http_client(
+                "sme-api-eol",
+                base_url=base_url,
+            ) as client:
+                response = client.get(
+                    endpoint,
+                    headers=headers,
+                )
+
+        except httpx.HTTPStatusError as exc:
+            raise CommandError(
+                f"API de autenticação retornou HTTP "
+                f"{exc.response.status_code} para o RF "
+                f"{registro_funcional}, escola {codigo_escola}."
+            ) from exc
+
+        except (httpx.HTTPError, CircuitOpenError) as exc:
             raise CommandError(
                 f"Erro ao consultar os dados adicionais do RF "
                 f"{registro_funcional}, escola {codigo_escola}: {exc}"

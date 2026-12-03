@@ -12,7 +12,8 @@ import json
 import logging
 from typing import Any
 
-import requests
+import httpx
+from sme_sidecar_sdk import get_logger
 
 from apps.core.constants import (
     ENDPOINT_ALTERAR_SENHA_CORESSO,
@@ -30,7 +31,7 @@ from apps.usuarios.repository.usuario_repository import UsuarioRepository
 from apps.usuarios.services.usuario_service import UsuarioService
 from config.settings import SME_API_EOL_TOKEN, SME_API_EOL_URL
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 DADO_NAO_INFORMADO = "Não informado"
 
 
@@ -96,25 +97,25 @@ class AutenticacaoEOLService:
             logger.info("Usuário autenticado com sucesso: %s", login)
             return response
 
-        except requests.exceptions.Timeout:
+        except httpx.TimeoutException:
             logger.error("Timeout na autenticação para login: %s", login)
             raise SmeIntegracaoError(
                 "O serviço de autenticação demorou mais do que o esperado "
                 "para responder. Tente novamente em alguns instantes."
             ) from None
 
-        except requests.exceptions.ConnectionError:
+        except httpx.ConnectError:
             logger.error("Erro de conexão com EOL para login: %s", login)
             raise SmeIntegracaoError(
                 "Não foi possível acessar o serviço de autenticação no "
                 "momento. Tente novamente mais tarde."
             ) from None
 
-        except requests.exceptions.RequestException as e:
+        except httpx.RequestError as exc:
             logger.exception(
                 "Erro de comunicação com EOL para login %s: %s",
                 login,
-                str(e),
+                str(exc),
             )
             raise SmeIntegracaoError(
                 "Ocorreu uma falha na comunicação com o serviço de "

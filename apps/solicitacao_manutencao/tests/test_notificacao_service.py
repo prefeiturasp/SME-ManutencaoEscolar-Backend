@@ -505,26 +505,26 @@ class _EmailServiceComFalha:
 def test_falha_no_envio_da_aprovacao_e_registrada_sem_interromper(
     solicitacao_aguardando_dre: SolicitacaoManutencao,
     gestor_dre: Usuario,
-    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Registra o erro de envio sem propagar a exceção."""
+    logger = MagicMock()
+    monkeypatch.setattr(notificacao_service, "logger", logger)
     service = NotificacaoSolicitacaoService(
         email_service=_EmailServiceComFalha  # type: ignore[arg-type]
     )
 
-    notificacao_service.logger.addHandler(caplog.handler)
-    try:
-        service.notificar_aprovacao_dre(
-            solicitacao_aguardando_dre.id,
-            {"data_alteracao": timezone.now(), "observacoes": None},
-            gestor_dre,
-        )
-    finally:
-        notificacao_service.logger.removeHandler(caplog.handler)
+    service.notificar_aprovacao_dre(
+        solicitacao_aguardando_dre.id,
+        {"data_alteracao": timezone.now(), "observacoes": None},
+        gestor_dre,
+    )
 
-    assert (
-        "Erro ao enviar e-mail de aprovação da solicitação '0000009' "
-        "para 'maria@email.com'." in caplog.text
+    logger.exception.assert_called_once_with(
+        "Erro ao enviar e-mail de %s da solicitação '%s' para '%s'.",
+        "aprovação",
+        "0000009",
+        "maria@email.com",
     )
 
 
@@ -712,26 +712,26 @@ def test_reprovacao_nao_envia_e_mail_sem_usuarios_da_ue_com_e_mail(
 def test_falha_no_envio_da_reprovacao_e_registrada_sem_interromper(
     solicitacao_aguardando_dre: SolicitacaoManutencao,
     gestor_dre: Usuario,
-    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Registra o erro de envio da reprovação sem propagar a exceção."""
+    logger = MagicMock()
+    monkeypatch.setattr(notificacao_service, "logger", logger)
     service = NotificacaoSolicitacaoService(
         email_service=_EmailServiceComFalha  # type: ignore[arg-type]
     )
 
-    notificacao_service.logger.addHandler(caplog.handler)
-    try:
-        service.notificar_reprovacao_dre(
-            solicitacao_aguardando_dre.id,
-            {"data_alteracao": timezone.now(), "observacoes": None},
-            gestor_dre,
-        )
-    finally:
-        notificacao_service.logger.removeHandler(caplog.handler)
+    service.notificar_reprovacao_dre(
+        solicitacao_aguardando_dre.id,
+        {"data_alteracao": timezone.now(), "observacoes": None},
+        gestor_dre,
+    )
 
-    assert (
-        "Erro ao enviar e-mail de reprovação da solicitação '0000009' "
-        "para 'maria@email.com'." in caplog.text
+    logger.exception.assert_called_once_with(
+        "Erro ao enviar e-mail de %s da solicitação '%s' para '%s'.",
+        "reprovação",
+        "0000009",
+        "maria@email.com",
     )
 
 
@@ -940,24 +940,24 @@ def test_envio_para_gme_sem_usuarios_nao_envia_e_mail(
 def test_falha_no_envio_para_gme_e_registrada_sem_interromper(
     solicitacao_aguardando_dre: SolicitacaoManutencao,
     usuario_gme: Usuario,
-    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Registra o erro de envio para a GME/SME sem propagar a exceção."""
+    logger = MagicMock()
+    monkeypatch.setattr(notificacao_service, "logger", logger)
     service = NotificacaoSolicitacaoService(
         email_service=_EmailServiceComFalha  # type: ignore[arg-type]
     )
 
-    notificacao_service.logger.addHandler(caplog.handler)
-    try:
-        service.notificar_envio_para_gme(
-            solicitacao_aguardando_dre.id, {"data_alteracao": timezone.now()}
-        )
-    finally:
-        notificacao_service.logger.removeHandler(caplog.handler)
+    service.notificar_envio_para_gme(
+        solicitacao_aguardando_dre.id, {"data_alteracao": timezone.now()}
+    )
 
-    assert (
-        "Erro ao enviar e-mail de envio para GME da solicitação '0000009' "
-        "para 'carla.gme@sme.com'." in caplog.text
+    logger.exception.assert_called_once_with(
+        "Erro ao enviar e-mail de envio para GME da solicitação '%s' para "
+        "'%s'.",
+        "0000009",
+        "carla.gme@sme.com",
     )
 
 
