@@ -3,6 +3,34 @@
 import django.db.models.deletion
 from django.db import migrations, models
 
+DECISAO_ANALISE_CHOICES = [
+    ("nao_enviado_dre", "Não enviada para a DRE"),
+    ("aguardando_analise_dre", "Aguardando Análise da DRE"),
+    ("aprovada_dre", "Aprovada (DRE)"),
+    ("reprovada_dre", "Reprovada (DRE)"),
+    ("necessidade_revisao_ue", "Necessidade de revisão (UE)"),
+    ("nao_enviado_gme_sme", "Não enviada para a GME/SME"),
+    ("aguardando_analise_gme_sme", "Aguardando análise GME/SME"),
+    ("aprovada_gme_sme", "Aprovada (GME/SME)"),
+    ("reprovada_gme_sme", "Reprovada (GME/SME)"),
+    ("necessidade_revisao_dre", "Necessidade de revisão (DRE)"),
+]
+
+SITUACAO_CHOICES = DECISAO_ANALISE_CHOICES + [
+    ("aguardando_vistoria", "Vistoria aguardando agendamento"),
+    ("vistoria_agendada", "Vistoria agendada"),
+    ("vistoria_atrasada", "Vistoria atrasada"),
+    ("vistoria_realizada", "Vistoria realizada"),
+    ("vistoria_aprovada", "Vistoria aprovada"),
+    ("vistoria_em_revisao", "Vistoria em revisão"),
+    ("execucao_aguardando", "Execução aguardando agendamento"),
+    ("execucao_agendada", "Execução agendada"),
+    ("execucao_em_andamento", "Execução em andamento"),
+    ("execucao_atrasada", "Execução atrasada"),
+    ("execucao_realizada", "Execução realizada"),
+    ("execucao_com_ateste_ue", "Execução com ateste UE"),
+]
+
 
 class Migration(migrations.Migration):
 
@@ -27,24 +55,7 @@ class Migration(migrations.Migration):
             model_name="historicoanalisesolicitacao",
             name="decisao",
             field=models.CharField(
-                choices=[
-                    ("nao_enviado_dre", "Não enviada para a DRE"),
-                    ("aguardando_analise_dre", "Aguardando Análise da DRE"),
-                    ("aprovada_dre", "Aprovada (DRE)"),
-                    ("reprovada_dre", "Reprovada (DRE)"),
-                    ("necessidade_revisao_ue", "Necessidade de revisão (UE)"),
-                    ("nao_enviado_gme_sme", "Não enviada para a GME/SME"),
-                    (
-                        "aguardando_analise_gme_sme",
-                        "Aguardando análise GME/SME",
-                    ),
-                    ("aprovada_gme_sme", "Aprovada (GME/SME)"),
-                    ("reprovada_gme_sme", "Reprovada (GME/SME)"),
-                    (
-                        "necessidade_revisao_dre",
-                        "Necessidade de revisão (DRE)",
-                    ),
-                ],
+                choices=DECISAO_ANALISE_CHOICES,
                 max_length=30,
             ),
         ),
@@ -52,36 +63,7 @@ class Migration(migrations.Migration):
             model_name="historicosituacaosolicitacao",
             name="situacao",
             field=models.CharField(
-                choices=[
-                    ("nao_enviado_dre", "Não enviada para a DRE"),
-                    ("aguardando_analise_dre", "Aguardando Análise da DRE"),
-                    ("aprovada_dre", "Aprovada (DRE)"),
-                    ("reprovada_dre", "Reprovada (DRE)"),
-                    ("necessidade_revisao_ue", "Necessidade de revisão (UE)"),
-                    ("nao_enviado_gme_sme", "Não enviada para a GME/SME"),
-                    (
-                        "aguardando_analise_gme_sme",
-                        "Aguardando análise GME/SME",
-                    ),
-                    ("aprovada_gme_sme", "Aprovada (GME/SME)"),
-                    ("reprovada_gme_sme", "Reprovada (GME/SME)"),
-                    (
-                        "necessidade_revisao_dre",
-                        "Necessidade de revisão (DRE)",
-                    ),
-                    ("aguardando_vistoria", "Vistoria aguardando agendamento"),
-                    ("vistoria_agendada", "Vistoria agendada"),
-                    ("vistoria_atrasada", "Vistoria atrasada"),
-                    ("vistoria_realizada", "Vistoria realizada"),
-                    ("vistoria_aprovada", "Vistoria aprovada"),
-                    ("vistoria_em_revisao", "Vistoria em revisão"),
-                    ("execucao_aguardando", "Execução aguardando agendamento"),
-                    ("execucao_agendada", "Execução agendada"),
-                    ("execucao_em_andamento", "Execução em andamento"),
-                    ("execucao_atrasada", "Execução atrasada"),
-                    ("execucao_realizada", "Execução realizada"),
-                    ("execucao_com_ateste_ue", "Execução com ateste UE"),
-                ],
+                choices=SITUACAO_CHOICES,
                 max_length=30,
             ),
         ),
@@ -89,36 +71,7 @@ class Migration(migrations.Migration):
             model_name="solicitacaomanutencao",
             name="situacao",
             field=models.CharField(
-                choices=[
-                    ("nao_enviado_dre", "Não enviada para a DRE"),
-                    ("aguardando_analise_dre", "Aguardando Análise da DRE"),
-                    ("aprovada_dre", "Aprovada (DRE)"),
-                    ("reprovada_dre", "Reprovada (DRE)"),
-                    ("necessidade_revisao_ue", "Necessidade de revisão (UE)"),
-                    ("nao_enviado_gme_sme", "Não enviada para a GME/SME"),
-                    (
-                        "aguardando_analise_gme_sme",
-                        "Aguardando análise GME/SME",
-                    ),
-                    ("aprovada_gme_sme", "Aprovada (GME/SME)"),
-                    ("reprovada_gme_sme", "Reprovada (GME/SME)"),
-                    (
-                        "necessidade_revisao_dre",
-                        "Necessidade de revisão (DRE)",
-                    ),
-                    ("aguardando_vistoria", "Vistoria aguardando agendamento"),
-                    ("vistoria_agendada", "Vistoria agendada"),
-                    ("vistoria_atrasada", "Vistoria atrasada"),
-                    ("vistoria_realizada", "Vistoria realizada"),
-                    ("vistoria_aprovada", "Vistoria aprovada"),
-                    ("vistoria_em_revisao", "Vistoria em revisão"),
-                    ("execucao_aguardando", "Execução aguardando agendamento"),
-                    ("execucao_agendada", "Execução agendada"),
-                    ("execucao_em_andamento", "Execução em andamento"),
-                    ("execucao_atrasada", "Execução atrasada"),
-                    ("execucao_realizada", "Execução realizada"),
-                    ("execucao_com_ateste_ue", "Execução com ateste UE"),
-                ],
+                choices=SITUACAO_CHOICES,
                 default="nao_enviado_dre",
                 max_length=30,
             ),
