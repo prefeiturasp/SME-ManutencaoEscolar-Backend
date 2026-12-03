@@ -41,7 +41,7 @@ class ApiEOLRepository:
 
     @classmethod
     def post(
-        cls, url: str, headers: dict[str, str], data: str
+        cls, url: str, headers: dict[str, str], data: str | None
     ) -> httpx.Response:
         """
         Realiza uma requisição HTTP POST ao serviço EOL.
@@ -49,7 +49,7 @@ class ApiEOLRepository:
         Args:
             url (str): URL completa do endpoint do serviço EOL.
             headers (dict[str, str]): Cabeçalhos HTTP enviados na requisição.
-            data (str): Corpo da requisição serializado em JSON.
+            data (str | None): Corpo da requisição serializado em JSON.
 
         Returns:
             httpx.Response: Resposta HTTP retornada pelo serviço
