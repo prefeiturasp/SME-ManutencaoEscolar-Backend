@@ -4,6 +4,7 @@ from typing import Any, cast
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
+from sme_sidecar_sdk import get_logger
 
 from apps.escola.models import HistoricoResponsavel
 from apps.usuarios.constants import REGEX_EMAIL_VAZIO, PerfilAcesso
@@ -11,6 +12,8 @@ from apps.usuarios.exceptions import (
     UsuarioNaoEncontradoError,
 )
 from apps.usuarios.models import Usuario
+
+logger = get_logger(__name__)
 
 
 class UsuarioRepository:
@@ -30,6 +33,9 @@ class UsuarioRepository:
         cpf = dados_usuario["cpf"]
         username = registro_funcional or cpf
         if username is None:
+            logger.error(
+                "Não foi possível sincronizar o usuário: RF e CPF ausentes."
+            )
             raise ValueError("É necessário fornecer registro_funcional ou cpf")
 
         if registro_funcional and len(registro_funcional) == 7:
@@ -37,27 +43,33 @@ class UsuarioRepository:
         else:
             filtros["cpf"] = registro_funcional or cpf
 
-        usuario, criado = Usuario.objects.get_or_create(
-            defaults={
-                "nome": nome,
-                "email": email,
-                "username": username,
-            },
-            **filtros,
-        )
-
-        if not criado:
-            usuario.nome = nome
-            usuario.email = email
-
-            usuario.save(
-                update_fields=[
-                    "nome",
-                    "email",
-                ]
+        try:
+            usuario, criado = Usuario.objects.get_or_create(
+                defaults={
+                    "nome": nome,
+                    "email": email,
+                    "username": username,
+                },
+                **filtros,
             )
 
-        return cls._retorna_usuario_em_dicionario(usuario)
+            if not criado:
+                usuario.nome = nome
+                usuario.email = email
+
+                usuario.save(
+                    update_fields=[
+                        "nome",
+                        "email",
+                    ]
+                )
+
+            return cls._retorna_usuario_em_dicionario(usuario)
+        except Exception:
+            logger.exception(
+                "Erro ao criar ou atualizar usuário durante a sincronização."
+            )
+            raise
 
     @staticmethod
     def usuario_existe_por_id(usuario_id: int) -> bool:
@@ -205,9 +217,15 @@ class UsuarioRepository:
             username (str): Nome de usuário utilizado para localizar o usuário.
             senha (str): Nova senha que será definida para o usuário.
         """
-        usuario = cls._consulta_por_username(username)
-        usuario.set_password(senha)
-        usuario.save(update_fields=["password"])
+        try:
+            usuario = cls._consulta_por_username(username)
+            usuario.set_password(senha)
+            usuario.save(update_fields=["password"])
+        except ObjectDoesNotExist:
+            raise
+        except Exception:
+            logger.exception("Erro ao atualizar a senha do usuário.")
+            raise
 
     @staticmethod
     def obter_diretoria_regional(username: str) -> dict[str, Any] | None:
