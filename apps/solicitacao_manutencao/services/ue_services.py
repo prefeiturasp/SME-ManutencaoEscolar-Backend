@@ -27,14 +27,19 @@ from apps.solicitacao_manutencao.services.notificacao_service import (
     NotificacaoSolicitacaoService,
 )
 from apps.solicitacao_manutencao.services.solicitacao_service import (
+    SolicitacaoManutencaoBaseService,
     registrar_envio,
     validar_situacao_editavel,
 )
 from apps.usuarios.models import Usuario
 
 
-class SolicitacaoManutencaoUeService:
+class SolicitacaoManutencaoUeService(SolicitacaoManutencaoBaseService):
     """Orquestra a criação de solicitações de manutenção."""
+
+    repository: SolicitacaoManutencaoUeRepository
+    servico_repository: ServicoManutencaoUeRepository
+    arquivo_repository: ArquivoServicoManutencaoUeRepository
 
     def __init__(
         self,
@@ -57,17 +62,19 @@ class SolicitacaoManutencaoUeService:
             notificacao_service: Serviço de notificações por e-mail.
             dre_repository: Repositório de análises da DRE.
         """
+        super().__init__(
+            repository=repository or SolicitacaoManutencaoUeRepository(),
+            servico_repository=(
+                servico_repository or ServicoManutencaoUeRepository()
+            ),
+            arquivo_repository=(
+                arquivo_repository or ArquivoServicoManutencaoUeRepository()
+            ),
+            anexo_service=anexo_service,
+        )
         self.dre_repository = (
             dre_repository or SolicitacaoManutencaoDreRepository()
         )
-        self.repository = repository or SolicitacaoManutencaoUeRepository()
-        self.servico_repository = (
-            servico_repository or ServicoManutencaoUeRepository()
-        )
-        self.arquivo_repository = (
-            arquivo_repository or ArquivoServicoManutencaoUeRepository()
-        )
-        self.anexo_service = anexo_service or AnexoService()
         self.notificacao_service = (
             notificacao_service or NotificacaoSolicitacaoService()
         )
@@ -93,16 +100,6 @@ class SolicitacaoManutencaoUeService:
             )
         self.repository.deletar(solicitacao["id"], usuario)
 
-    def gerar_codigo(self) -> str:
-        """Gera o próximo código numérico com sete dígitos.
-
-        Returns:
-            Próximo código sequencial preenchido com zeros à esquerda.
-        """
-        ultimo_codigo = self.repository.obter_ultimo_codigo().get("codigo")
-        proximo_codigo = int(ultimo_codigo or 0) + 1
-        return f"{proximo_codigo:07d}"
-
     @transaction.atomic
     def criar(
         self,
@@ -120,23 +117,15 @@ class SolicitacaoManutencaoUeService:
         Returns:
             Dados da solicitação criada com seus serviços associados.
         """
-        dados_servicos = dados.pop("servicos")
         if enviar:
             dados = registrar_envio(
                 dados, SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE
             )
         else:
             dados["situacao"] = SituacaoSolicitacao.NAO_ENVIADO_DRE
-        dados["codigo"] = self.gerar_codigo()
         dados["solicitante"] = PerfisSolicitacao.UE
 
-        solicitacao = self.repository.criar(
-            dados=dados,
-            usuario=usuario,
-        )
-        solicitacao["servicos"] = self._criar_servicos(
-            solicitacao, dados_servicos, usuario
-        )
+        solicitacao = self._criar_solicitacao_com_servicos(dados, usuario)
         if enviar:
             transaction.on_commit(
                 lambda: self.notificacao_service.notificar_envio_para_dre(
@@ -447,64 +436,3 @@ class SolicitacaoManutencaoUeService:
 
                 arquivos_preservados.append(documento)
         return arquivos_preservados
-
-    def _criar_servicos(
-        self,
-        solicitacao: dict[str, Any],
-        dados: list[dict[str, Any]],
-        usuario: Usuario,
-    ) -> list[dict[str, Any]]:
-        """Cria serviços de manutenção com seus respectivos arquivos.
-
-        Args:
-            solicitacao: Solicitação à qual os serviços pertencem.
-            dados: Lista de dados validados dos serviços e de seus arquivos.
-            usuario: Usuário responsável pelo cadastro.
-
-        Returns:
-            Lista de dados dos serviços criados com seus arquivos associados.
-        """
-        servicos = []
-        for dados_servico in dados:
-            dados_arquivos = dados_servico.pop("arquivos", [])
-            servico = self.servico_repository.criar(
-                dados=dados_servico,
-                solicitacao_id=solicitacao["id"],
-                usuario=usuario,
-            )
-            servico["arquivos"] = self._criar_arquivos(
-                servico, dados_arquivos, usuario
-            )
-            servicos.append(servico)
-        return servicos
-
-    def _criar_arquivos(
-        self,
-        servico: dict[str, Any],
-        dados: list[dict[str, Any]],
-        usuario: Usuario,
-    ) -> list[dict[str, Any]]:
-        """Cria e associa arquivos a um serviço de manutenção.
-
-        Args:
-            servico: Dados do serviço ao qual os arquivos serão associados.
-            dados: Dados validados dos arquivos que serão criados.
-            usuario: Usuário responsável pela criação dos arquivos.
-
-        Returns:
-            Dados dos arquivos criados e associados ao serviço.
-        """
-        arquivos = []
-        for dados_arquivo in dados:
-            dados_anexo = self.anexo_service.validar_e_preparar_anexo(
-                arquivo=dados_arquivo["arquivo"],
-                id_usuario=usuario.id,
-            )
-            dados_anexo.pop("usuario_id", None)
-            arquivo = self.arquivo_repository.criar(
-                dados=dados_anexo,
-                servico_id=servico["id"],
-                usuario=usuario,
-            )
-            arquivos.append(arquivo)
-        return arquivos

@@ -4,6 +4,7 @@ from typing import Any, cast
 
 from rest_framework import serializers
 
+from apps.escola.models.diretoria_regional import DiretoriaRegional
 from apps.escola.models.unidade_educacional import Unidadeeducacional
 from apps.escola.serializers.unidade_educacional_serializers import (
     UnidadeEducacionalSerializer,
@@ -164,7 +165,7 @@ class SolicitacaoManutencaoCriarEditarSerializer(serializers.ModelSerializer):
         """Configura os campos de entrada da solicitação."""
 
         model = SolicitacaoManutencao
-        fields = (
+        fields: tuple[str, ...] = (
             "uuid",
             "codigo",
             "tipo_atendimento",
@@ -186,6 +187,25 @@ class SolicitacaoManutencaoCriarEditarSerializer(serializers.ModelSerializer):
                 "Informe ao menos um serviço de manutenção."
             )
         return value
+
+
+class SolicitacaoManutencaoDreCriarSerializer(
+    SolicitacaoManutencaoCriarEditarSerializer
+):
+    """Valida e serializa a criação de uma solicitação pelo perfil DRE."""
+
+    diretoria_regional = serializers.SlugRelatedField(
+        slug_field="codigo",
+        queryset=DiretoriaRegional.objects.all(),
+    )
+
+    class Meta(SolicitacaoManutencaoCriarEditarSerializer.Meta):
+        """Inclui o código da diretoria regional nos campos de entrada."""
+
+        fields = (
+            *SolicitacaoManutencaoCriarEditarSerializer.Meta.fields,
+            "diretoria_regional",
+        )
 
 
 class HistoricoSituacaoSolicitacaoSerializer(serializers.Serializer):
@@ -305,13 +325,19 @@ class SolicitacaoManutencaoDetalheSerializer(serializers.ModelSerializer):
 
     def get_unidade_educacional(
         self, obj: dict[str, Any] | SolicitacaoManutencao
-    ) -> dict[str, Any]:
-        """Serializa a unidade educacional associada à solicitação."""
+    ) -> dict[str, Any] | None:
+        """Serializa a unidade educacional associada à solicitação.
+
+        Retorna ``None`` quando a solicitação foi aberta pela DRE para ela
+        mesma, sem unidade educacional.
+        """
         unidade_id = (
             obj["unidade_educacional_id"]
             if isinstance(obj, dict)
             else obj.unidade_educacional_id
         )
+        if unidade_id is None:
+            return None
         unidade = (
             Unidadeeducacional.objects.select_related(
                 "diretoria_regional", "tipo_escola", "subprefeitura"

@@ -20,6 +20,9 @@ MSG_DECISAO_DRE_DEVE_SER_REPROVADA = (
 MSG_DECISAO_DRE_DEVE_SER_REVISAO = (
     "A decisão informada deve ser de necessidade de revisão da UE."
 )
+MSG_DRE_DIFERENTE_DO_USUARIO = (
+    "A diretoria regional informada não corresponde à DRE do usuário."
+)
 
 
 class TipoAtendimento(models.TextChoices):
@@ -57,6 +60,10 @@ class SituacaoSolicitacao(models.TextChoices):
     NECESSIDADE_REVISAO_UE = (
         "necessidade_revisao_ue",
         "Necessidade de revisão (UE)",
+    )
+    NAO_ENVIADO_GME_SME = (
+        "nao_enviado_gme_sme",
+        "Não enviada para a GME/SME",
     )
     AGUARDANDO_ANALISE_GME_SME = (
         "aguardando_analise_gme_sme",

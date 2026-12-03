@@ -55,6 +55,8 @@ def test_me_retorna_a_dre_do_usuario_dre(
         "nome": diretoria_regional_centro.nome,
         "abreviacao": diretoria_regional_centro.abreviacao,
         "nome_curto": diretoria_regional_centro.nome_curto,
+        "dados": None,
+        "lote": None,
     }
 
 

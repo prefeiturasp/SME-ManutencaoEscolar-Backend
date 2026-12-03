@@ -26,6 +26,7 @@ from apps.solicitacao_manutencao.constants import (
     MSG_DECISAO_DRE_DEVE_SER_APROVADA,
     MSG_DECISAO_DRE_DEVE_SER_REPROVADA,
     MSG_DECISAO_DRE_DEVE_SER_REVISAO,
+    MSG_DRE_DIFERENTE_DO_USUARIO,
     MSG_SOLICITACAO_APROVADA_DRE,
     MSG_SOLICITACAO_REPROVADA_DRE,
     MSG_SOLICITACAO_REVISAO_DRE,
@@ -53,6 +54,7 @@ from apps.usuarios.models import CargoEOL, Usuario
 pytestmark = pytest.mark.django_db
 
 URL_SOLICITACAO_UE = "/api/v1/solicitacoes-manutencao/solicitacao-ue/"
+URL_SOLICITACAO_DRE = "/api/v1/solicitacoes-manutencao/solicitacao-dre/"
 URL_EDITAR_SOLICITACAO_UE = (
     "/api/v1/solicitacoes-manutencao/editar-solicitacao-ue/{}/"
 )
@@ -1778,3 +1780,156 @@ def test_dre_enviar_para_gme_sme_mantem_a_data_de_envio_da_ue(
         SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
     )
     assert solicitacao.data_envio == data_envio_ue
+
+
+def test_dre_cria_solicitacao_e_envia_para_gme_sme(
+    api_cliente: APIClient,
+    solicitacao_payload: dict[str, Any],
+    usuario_dre: Usuario,
+    unidade_educacional_emef: Unidadeeducacional,
+) -> None:
+    """Cria pela DRE uma solicitação para a UE e envia para a GME/SME."""
+    api_cliente.force_authenticate(user=usuario_dre)
+    solicitacao_payload["diretoria_regional"] = (
+        usuario_dre.diretoria_regional.codigo
+    )
+
+    resposta = _postar_solicitacao(
+        api_cliente,
+        f"{URL_SOLICITACAO_DRE}?enviar=true",
+        solicitacao_payload,
+    )
+
+    assert resposta.status_code == status.HTTP_201_CREATED, resposta.json()
+    solicitacao = SolicitacaoManutencao.objects.get(codigo="0000001")
+    assert solicitacao.solicitante == "dre"
+    assert solicitacao.unidade_educacional == unidade_educacional_emef
+    assert solicitacao.diretoria_regional_id == (
+        usuario_dre.diretoria_regional_id
+    )
+    assert solicitacao.situacao == (
+        SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    )
+    assert solicitacao.data_envio is not None
+    assert resposta.json()["unidade_educacional"] == str(
+        unidade_educacional_emef.uuid
+    )
+    assert resposta.json()["diretoria_regional"] == (
+        usuario_dre.diretoria_regional.codigo
+    )
+    assert len(resposta.json()["servicos"][0]["arquivos"]) == 1
+
+
+def test_dre_cria_solicitacao_para_ela_mesma_sem_unidade(
+    api_cliente: APIClient,
+    solicitacao_payload: dict[str, Any],
+    usuario_dre: Usuario,
+) -> None:
+    """Cria a solicitação da própria DRE sem unidade e sem enviar."""
+    api_cliente.force_authenticate(user=usuario_dre)
+    solicitacao_payload["diretoria_regional"] = (
+        usuario_dre.diretoria_regional.codigo
+    )
+    solicitacao_payload.pop("unidade_educacional")
+
+    resposta = _postar_solicitacao(
+        api_cliente, URL_SOLICITACAO_DRE, solicitacao_payload
+    )
+
+    assert resposta.status_code == status.HTTP_201_CREATED, resposta.json()
+    assert resposta.json()["unidade_educacional"] is None
+    solicitacao = SolicitacaoManutencao.objects.get(codigo="0000001")
+    assert solicitacao.unidade_educacional is None
+    assert solicitacao.situacao == SituacaoSolicitacao.NAO_ENVIADO_GME_SME
+    assert solicitacao.data_envio is None
+
+    detalhe = api_cliente.get(URL_SOLICITACAO.format(solicitacao.uuid))
+
+    assert detalhe.status_code == status.HTTP_200_OK
+    assert detalhe.json()["unidade_educacional"] is None
+
+
+def test_dre_criacao_exige_ao_menos_um_servico(
+    api_cliente: APIClient,
+    solicitacao_payload: dict[str, Any],
+    usuario_dre: Usuario,
+) -> None:
+    """Não cria a solicitação da DRE sem serviços de manutenção."""
+    api_cliente.force_authenticate(user=usuario_dre)
+    solicitacao_payload["diretoria_regional"] = (
+        usuario_dre.diretoria_regional.codigo
+    )
+    solicitacao_payload["servicos"] = []
+
+    resposta = _postar_solicitacao(
+        api_cliente, URL_SOLICITACAO_DRE, solicitacao_payload
+    )
+
+    assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+    assert SolicitacaoManutencao.objects.count() == 0
+
+
+def test_dre_criacao_rejeita_usuario_nao_identificado() -> None:
+    """Impede a criação pela DRE quando não há usuário identificado."""
+    requisicao = Request(APIRequestFactory().post(URL_SOLICITACAO_DRE))
+    requisicao.user = AnonymousUser()
+    view = SolicitacaoManutencaoViewSet()
+    view.request = requisicao
+
+    with pytest.raises(NotAuthenticated, match="Usuário não identificado"):
+        SolicitacaoManutencaoViewSet.dre_cria_solicitacao(view, requisicao)
+
+
+def test_endpoint_criacao_dre_rejeita_perfil_ue(
+    api_cliente_perfil,
+    solicitacao_payload: dict[str, Any],
+) -> None:
+    """Retorna 403 quando o perfil UE acessa a criação da DRE."""
+    cliente = api_cliente_perfil(PerfilAcesso.UE)
+
+    resposta = _postar_solicitacao(
+        cliente, URL_SOLICITACAO_DRE, solicitacao_payload
+    )
+
+    assert resposta.status_code == status.HTTP_403_FORBIDDEN
+    assert SolicitacaoManutencao.objects.count() == 0
+
+
+def test_dre_criacao_exige_codigo_da_diretoria_regional(
+    api_cliente: APIClient,
+    solicitacao_payload: dict[str, Any],
+    usuario_dre: Usuario,
+) -> None:
+    """Não cria a solicitação da DRE sem o código da diretoria regional."""
+    api_cliente.force_authenticate(user=usuario_dre)
+
+    resposta = _postar_solicitacao(
+        api_cliente, URL_SOLICITACAO_DRE, solicitacao_payload
+    )
+
+    assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+    assert "diretoria_regional" in resposta.json()
+    assert SolicitacaoManutencao.objects.count() == 0
+
+
+def test_dre_criacao_rejeita_codigo_de_outra_diretoria_regional(
+    api_cliente: APIClient,
+    solicitacao_payload: dict[str, Any],
+    usuario_dre: Usuario,
+) -> None:
+    """Não cria a solicitação quando o código não é da DRE do usuário."""
+    api_cliente.force_authenticate(user=usuario_dre)
+    DiretoriaRegional.objects.create(
+        codigo="DRE99", nome="Outra DRE", abreviacao="OUT"
+    )
+    solicitacao_payload["diretoria_regional"] = "DRE99"
+
+    resposta = _postar_solicitacao(
+        api_cliente, URL_SOLICITACAO_DRE, solicitacao_payload
+    )
+
+    assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+    assert resposta.json() == {
+        "diretoria_regional": [MSG_DRE_DIFERENTE_DO_USUARIO]
+    }
+    assert SolicitacaoManutencao.objects.count() == 0

@@ -1,4 +1,4 @@
-from .diretoria_regional import DiretoriaRegional
+from .diretoria_regional import DadosDiretoriaRegional, DiretoriaRegional
 from .responsavel_unidade import HistoricoResponsavel, ResponsavelUnidade
 from .subprefeitura import Subprefeitura
 from .tipos_escola import TipoEscola
@@ -12,4 +12,5 @@ __all__ = [
     "ResponsavelUnidade",
     "HistoricoResponsavel",
     "DadosUnidadeEducacional",
+    "DadosDiretoriaRegional",
 ]

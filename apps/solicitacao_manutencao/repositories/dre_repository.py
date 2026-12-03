@@ -3,7 +3,7 @@
 from typing import Any, cast
 
 from django.db import transaction
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 
 from apps.solicitacao_manutencao.constants import SituacaoSolicitacao
 from apps.solicitacao_manutencao.models import (
@@ -36,9 +36,12 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
             queryset = self.model.objects.none()
         else:
             queryset = self.model.objects.filter(
-                unidade_educacional__diretoria_regional_id=(
-                    usuario.diretoria_regional_id
-                ),
+                Q(
+                    unidade_educacional__diretoria_regional_id=(
+                        usuario.diretoria_regional_id
+                    )
+                )
+                | Q(diretoria_regional_id=usuario.diretoria_regional_id),
             ).exclude(situacao=SituacaoSolicitacao.NAO_ENVIADO_DRE)
 
         return cast(
@@ -109,8 +112,10 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
             dados_analise.get("observacoes", ""),
         )
         nova_situacao = dados_solicitacao.get("situacao")
-        if nova_situacao not in (None, decisao):
-            self.registrar_situacao(solicitacao_id, nova_situacao, usuario)
+        if nova_situacao is not None and nova_situacao != decisao:
+            self.registrar_situacao(
+                solicitacao_id, str(nova_situacao), usuario
+            )
 
     def criar_historico_analise(
         self,
@@ -134,9 +139,9 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
             usuario=usuario,
             criado_por=usuario,
         )
-        return self._serializar(historico)
+        return self._serializar_analise(historico)
 
-    def _serializar(
+    def _serializar_analise(
         self, analise: HistoricoAnaliseSolicitacao
     ) -> dict[str, Any]:
         """Serializa uma análise de solicitação.
