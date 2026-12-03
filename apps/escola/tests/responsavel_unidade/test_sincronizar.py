@@ -260,6 +260,32 @@ class TestSincronizarDiretores:
                 codigo_diretor="3360",
             )
 
+    def test_deve_falhar_quando_api_de_diretores_retornar_status_nao_sucesso(
+        self,
+        configurar_api_eol,
+        unidade_educacional_emef,
+    ):
+        """Deve lançar CommandError para status diferente de 200 e 204."""
+        response = Mock()
+        response.status_code = 503
+
+        with (
+            patch(
+                "sme_sidecar_sdk.http.client.HTTPClient.get",
+                return_value=response,
+            ),
+            pytest.raises(
+                CommandError,
+                match="API de diretores retornou HTTP 503",
+            ),
+        ):
+            Command()._obter_dados_diretor(
+                base_url=self.BASE_URL,
+                headers=self.HEADERS,
+                codigo_escola=unidade_educacional_emef.codigo_eol,
+                codigo_diretor="3360",
+            )
+
     def test_deve_falhar_quando_ocorrer_erro_na_consulta_do_diretor(
         self,
         configurar_api_eol,
@@ -554,6 +580,26 @@ class TestSincronizarDiretores:
         with pytest.raises(
             CommandError,
             match="API de autenticação retornou HTTP 500",
+        ):
+            Command()._obter_dados_complementares(
+                base_url=self.BASE_URL,
+                headers=self.HEADERS,
+                registro_funcional="0000014",
+                codigo_escola="100001",
+            )
+
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
+    def test_deve_falhar_quando_dados_retornarem_status_nao_sucesso(
+        self, mock_get
+    ):
+        """Deve lançar CommandError quando o status da API não for 200."""
+        response = Mock()
+        response.status_code = 503
+        mock_get.return_value = response
+
+        with pytest.raises(
+            CommandError,
+            match="API de autenticação retornou HTTP 503",
         ):
             Command()._obter_dados_complementares(
                 base_url=self.BASE_URL,

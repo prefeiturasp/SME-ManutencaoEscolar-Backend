@@ -2,7 +2,6 @@ from unittest.mock import Mock, patch
 
 import httpx
 import pytest
-import requests
 
 from apps.core.exceptions import FalhaAutenticacaoError, SmeIntegracaoError
 from apps.core.repository.autenticacao_eol_repository import ApiEOLRepository
@@ -46,8 +45,8 @@ class TestApiEOLRepository:
 
     @patch("sme_sidecar_sdk.http.client.HTTPClient.request")
     def test_post_retorna_response_do_servico(self, mock_post):
-        """Deve retornar o objeto Response da biblioteca requests."""
-        mock_response = mock_response = httpx.Response(200)
+        """Deve retornar o objeto Response da biblioteca httpx."""
+        mock_response = httpx.Response(200)
         mock_post.return_value = mock_response
 
         resultado = ApiEOLRepository.post(
@@ -56,6 +55,25 @@ class TestApiEOLRepository:
 
         assert resultado.status_code == 200
         assert isinstance(resultado, httpx.Response)
+
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.request")
+    def test_post_sem_conteudo_nao_envia_content(self, mock_request):
+        """Deve realizar POST sem incluir content quando data for None."""
+        response = httpx.Response(200)
+        mock_request.return_value = response
+
+        resultado = ApiEOLRepository.post(
+            url=self.URL,
+            headers=self.HEADERS,
+            data=None,
+        )
+
+        assert resultado is response
+        mock_request.assert_called_once_with(
+            "POST",
+            self.URL,
+            headers=self.HEADERS,
+        )
 
     @patch.object(ApiEOLRepository, "post")
     def test_autentica_usuario_chama_metodo_post(self, mock_post):
@@ -167,17 +185,21 @@ class TestApiEOLRepository:
 
     @patch("sme_sidecar_sdk.http.client.HTTPClient.request")
     def test_post_erro_de_conexao(self, mock_post):
-        """Deve propagar ConnectionError sem tratamento adicional."""
-        mock_post.side_effect = requests.exceptions.ConnectionError(
-            "Falha na conexão"
+        """Deve converter ConnectError em erro de integração."""
+        mock_post.side_effect = httpx.ConnectError(
+            "Falha na conexão",
+            request=httpx.Request("POST", self.URL),
         )
 
         with pytest.raises(
-            requests.exceptions.ConnectionError, match="Falha na conexão"
-        ):
+            SmeIntegracaoError,
+            match="Erro de comunicação com o serviço EOL",
+        ) as exc_info:
             ApiEOLRepository.post(
                 url=self.URL, headers=self.HEADERS, data=self.DATA
             )
+
+        assert isinstance(exc_info.value.__cause__, httpx.ConnectError)
 
     @patch("sme_sidecar_sdk.http.client.HTTPClient.request")
     def test_get(self, mock_request):
@@ -197,6 +219,26 @@ class TestApiEOLRepository:
             URL,
             headers={"Authorization": "Bearer token"},
         )
+
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.request")
+    def test_get_retorna_response_quando_ocorre_http_status_error(
+        self, mock_request
+    ):
+        """Deve retornar a resposta associada ao HTTPStatusError."""
+        request = httpx.Request("GET", self.URL)
+        response = httpx.Response(503, request=request)
+        mock_request.side_effect = httpx.HTTPStatusError(
+            "Service Unavailable",
+            request=request,
+            response=response,
+        )
+
+        resultado = ApiEOLRepository.get(
+            url=self.URL,
+            headers=self.HEADERS,
+        )
+
+        assert resultado is response
 
     @patch.object(ApiEOLRepository, "get")
     def test_buscar_cargos(self, mock_get):
@@ -326,8 +368,10 @@ class TestApiEOLRepository:
         self, mock_post
     ):
         """Deve realizar requisição POST com URL, headers, files e timeout."""
-        mock_response = Mock(spec=requests.Response)
-        mock_response.status_code = 200
+        mock_response = httpx.Response(
+            200,
+            request=httpx.Request("POST", self.URL),
+        )
         mock_post.return_value = mock_response
 
         files = {
@@ -350,9 +394,11 @@ class TestApiEOLRepository:
     @patch("sme_sidecar_sdk.http.client.HTTPClient.request")
     def test_alterar_senha_falha_autenticacao(self, mock_post):
         """Deve lançar erro quando a API retornar status 401."""
-        mock_response = Mock(spec=requests.Response)
-        mock_response.status_code = 401
-        mock_response.text = "Usuário ou senha incorretos."
+        mock_response = httpx.Response(
+            401,
+            text="Usuário ou senha incorretos.",
+            request=httpx.Request("POST", self.URL),
+        )
         mock_post.return_value = mock_response
 
         files = {
@@ -410,9 +456,11 @@ class TestApiEOLRepository:
     @patch("sme_sidecar_sdk.http.client.HTTPClient.request")
     def test_alterar_senha_erro_integracao(self, mock_post):
         """Deve lançar erro quando a API retornar status 5xx."""
-        mock_response = Mock(spec=requests.Response)
-        mock_response.status_code = 500
-        mock_response.text = "Erro interno"
+        mock_response = httpx.Response(
+            500,
+            text="Erro interno",
+            request=httpx.Request("POST", self.URL),
+        )
         mock_post.return_value = mock_response
 
         files = {
