@@ -33,6 +33,15 @@ class SolicitacaoManutencao(BaseModel):
         "escola.Unidadeeducacional",
         on_delete=models.PROTECT,
         related_name="solicitacoes_manutencao",
+        null=True,
+        blank=True,
+    )
+    diretoria_regional = models.ForeignKey(
+        "escola.DiretoriaRegional",
+        on_delete=models.PROTECT,
+        related_name="solicitacoes_manutencao",
+        null=True,
+        blank=True,
     )
     situacao = models.CharField(
         max_length=30,
