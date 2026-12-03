@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-import logging
-
-import requests
+import httpx
 from django.core.management.base import BaseCommand, CommandError
+from sme_sidecar_sdk import CircuitOpenError, build_http_client, get_logger
 
 from apps.escola.models import DiretoriaRegional as Dre
 from config.settings import SME_API_EOL_TOKEN, SME_API_EOL_URL
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 TIMEOUT = 30
 
@@ -29,21 +28,22 @@ class Command(BaseCommand):
                 e SME_API_EOL_TOKEN devem estar configuradas."""
             )
 
-        api_url = base_url.rstrip("/") + "/abrangencia/nome-abreviacao-dres"
-
         headers = {
             "x-api-eol-key": token,
             "accept": "text/plain",
         }
 
         try:
-            response = requests.get(
-                api_url,
-                headers=headers,
-                timeout=TIMEOUT,
-            )
-            response.raise_for_status()
-        except requests.RequestException as exc:
+            with build_http_client(
+                "sme-api-eol",
+                base_url=base_url,
+            ) as client:
+                response = client.get(
+                    "/abrangencia/nome-abreviacao-dres",
+                    headers=headers,
+                )
+
+        except (httpx.HTTPError, CircuitOpenError) as exc:
             raise CommandError(f"Erro ao consultar a API: {exc}") from exc
 
         dados = response.json()
@@ -55,7 +55,9 @@ class Command(BaseCommand):
         atualizadas = 0
 
         for item in dados:
-            self.stdout.write(f"Processando DRE: {item}")
+            self.stdout.write(
+                f"Processando {item.get('nome', 'Não identificada')}"
+            )
             codigo = (item.get("codigo") or "").strip()
 
             if not codigo:

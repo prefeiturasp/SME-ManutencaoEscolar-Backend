@@ -1,7 +1,7 @@
 from unittest.mock import Mock, patch
 
+import httpx
 import pytest
-import requests
 from django.core.management import CommandError, call_command
 
 from apps.escola.models import TipoEscola
@@ -12,10 +12,7 @@ pytestmark = pytest.mark.django_db
 class TestSincronizarTiposEscolas:
     """Testes do comando de sincronização de tipos de escola."""
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_tipos_escolas.requests."
-        "get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_criar_tipos_de_escola(
         self,
         mock_get,
@@ -39,10 +36,7 @@ class TestSincronizarTiposEscolas:
             sigla="CEMEI",
         ).exists()
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_tipos_escolas.requests."
-        "get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_atualizar_tipo_de_escola_existente(
         self, mock_get, resposta_api_tipos_escolas, configurar_api_eol
     ):
@@ -61,10 +55,7 @@ class TestSincronizarTiposEscolas:
         assert tipo_escola.sigla == "EMEF"
         assert TipoEscola.objects.count() == 2
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_tipos_escolas.requests."
-        "get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_criar_e_atualizar_registros(
         self, mock_get, resposta_api_tipos_escolas, configurar_api_eol
     ):
@@ -84,10 +75,7 @@ class TestSincronizarTiposEscolas:
 
         assert tipo_existente.sigla == "EMEF"
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_tipos_escolas.requests."
-        "get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_falhar_quando_api_retornar_json_invalido(
         self, mock_get, configurar_api_eol
     ):
@@ -104,10 +92,7 @@ class TestSincronizarTiposEscolas:
         ):
             call_command("sincronizar_tipos_escolas")
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_tipos_escolas.requests."
-        "get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_falhar_quando_api_nao_retornar_lista(
         self, mock_get, configurar_api_eol
     ):
@@ -208,26 +193,25 @@ class TestSincronizarTiposEscolas:
             }
         )
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_tipos_escolas.requests."
-        "get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_falhar_quando_api_retornar_erro(
         self, mock_get, configurar_api_eol
     ):
         """Deve retornar erro quando a API externa falhar."""
-        mock_get.side_effect = requests.RequestException("Erro de conexão")
-
+        mock_get.side_effect = httpx.ConnectError(
+            "Erro de conexão",
+            request=httpx.Request(
+                "GET",
+                "https://api-eol-teste",
+            ),
+        )
         with pytest.raises(
             CommandError,
             match="Erro ao consultar a API externa",
         ):
             call_command("sincronizar_tipos_escolas")
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_tipos_escolas.requests."
-        "get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_consultar_api_com_token(
         self, mock_get, resposta_api_tipos_escolas, configurar_api_eol
     ):
@@ -269,10 +253,7 @@ class TestSincronizarTiposEscolas:
         ):
             call_command("sincronizar_tipos_escolas")
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_tipos_escolas.requests."
-        "get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_reverter_importacao_quando_um_registro_for_invalido(
         self, mock_get, configurar_api_eol
     ):

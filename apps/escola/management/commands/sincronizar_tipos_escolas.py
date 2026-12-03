@@ -12,19 +12,18 @@ seja concluída integralmente ou revertida em caso de erro.
 
 from __future__ import annotations
 
-import logging
 from typing import Any
 
-import requests
+import httpx
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from sme_sidecar_sdk import CircuitOpenError, build_http_client, get_logger
 
-from apps.core.constants import TIMEOUT_DEFAULT
 from apps.escola.constants import ENDPOINT_TIPO_ESCOLA
 from apps.escola.models.tipos_escola import TipoEscola
 from config.settings import SME_API_EOL_TOKEN, SME_API_EOL_URL
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class Command(BaseCommand):
@@ -78,15 +77,19 @@ class Command(BaseCommand):
             "accept": "application/json",
             "x-api-eol-key": token,
         }
-        api_url = f"{base_url}{ENDPOINT_TIPO_ESCOLA}"
 
         logger.info("Iniciando importação de tipos de escola.")
         try:
-            response = requests.get(
-                api_url, headers=headers, timeout=TIMEOUT_DEFAULT
-            )
-            response.raise_for_status()
-        except requests.RequestException as exc:
+            with build_http_client(
+                "sme-api-eol",
+                base_url=base_url,
+            ) as client:
+                response = client.get(
+                    ENDPOINT_TIPO_ESCOLA,
+                    headers=headers,
+                )
+
+        except (httpx.HTTPError, CircuitOpenError) as exc:
             logger.exception("Erro ao consultar a API externa.")
             raise CommandError(
                 f"Erro ao consultar a API externa: {exc}"

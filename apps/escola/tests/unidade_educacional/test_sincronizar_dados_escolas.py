@@ -2,8 +2,8 @@
 
 from unittest.mock import Mock, patch
 
+import httpx
 import pytest
-import requests
 from django.core.management import call_command
 from django.core.management.base import CommandError
 
@@ -101,10 +101,7 @@ class TestSincronizarDadosUnidadesEducacionais:
 
         assert DadosUnidadeEducacional.objects.count() == 0
 
-    @patch(
-        "apps.escola.management.commands."
-        "_sincronizar_dados_base.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_criar_dados_da_unidade(
         self,
         mock_get,
@@ -135,10 +132,7 @@ class TestSincronizarDadosUnidadesEducacionais:
         assert dados.municipio == "SAO PAULO"
         assert dados.uf == "SP"
 
-    @patch(
-        "apps.escola.management.commands."
-        "_sincronizar_dados_base.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_atualizar_dados_da_unidade_existente(
         self,
         mock_get,
@@ -179,10 +173,7 @@ class TestSincronizarDadosUnidadesEducacionais:
 
         assert DadosUnidadeEducacional.objects.count() == 1
 
-    @patch(
-        "apps.escola.management.commands."
-        "_sincronizar_dados_base.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_consultar_endpoint_com_codigo_eol(
         self,
         mock_get,
@@ -200,14 +191,13 @@ class TestSincronizarDadosUnidadesEducacionais:
 
         mock_get.assert_called_once()
 
-        url = mock_get.call_args.args[0]
+        endpoint = mock_get.call_args.args[0]
 
-        assert f"/escolas/dados/{unidade_educacional_emef.codigo_eol}" in url
+        assert endpoint == (
+            f"/escolas/dados/{unidade_educacional_emef.codigo_eol}"
+        )
 
-    @patch(
-        "apps.escola.management.commands."
-        "_sincronizar_dados_base.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_consultar_api_com_token(
         self,
         mock_get,
@@ -461,10 +451,7 @@ class TestSincronizarDadosUnidadesEducacionais:
             "100001",
         )
 
-    @patch(
-        "apps.escola.management.commands."
-        "_sincronizar_dados_base.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_obter_dados_da_escola(
         self,
         mock_get,
@@ -487,16 +474,19 @@ class TestSincronizarDadosUnidadesEducacionais:
 
         assert "/escolas/dados/100001" in mock_get.call_args.args[0]
 
-    def test_deve_falhar_quando_api_retornar_erro(
-        self,
-    ):
+    def test_deve_falhar_quando_api_retornar_erro(self):
         """Deve falhar quando a API retornar erro."""
+        request = httpx.Request(
+            "GET",
+            f"{self.BASE_URL}/escolas/dados/100001",
+        )
+
         with (
             patch(
-                "apps.escola.management.commands."
-                "_sincronizar_dados_base.requests.get",
-                side_effect=requests.RequestException(
+                "sme_sidecar_sdk.http.client.HTTPClient.get",
+                side_effect=httpx.ConnectError(
                     "Erro de conexão",
+                    request=request,
                 ),
             ),
             pytest.raises(
@@ -525,15 +515,26 @@ class TestSincronizarDadosUnidadesEducacionais:
         status_code,
     ):
         """Deve falhar quando a API retornar status diferente de 200."""
-        resposta = Mock()
-        resposta.status_code = status_code
-        resposta.raise_for_status.return_value = None
+        request = httpx.Request(
+            "GET",
+            f"{self.BASE_URL}/escolas/dados/100001",
+        )
+
+        response = httpx.Response(
+            status_code,
+            request=request,
+        )
+
+        erro = httpx.HTTPStatusError(
+            f"HTTP {status_code}",
+            request=request,
+            response=response,
+        )
 
         with (
             patch(
-                "apps.escola.management.commands."
-                "_sincronizar_dados_base.requests.get",
-                return_value=resposta,
+                "sme_sidecar_sdk.http.client.HTTPClient.get",
+                side_effect=erro,
             ),
             pytest.raises(
                 CommandError,
@@ -556,8 +557,7 @@ class TestSincronizarDadosUnidadesEducacionais:
 
         with (
             patch(
-                "apps.escola.management.commands."
-                "_sincronizar_dados_base.requests.get",
+                "sme_sidecar_sdk.http.client.HTTPClient.get",
                 return_value=resposta,
             ),
             pytest.raises(
@@ -592,8 +592,7 @@ class TestSincronizarDadosUnidadesEducacionais:
 
         with (
             patch(
-                "apps.escola.management.commands."
-                "_sincronizar_dados_base.requests.get",
+                "sme_sidecar_sdk.http.client.HTTPClient.get",
                 return_value=resposta,
             ),
             pytest.raises(
@@ -607,10 +606,7 @@ class TestSincronizarDadosUnidadesEducacionais:
                 codigo_eol="100001",
             )
 
-    @patch(
-        "apps.escola.management.commands."
-        "_sincronizar_dados_base.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_nao_criar_dados_quando_api_falhar(
         self,
         mock_get,
@@ -619,8 +615,13 @@ class TestSincronizarDadosUnidadesEducacionais:
         usuario_sincronizacao,
     ):
         """Deve continuar a importação quando uma unidade falhar."""
-        mock_get.side_effect = requests.RequestException(
+        mock_get.side_effect = httpx.ConnectError(
             "Erro de conexão",
+            request=httpx.Request(
+                "GET",
+                f"{self.BASE_URL}/escolas/dados/"
+                f"{unidade_educacional_emef.codigo_eol}",
+            ),
         )
 
         call_command(
@@ -629,10 +630,7 @@ class TestSincronizarDadosUnidadesEducacionais:
 
         assert not DadosUnidadeEducacional.objects.exists()
 
-    @patch(
-        "apps.escola.management.commands."
-        "_sincronizar_dados_base.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_processar_todas_as_unidades(
         self,
         mock_get,
@@ -686,10 +684,7 @@ class TestSincronizarDadosUnidadesEducacionais:
         assert primeira.email == ("escolaemef@mail.com")
         assert segunda.email == "segunda@email.com"
 
-    @patch(
-        "apps.escola.management.commands."
-        "_sincronizar_dados_base.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_ser_idempotente(
         self,
         mock_get,
@@ -819,10 +814,7 @@ class TestSincronizarDadosUnidadesEducacionais:
 
         assert resultado == resultado_esperado
 
-    @patch(
-        "apps.escola.management.commands."
-        "_sincronizar_dados_base.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_falhar_quando_usuario_sincronizacao_nao_existir(
         self,
         mock_get,

@@ -98,6 +98,7 @@ INSTALLED_APPS = APPS_DJANGO + APPS_TERCEIROS + APPS_PROJETO
 
 
 MIDDLEWARE = [
+    "sme_sidecar_sdk.integrations.django.ObservabilityMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -284,9 +285,9 @@ LOGGING = {
     },
     "loggers": {
         "apps": {
-            "handlers": ["console"],
+            # "handlers": ["console"],
             "level": "INFO",
-            "propagate": False,
+            "propagate": True,
         },
     },
 }
@@ -374,3 +375,7 @@ STORAGES = {
         "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
     },
 }
+
+
+SME_SERVICE_NAME = os.environ.get("SME_SERVICE_NAME", "sme-manutencao-escolar")
+SME_SERVICE_VERSION = os.environ.get("SME_SERVICE_VERSION", "1.1.0")

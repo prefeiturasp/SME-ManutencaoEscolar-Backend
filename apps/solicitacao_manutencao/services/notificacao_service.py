@@ -1,10 +1,10 @@
 """Notificações por e-mail das solicitações de manutenção."""
 
-import logging
 from typing import Any
 
 from django.conf import settings
 from django.utils import timezone
+from sme_sidecar_sdk import get_logger
 
 from apps.core.services.email_service import EmailService
 from apps.notificacao.services.notificacao_service import NotificacaoService
@@ -18,7 +18,7 @@ from apps.solicitacao_manutencao.repositories.solicitacao_repository import (
 from apps.usuarios.models import Usuario
 from apps.usuarios.repository.usuario_repository import UsuarioRepository
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 FORMATO_DATA = "%d/%m/%Y"
 
