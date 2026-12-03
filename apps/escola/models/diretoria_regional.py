@@ -1,8 +1,13 @@
 """Modelo de diretoria regional."""
 
+from typing import TYPE_CHECKING
+
 from django.db import models
 
 from apps.escola.models.mixins import DadosContatoEnderecoMixin
+
+if TYPE_CHECKING:
+    from apps.lote.models import Lote
 
 
 class DiretoriaRegional(models.Model):
@@ -30,6 +35,28 @@ class DiretoriaRegional(models.Model):
                 "DIRETORIA REGIONAL DE EDUCACAO", "DRE"
             ).strip()
         return self.nome
+
+    @property
+    def lote(self) -> "Lote | None":
+        """Retorna o lote ativo vinculado à Diretoria Regional.
+
+        Caso exista um vínculo com um lote ativo, retorna o objeto ``Lote``.
+        Caso contrário, retorna ``None``.
+
+        Returns:
+            Lote | None: O lote ativo da Diretoria Regional ou ``None`` quando
+            não houver lote ativo vinculado.
+        """
+        lote_diretoria = (
+            self.vinculo_lote.filter(
+                lote__status=True,
+                deletado_em__isnull=True,
+            )
+            .select_related("lote")
+            .first()
+        )
+
+        return lote_diretoria.lote if lote_diretoria else None
 
 
 class DadosDiretoriaRegional(DadosContatoEnderecoMixin):

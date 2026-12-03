@@ -24,7 +24,8 @@ ME = extend_schema(
         "Retorna os dados do usuário autenticado a partir das "
         "informações presentes no token de autenticação. Para o perfil UE "
         "retorna a unidade educacional e a DRE; para o perfil DRE, a DRE; "
-        "para SME e Empresa, ambas são nulas."
+        "para SME e Empresa, ambas são nulas. A DRE inclui seus dados de "
+        "contato e endereço em `dados`, nulo quando não cadastrados."
     ),
     operation_id="obterUsuarioAutenticado",
     responses={
@@ -59,6 +60,20 @@ ME = extend_schema(
                     "nome": "Diretoria Regional Exemplo",
                     "abreviacao": "DRE EX",
                     "nome_curto": "DRE Exemplo",
+                    "dados": {
+                        "email": "dre.exemplo@email.com",
+                        "telefone": "1133334444",
+                        "logradouro": "AVENIDA JOAO PEDROSO GUIMARAES",
+                        "numero": "5214",
+                        "bairro": "BELA VISTA",
+                        "cep": "09652320",
+                        "municipio": "SAO PAULO",
+                        "uf": "SP",
+                    },
+                    "lote": {
+                        "uuid": "9b2f1c3e-7a4d-4e8b-9c1a-2d3e4f5a6b7c",
+                        "nome": "Lote Exemplo",
+                    },
                 },
                 "unidade_educacional": {
                     "id": 1,
