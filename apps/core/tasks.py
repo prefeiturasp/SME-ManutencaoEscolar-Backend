@@ -66,30 +66,34 @@ def enviar_email_task(
             uma nova tentativa automática pelo Celery, conforme a política
             configurada para a task.
     """
-    html = render_to_string(
-        template,
-        contexto,
-    )
-
-    email = EmailMultiAlternatives(
-        subject=assunto,
-        body="",
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        to=destinatarios,
-    )
-
-    email.attach_alternative(html, "text/html")
-
-    for anexo in anexos or []:
-        email.attach(
-            filename=anexo["nome"],
-            content=anexo["conteudo"],
-            mimetype=anexo["tipo_conteudo"],
+    try:
+        html = render_to_string(
+            template,
+            contexto,
         )
 
-    try:
+        email = EmailMultiAlternatives(
+            subject=assunto,
+            body="",
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            to=destinatarios,
+        )
+
+        email.attach_alternative(html, "text/html")
+
+        for anexo in anexos or []:
+            email.attach(
+                filename=anexo["nome"],
+                content=anexo["conteudo"],
+                mimetype=anexo["tipo_conteudo"],
+            )
+
         email.send()
     except SMTPException:
         logger.exception(
-            "Erro ao enviar e-mail de recuperação de senha",
+            f"Erro SMTP ao enviar e-mail {assunto}.",
+        )
+    except Exception:
+        logger.exception(
+            f"Erro inesperado ao preparar ou enviar e-mail {assunto}."
         )

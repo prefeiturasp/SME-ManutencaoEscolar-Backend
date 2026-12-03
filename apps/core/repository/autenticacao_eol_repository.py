@@ -319,6 +319,10 @@ class ApiEOLRepository:
             raise FalhaAutenticacaoError(str(response.text))
 
         if response.status_code >= status.HTTP_500_INTERNAL_SERVER_ERROR:
+            logger.error(
+                "Erro HTTP %s ao alterar a senha no CoreSSO.",
+                response.status_code,
+            )
             raise SmeIntegracaoError("Erro ao alterar a senha no servidor.")
 
     @staticmethod
@@ -376,6 +380,10 @@ class ApiEOLRepository:
             return exc.response
 
         except (httpx.HTTPError, CircuitOpenError) as exc:
+            logger.exception(
+                "Falha de comunicação com o serviço EOL. Método HTTP: %s.",
+                metodo,
+            )
             raise SmeIntegracaoError(
                 "Erro de comunicação com o serviço EOL."
             ) from exc
