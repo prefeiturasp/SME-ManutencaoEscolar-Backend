@@ -108,7 +108,7 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
             usuario,
             dados_analise.get("observacoes", ""),
         )
-        nova_situacao = dados_solicitacao.get("situacao")
+        nova_situacao: str = dados_solicitacao.get("situacao", "")
         if nova_situacao not in (None, decisao):
             self.registrar_situacao(solicitacao_id, nova_situacao, usuario)
 

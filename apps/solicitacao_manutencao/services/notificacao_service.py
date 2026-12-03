@@ -134,16 +134,23 @@ class NotificacaoSolicitacaoService:
             assunto: Assunto do e-mail com o marcador `{codigo}`.
             descricao: Descrição da análise usada nos registros de log.
         """
-        dados = self.solicitacao_repository.obter_dados_notificacao(
-            solicitacao_id
-        )
-        usuarios = (
-            self.usuario_repository.listar_usuarios_ue(
-                dados["unidade_educacional_id"]
+        try:
+            dados = self.solicitacao_repository.obter_dados_notificacao(
+                solicitacao_id
             )
-            if dados is not None
-            else []
-        )
+            usuarios = (
+                self.usuario_repository.listar_usuarios_ue(
+                    dados["unidade_educacional_id"]
+                )
+                if dados is not None
+                else []
+            )
+        except Exception:
+            logger.exception(
+                "Falha ao consultar os dados e destinatários da notificação "
+                f"da solicitação {solicitacao_id}."
+            )
+            raise
         if dados is None or not usuarios:
             logger.warning(
                 "Nenhum usuário da UE com e-mail para a solicitação '%s'.",

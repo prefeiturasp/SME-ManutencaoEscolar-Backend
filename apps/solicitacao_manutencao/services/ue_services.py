@@ -4,7 +4,9 @@ from typing import Any
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from sme_sidecar_sdk import get_logger
 
+from apps.core.exceptions import AnexoArquivoError
 from apps.core.services.anexo_service import AnexoService
 from apps.solicitacao_manutencao.constants import (
     MSG_SOLICITACAO_APROVADA_DRE,
@@ -31,6 +33,8 @@ from apps.solicitacao_manutencao.services.solicitacao_service import (
     validar_situacao_editavel,
 )
 from apps.usuarios.models import Usuario
+
+logger = get_logger(__name__)
 
 
 class SolicitacaoManutencaoUeService:
@@ -91,7 +95,14 @@ class SolicitacaoManutencaoUeService:
                     )
                 }
             )
-        self.repository.deletar(solicitacao["id"], usuario)
+        try:
+            self.repository.deletar(solicitacao["id"], usuario)
+        except Exception:
+            logger.exception(
+                f"Falha ao excluir a solicitação {solicitacao.get('codigo')} "
+                f"pelo usuário {usuario.uuid}."
+            )
+            raise
 
     def gerar_codigo(self) -> str:
         """Gera o próximo código numérico com sete dígitos.
@@ -120,31 +131,40 @@ class SolicitacaoManutencaoUeService:
         Returns:
             Dados da solicitação criada com seus serviços associados.
         """
-        dados_servicos = dados.pop("servicos")
-        if enviar:
-            dados = registrar_envio(
-                dados, SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE
-            )
-        else:
-            dados["situacao"] = SituacaoSolicitacao.NAO_ENVIADO_DRE
-        dados["codigo"] = self.gerar_codigo()
-        dados["solicitante"] = PerfisSolicitacao.UE
-
-        solicitacao = self.repository.criar(
-            dados=dados,
-            usuario=usuario,
-        )
-        solicitacao["servicos"] = self._criar_servicos(
-            solicitacao, dados_servicos, usuario
-        )
-        if enviar:
-            transaction.on_commit(
-                lambda: self.notificacao_service.notificar_envio_para_dre(
-                    solicitacao, usuario
+        try:
+            dados_servicos = dados.pop("servicos")
+            if enviar:
+                dados = registrar_envio(
+                    dados, SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE
                 )
-            )
+            else:
+                dados["situacao"] = SituacaoSolicitacao.NAO_ENVIADO_DRE
+            dados["codigo"] = self.gerar_codigo()
+            dados["solicitante"] = PerfisSolicitacao.UE
 
-        return solicitacao
+            solicitacao = self.repository.criar(
+                dados=dados,
+                usuario=usuario,
+            )
+            solicitacao["servicos"] = self._criar_servicos(
+                solicitacao, dados_servicos, usuario
+            )
+            if enviar:
+                transaction.on_commit(
+                    lambda: self.notificacao_service.notificar_envio_para_dre(
+                        solicitacao, usuario
+                    )
+                )
+
+            return solicitacao
+        except (ValidationError, AnexoArquivoError):
+            raise
+        except Exception:
+            logger.exception(
+                "Falha ao criar solicitação de manutenção para o usuário "
+                f"{usuario.uuid}.",
+            )
+            raise
 
     @transaction.atomic
     def atualizar(
@@ -165,39 +185,50 @@ class SolicitacaoManutencaoUeService:
         Returns:
             Dados atualizados da solicitação com seus serviços.
         """
-        validar_situacao_editavel(
-            solicitacao,
-            [
-                SituacaoSolicitacao.NAO_ENVIADO_DRE,
-                SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
-            ],
-        )
-
-        dados = {**dados, "atualizado_por": usuario}
-        servicos = dados.pop("servicos", None)
-
-        if enviar:
-            dados = registrar_envio(
-                dados, SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE
+        try:
+            validar_situacao_editavel(
+                solicitacao,
+                [
+                    SituacaoSolicitacao.NAO_ENVIADO_DRE,
+                    SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
+                ],
             )
-        else:
-            dados["situacao"] = SituacaoSolicitacao.NAO_ENVIADO_DRE
 
-        solicitacao_atualizada = self.repository.atualizar(
-            solicitacao, dados, usuario
-        )
+            dados = {**dados, "atualizado_por": usuario}
+            servicos = dados.pop("servicos", None)
 
-        if servicos is not None:
-            solicitacao_atualizada["servicos"] = self._sincronizar_servicos(
-                solicitacao["id"], servicos, usuario
-            )
-        if enviar:
-            transaction.on_commit(
-                lambda: self.notificacao_service.notificar_envio_para_dre(
-                    solicitacao_atualizada, usuario
+            if enviar:
+                dados = registrar_envio(
+                    dados, SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE
                 )
+            else:
+                dados["situacao"] = SituacaoSolicitacao.NAO_ENVIADO_DRE
+
+            solicitacao_atualizada = self.repository.atualizar(
+                solicitacao, dados, usuario
             )
-        return solicitacao_atualizada
+
+            if servicos is not None:
+                solicitacao_atualizada["servicos"] = (
+                    self._sincronizar_servicos(
+                        solicitacao["id"], servicos, usuario
+                    )
+                )
+            if enviar:
+                transaction.on_commit(
+                    lambda: self.notificacao_service.notificar_envio_para_dre(
+                        solicitacao_atualizada, usuario
+                    )
+                )
+            return solicitacao_atualizada
+        except (ValidationError, AnexoArquivoError):
+            raise
+        except Exception:
+            logger.exception(
+                f"Falha ao atualizar a solicitação {solicitacao.get('codigo')}"
+                "pelo usuário {usuario.uuid}."
+            )
+            raise
 
     @transaction.atomic
     def aprovar(
@@ -318,13 +349,22 @@ class SolicitacaoManutencaoUeService:
             Dicionário com os dados da análise registrada (`analise`) e a
             mensagem de confirmação (`mensagem`).
         """
-        analise = self.dre_repository.registrar_analise(
-            solicitacao, dados, usuario
-        )
-        return {
-            "analise": analise,
-            "mensagem": mensagem.format(codigo=solicitacao["codigo"]),
-        }
+        try:
+            analise = self.dre_repository.registrar_analise(
+                solicitacao, dados, usuario
+            )
+            return {
+                "analise": analise,
+                "mensagem": mensagem.format(codigo=solicitacao["codigo"]),
+            }
+        except (ValidationError, AnexoArquivoError):
+            raise
+        except Exception:
+            logger.exception(
+                "Falha ao registrar análise da solicitação "
+                f"{solicitacao.get('codigo')}"
+            )
+            raise
 
     def _sincronizar_servicos(
         self,
