@@ -11,6 +11,8 @@ from django.db.models import FileField
 from apps.escola.models import Unidadeeducacional
 from apps.servico.models import Servico
 from apps.solicitacao_manutencao.models import FotoLocalReparo
+from apps.usuarios.constants import PerfilAcesso
+from apps.usuarios.models import CargoEOL, Usuario
 
 
 @pytest.fixture(autouse=True)
@@ -30,6 +32,23 @@ def storage_de_fotos_em_memoria() -> Iterator[None]:
 def servico() -> Servico:
     """Cria um serviço disponível para solicitações."""
     return Servico.objects.create(nome="Elétrica")
+
+
+@pytest.fixture
+def usuario_dre(unidade_educacional_emef: Unidadeeducacional) -> Usuario:
+    """Cria um usuário DRE da diretoria regional da unidade de teste."""
+    cargo = CargoEOL.objects.create(
+        codigo="cargo-dre-solicitacao",
+        nome="Gestor DRE",
+        perfil=PerfilAcesso.DRE,
+    )
+    return Usuario.objects.create(
+        username="usuario-dre-solicitacao",
+        nome="Gestor DRE",
+        cargo=cargo,
+        is_active=True,
+        diretoria_regional=unidade_educacional_emef.diretoria_regional,
+    )
 
 
 @pytest.fixture
