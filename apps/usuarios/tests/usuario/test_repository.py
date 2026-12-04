@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
@@ -321,3 +321,71 @@ class TestUsuarioRepository:
                 "registro_funcional": "3000002",
             },
         ]
+
+    def test_atualizar_ou_criar_registra_falha_inesperada(self):
+        """Registra e propaga erros inesperados na sincronização do usuário."""
+        erro = RuntimeError("falha na persistência")
+        manager = Mock()
+        manager.get_or_create.side_effect = erro
+
+        with (
+            patch(
+                "apps.usuarios.repository.usuario_repository.Usuario.objects",
+                manager,
+            ),
+            patch(
+                "apps.usuarios.repository.usuario_repository.logger"
+            ) as logger_mock,
+            pytest.raises(RuntimeError, match="falha na persistência"),
+        ):
+            UsuarioRepository.atualizar_ou_criar(
+                {
+                    "nome": "João",
+                    "email": "joao@email.com",
+                    "codigo_rf": "1234567",
+                    "cpf": None,
+                }
+            )
+
+        logger_mock.exception.assert_called_once_with(
+            "Erro ao criar ou atualizar usuário durante a sincronização."
+        )
+
+    def test_atualizar_senha_registra_falha_inesperada(self, monkeypatch):
+        """Registra e propaga erros inesperados ao salvar a nova senha."""
+        erro = RuntimeError("falha ao atualizar senha")
+        usuario = Mock()
+        usuario.save.side_effect = erro
+        logger_mock = Mock()
+        monkeypatch.setattr(
+            "apps.usuarios.repository.usuario_repository.logger", logger_mock
+        )
+        monkeypatch.setattr(
+            UsuarioRepository,
+            "_consulta_por_username",
+            Mock(return_value=usuario),
+        )
+
+        with pytest.raises(RuntimeError, match="falha ao atualizar senha"):
+            UsuarioRepository.atualizar_senha_usuario("1234567", "nova-senha")
+
+        logger_mock.exception.assert_called_once_with(
+            "Erro ao atualizar a senha do usuário."
+        )
+
+    def test_atualizar_senha_usuario_propaga_usuario_nao_encontrado(
+        self, monkeypatch
+    ):
+        """Propaga erro ao tentar atualizar usuário inexistente."""
+        erro = ObjectDoesNotExist("Usuário não encontrado.")
+        consulta_mock = Mock(side_effect=erro)
+        monkeypatch.setattr(
+            UsuarioRepository,
+            "_consulta_por_username",
+            consulta_mock,
+        )
+
+        with pytest.raises(ObjectDoesNotExist, match="Usuário não encontrado"):
+            UsuarioRepository.atualizar_senha_usuario("1234567", "nova-senha")
+
+        consulta_mock.assert_called_once_with("1234567")

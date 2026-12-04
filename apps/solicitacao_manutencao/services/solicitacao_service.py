@@ -6,6 +6,7 @@ from typing import Any
 from django.core.exceptions import ValidationError
 from django.db.models import QuerySet
 from django.utils import timezone
+from sme_sidecar_sdk import get_logger
 
 from apps.core.services.anexo_service import AnexoService
 from apps.solicitacao_manutencao.constants import SituacaoSolicitacao
@@ -25,6 +26,8 @@ from apps.solicitacao_manutencao.repositories.ue_repository import (
 )
 from apps.usuarios.constants import PerfilAcesso
 from apps.usuarios.models import Usuario
+
+logger = get_logger(__name__)
 
 
 def validar_situacao_editavel(
@@ -288,17 +291,25 @@ class SolicitacaoManutencaoService:
         Returns:
             Dicionário com os detalhes ou ``None`` se não for encontrada.
         """
-        solicitacao = self._repository_por_usuario(
-            usuario
-        ).get_detalhes_solicitacao(usuario, uuid)
-        if (
-            solicitacao is not None
-            and usuario is not None
-            and usuario.perfil == PerfilAcesso.UE
-            and solicitacao["situacao"]
-            == SituacaoSolicitacao.NECESSIDADE_REVISAO_UE
-        ):
-            solicitacao.update(
-                self.repository.obter_ultima_analise(solicitacao["id"])
+        try:
+            solicitacao = self._repository_por_usuario(
+                usuario
+            ).get_detalhes_solicitacao(usuario, uuid)
+            if (
+                solicitacao is not None
+                and usuario is not None
+                and usuario.perfil == PerfilAcesso.UE
+                and solicitacao["situacao"]
+                == SituacaoSolicitacao.NECESSIDADE_REVISAO_UE
+            ):
+                solicitacao.update(
+                    self.repository.obter_ultima_analise(solicitacao["id"])
+                )
+            return solicitacao
+        except Exception:
+            logger.exception(
+                f"Falha ao consultar os detalhes da solicitação {uuid} "
+                "para o usuário "
+                f"{usuario.uuid if usuario else 'não identificado'}."
             )
-        return solicitacao
+            raise

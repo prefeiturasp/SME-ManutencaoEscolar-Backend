@@ -213,3 +213,58 @@ def test_buscar_para_download(anexo):
         "nome_original": "documento.pdf",
         "tipo_mime": "application/pdf",
     }
+
+
+@patch("apps.core.repository.anexo_repository.logger")
+def test_criar_registra_erro_inesperado_ao_persistir_anexo(
+    logger_mock, usuario_ativo
+):
+    """Registra e propaga falhas inesperadas na persistência do anexo."""
+    manager_usuario = Mock()
+    manager_usuario.get.return_value = usuario_ativo
+    manager_anexo = Mock()
+    manager_anexo.create.side_effect = RuntimeError("falha no storage")
+
+    with (
+        patch(
+            "apps.core.repository.anexo_repository.Usuario.objects",
+            manager_usuario,
+        ),
+        patch(
+            "apps.core.repository.anexo_repository.Anexo.objects",
+            manager_anexo,
+        ),
+        pytest.raises(RuntimeError, match="falha no storage"),
+    ):
+        AnexoRepository().criar(
+            nome_original="documento.pdf",
+            tipo="documento",
+            tipo_mime="application/pdf",
+            tamanho_bytes=10,
+            arquivo=Mock(),
+            usuario_id=usuario_ativo.pk,
+        )
+
+    logger_mock.exception.assert_called_once_with(
+        "Falha ao persistir anexo no banco de dados ou no storage."
+    )
+
+
+@patch("apps.core.repository.anexo_repository.logger")
+def test_excluir_registra_erro_ao_remover_anexo(logger_mock):
+    """Registra e propaga falhas ao remover o arquivo ou registro."""
+    identificador = "anexo-uuid"
+    anexo = Mock()
+    anexo.arquivo.delete.side_effect = OSError("falha no storage")
+    repository = AnexoRepository()
+
+    with (
+        patch.object(repository, "_consulta_por_uuid", return_value=anexo),
+        pytest.raises(OSError, match="falha no storage"),
+    ):
+        repository.excluir(identificador)
+
+    logger_mock.exception.assert_called_once_with(
+        "Falha ao excluir anexo do storage ou do banco de dados. UUID: %s",
+        identificador,
+    )

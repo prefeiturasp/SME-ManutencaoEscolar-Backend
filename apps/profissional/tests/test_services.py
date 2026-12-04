@@ -1,5 +1,6 @@
 """Testes dos serviços do domínio Profissional."""
 
+from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
@@ -766,3 +767,88 @@ def test_funcao_service_exige_documento_de_funcao_existente_com_documentos(
         ]
     }
     assert DocumentoFuncaoProfissional.objects.filter(pk=documento.pk).exists()
+
+
+def test_profissional_criar_registra_falha_inesperada(monkeypatch):
+    """Registra falhas inesperadas durante a criação do profissional."""
+    erro = RuntimeError("falha ao criar profissional")
+    repository = Mock()
+    repository.criar.side_effect = erro
+    service = ProfissionalService(profissional_repository=repository)
+    logger_mock = Mock()
+    monkeypatch.setattr(service, "_validar_duplicidade", Mock())
+    monkeypatch.setattr(
+        "apps.profissional.services.profissional_services.logger",
+        logger_mock,
+    )
+
+    with pytest.raises(RuntimeError, match="falha ao criar profissional"):
+        service.criar({"cpf": "123", "rg": "456", "funcoes": []})
+
+    logger_mock.exception.assert_called_once_with(
+        "Falha inesperada ao criar profissional."
+    )
+
+
+def test_profissional_atualizar_registra_falha_inesperada(monkeypatch):
+    """Registra falhas inesperadas durante a atualização do profissional."""
+    erro = RuntimeError("falha ao atualizar profissional")
+    repository = Mock()
+    repository.atualizar.side_effect = erro
+    service = ProfissionalService(profissional_repository=repository)
+    profissional = Mock(uuid="profissional-uuid")
+    logger_mock = Mock()
+    monkeypatch.setattr(service, "_validar_duplicidade", Mock())
+    monkeypatch.setattr(
+        "apps.profissional.services.profissional_services.logger",
+        logger_mock,
+    )
+
+    with pytest.raises(RuntimeError, match="falha ao atualizar profissional"):
+        service.atualizar(profissional, {})
+
+    logger_mock.exception.assert_called_once_with(
+        "Falha inesperada ao atualizar profissional profissional-uuid."
+    )
+
+
+def test_profissional_deletar_registra_falha_inesperada(monkeypatch):
+    """Registra falhas inesperadas durante a exclusão do profissional."""
+    erro = RuntimeError("falha ao remover funções")
+    funcao_service = Mock()
+    funcao_service.remover_por_profissional.side_effect = erro
+    service = ProfissionalService(funcao_profissional_service=funcao_service)
+    profissional = Mock(id=10, uuid="profissional-uuid")
+    logger_mock = Mock()
+    monkeypatch.setattr(
+        "apps.profissional.services.profissional_services.logger",
+        logger_mock,
+    )
+
+    with pytest.raises(RuntimeError, match="falha ao remover funções"):
+        service.deletar(profissional)
+
+    logger_mock.exception.assert_called_once_with(
+        "Falha inesperada ao excluir profissional profissional-uuid."
+    )
+
+
+def test_profissional_deletar_propaga_validation_error_sem_registrar_log(
+    monkeypatch,
+):
+    """Propaga erros de validação ao excluir sem registrá-los como falha."""
+    erro = ValidationError("Não foi possível excluir o profissional.")
+    funcao_service = Mock()
+    funcao_service.remover_por_profissional.side_effect = erro
+    service = ProfissionalService(funcao_profissional_service=funcao_service)
+    profissional = Mock(id=10, uuid="profissional-uuid")
+    logger_mock = Mock()
+    monkeypatch.setattr(
+        "apps.profissional.services.profissional_services.logger",
+        logger_mock,
+    )
+
+    with pytest.raises(ValidationError):
+        service.deletar(profissional)
+
+    logger_mock.exception.assert_not_called()

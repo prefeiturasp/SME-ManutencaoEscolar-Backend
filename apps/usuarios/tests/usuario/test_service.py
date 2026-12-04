@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -143,3 +143,27 @@ class TestUsuarioService:
             "Erro ao enviar e-mail para o usuário '%s'.",
             username,
         )
+
+
+def test_deve_registrar_falha_ao_gerar_token_de_recuperacao(
+    monkeypatch, usuario_ativo_dict
+):
+    """Registra e propaga falhas na geração do token de recuperação."""
+    erro = RuntimeError("falha ao gerar token")
+    token_mock = Mock(side_effect=erro)
+    logger_mock = Mock()
+    monkeypatch.setattr(
+        "apps.usuarios.services.usuario_service.TokenRepository."
+        "gerar_token_recuperar_senha",
+        token_mock,
+    )
+    monkeypatch.setattr(
+        "apps.usuarios.services.usuario_service.logger", logger_mock
+    )
+
+    with pytest.raises(RuntimeError, match="falha ao gerar token"):
+        UsuarioService.enviar_email_recuperacao_senha(usuario_ativo_dict)
+
+    logger_mock.exception.assert_called_once_with(
+        "Erro ao gerar token de recuperação de senha do usuário."
+    )

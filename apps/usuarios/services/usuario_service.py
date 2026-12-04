@@ -164,9 +164,15 @@ class UsuarioService:
             EnvioEmailError: Caso ocorra uma falha ao solicitar o envio do
                 e-mail de recuperação de senha.
         """
-        token = TokenRepository.gerar_token_recuperar_senha(
-            usuario["username"]
-        )
+        try:
+            token = TokenRepository.gerar_token_recuperar_senha(
+                usuario["username"]
+            )
+        except Exception:
+            logger.exception(
+                "Erro ao gerar token de recuperação de senha do usuário."
+            )
+            raise
 
         link = (
             f"{settings.FRONTEND_URL}/redefinir-senha/?id="
