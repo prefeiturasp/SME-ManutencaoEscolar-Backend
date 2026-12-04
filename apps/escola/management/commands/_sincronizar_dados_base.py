@@ -21,16 +21,15 @@ O prefixo ``_`` no nome do módulo impede que o Django o registre como comando.
 
 from __future__ import annotations
 
-import logging
 import time
 from typing import Any
 
-import requests
+import httpx
 from django.core.management.base import BaseCommand, CommandError
 from django.db import models, transaction
 from django.db.models import QuerySet
+from sme_sidecar_sdk import CircuitOpenError, build_http_client, get_logger
 
-from apps.core.constants import TIMEOUT_DEFAULT
 from apps.core.exceptions import EmailInvalidoError, TelefoneInvalidoError
 from apps.core.validacoes import validar_email, validar_telefone
 from apps.escola.constants import ENDPOINT_DADOS_ESCOLA
@@ -38,7 +37,7 @@ from apps.escola.models.mixins import DadosContatoEnderecoMixin
 from apps.usuarios.models.usuario import Usuario
 from config.settings import SME_API_EOL_TOKEN, SME_API_EOL_URL
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 CAMPOS_DADOS = (
     "email",
@@ -257,17 +256,26 @@ class SincronizarDadosContatoEnderecoCommand(BaseCommand):
         endpoint = ENDPOINT_DADOS_ESCOLA.format(
             codigo_escola=codigo_eol,
         )
-        api_url = f"{base_url}{endpoint}"
 
         try:
-            response = requests.get(
-                api_url,
-                headers=headers,
-                timeout=TIMEOUT_DEFAULT,
-            )
-        except requests.RequestException as exc:
+            with build_http_client(
+                "sme-api-eol",
+                base_url=base_url,
+            ) as client:
+                response = client.get(
+                    endpoint,
+                    headers=headers,
+                )
+
+        except httpx.HTTPStatusError as exc:
             raise CommandError(
-                f"Erro ao consultar o código {codigo_eol}: {exc}"
+                f"API retornou HTTP {exc.response.status_code} "
+                f"para a unidade {codigo_eol}."
+            ) from exc
+
+        except (httpx.HTTPError, CircuitOpenError) as exc:
+            raise CommandError(
+                f"Erro ao consultar a unidade {codigo_eol}: {exc}"
             ) from exc
 
         if response.status_code != 200:
@@ -285,8 +293,7 @@ class SincronizarDadosContatoEnderecoCommand(BaseCommand):
 
         if not isinstance(payload, dict):
             raise CommandError(
-                f"A API deveria retornar um objeto "
-                f"para o código {codigo_eol}."
+                f"A API deveria retornar um objeto para o código {codigo_eol}."
             )
 
         return payload
