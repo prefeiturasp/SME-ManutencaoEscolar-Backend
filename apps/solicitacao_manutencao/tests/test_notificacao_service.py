@@ -976,3 +976,21 @@ def test_template_de_envio_para_gme_omite_rf_quando_nao_informado() -> None:
     assert "Prezado(a) Carla GME," in html
     assert "Maria Diretora</li>" in html
     assert "RF" not in html
+
+
+def test_falha_na_consulta_dos_destinatarios_e_registrada(monkeypatch):
+    """Registra e propaga falhas ao consultar dados da notificação."""
+    erro = RuntimeError("falha na consulta")
+    repository = MagicMock()
+    repository.obter_dados_notificacao.side_effect = erro
+    logger_mock = MagicMock()
+    monkeypatch.setattr(notificacao_service, "logger", logger_mock)
+    service = NotificacaoSolicitacaoService(solicitacao_repository=repository)
+
+    with pytest.raises(RuntimeError, match="falha na consulta"):
+        service.notificar_aprovacao_dre(123, {}, MagicMock())
+
+    logger_mock.exception.assert_called_once_with(
+        "Falha ao consultar os dados e destinatários da notificação "
+        "da solicitação 123."
+    )

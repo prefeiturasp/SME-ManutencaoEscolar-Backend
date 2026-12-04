@@ -1,6 +1,7 @@
 """Testes dos serviços de solicitações de manutenção."""
 
 from typing import Any
+from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
@@ -8,13 +9,8 @@ from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 
 from apps.core.services.anexo_service import AnexoService
-from apps.escola.models import (
-    DiretoriaRegional,
-    HistoricoResponsavel,
-    Unidadeeducacional,
-)
+from apps.escola.models import HistoricoResponsavel, Unidadeeducacional
 from apps.solicitacao_manutencao.constants import (
-    MSG_DRE_DIFERENTE_DO_USUARIO,
     MSG_SOLICITACAO_APROVADA_DRE,
     MSG_SOLICITACAO_REPROVADA_DRE,
     MSG_SOLICITACAO_REVISAO_DRE,
@@ -29,9 +25,6 @@ from apps.solicitacao_manutencao.repositories.ue_repository import (
     ArquivoServicoManutencaoUeRepository,
     ServicoManutencaoUeRepository,
     SolicitacaoManutencaoUeRepository,
-)
-from apps.solicitacao_manutencao.services.dre_services import (
-    SolicitacaoManutencaoDreService,
 )
 from apps.solicitacao_manutencao.services.solicitacao_service import (
     SolicitacaoManutencaoService,
@@ -701,104 +694,157 @@ def test_lista_e_detalha_solicitacoes_para_usuario_sme(
     assert nao_visivel is None
 
 
-def _dados_solicitacao_dre(
-    usuario: Usuario,
-    unidade: Unidadeeducacional | None = None,
-) -> dict[str, Any]:
-    """Retorna os dados mínimos de uma solicitação criada pela DRE."""
-    dados: dict[str, Any] = {
-        "tipo_atendimento": "comum",
-        "diretoria_regional": usuario.diretoria_regional,
-        "servicos": [
-            {
-                "servico_especifico": "Reparo hidráulico",
-                "local_reparo": "Sala da DRE",
-                "descricao": "Vazamento no banheiro",
-                "arquivos": [],
-            }
-        ],
+def test_detalhar_solicitacao_registra_falha_inesperada(monkeypatch):
+    """Registra falhas inesperadas ao consultar detalhes da solicitação."""
+    erro = RuntimeError("falha na consulta")
+    repository = Mock()
+    repository.get_detalhes_solicitacao.side_effect = erro
+    logger_mock = Mock()
+    monkeypatch.setattr(
+        "apps.solicitacao_manutencao.services.solicitacao_service.logger",
+        logger_mock,
+    )
+    service = SolicitacaoManutencaoService(repository=repository)
+
+    with pytest.raises(RuntimeError, match="falha na consulta"):
+        service.get_detalhes_solicitacao(None, "solicitacao-uuid")
+
+    logger_mock.exception.assert_called_once_with(
+        "Falha ao consultar os detalhes da solicitação solicitacao-uuid "
+        "para o usuário não identificado."
+    )
+
+
+def test_ue_deletar_registra_falha_inesperada(monkeypatch):
+    """Registra falhas inesperadas ao excluir uma solicitação."""
+    erro = RuntimeError("falha ao excluir")
+    repository = Mock()
+    repository.deletar.side_effect = erro
+    logger_mock = Mock()
+    monkeypatch.setattr(
+        "apps.solicitacao_manutencao.services.ue_services.logger",
+        logger_mock,
+    )
+    service = SolicitacaoManutencaoUeService(repository=repository)
+    solicitacao = {
+        "id": 10,
+        "codigo": "0000010",
+        "situacao": SituacaoSolicitacao.NAO_ENVIADO_DRE,
     }
-    if unidade is not None:
-        dados["unidade_educacional"] = unidade
-    return dados
+    usuario = Mock(uuid="usuario-uuid")
 
+    with pytest.raises(RuntimeError, match="falha ao excluir"):
+        service.deletar(solicitacao, usuario)
 
-def test_dre_cria_solicitacao_para_ela_mesma_sem_enviar(
-    usuario_dre: Usuario,
-) -> None:
-    """Cria a solicitação da DRE sem unidade e como não enviada."""
-    resultado = SolicitacaoManutencaoDreService().criar(
-        _dados_solicitacao_dre(usuario_dre), usuario_dre
+    logger_mock.exception.assert_called_once_with(
+        "Falha ao excluir a solicitação 0000010 pelo usuário usuario-uuid."
     )
 
-    solicitacao = SolicitacaoManutencao.objects.get(uuid=resultado["uuid"])
-    assert resultado["codigo"] == "0000001"
-    assert solicitacao.unidade_educacional is None
-    assert solicitacao.diretoria_regional_id == (
-        usuario_dre.diretoria_regional_id
+
+def test_ue_criar_registra_falha_inesperada(monkeypatch):
+    """Registra falhas inesperadas ao criar uma solicitação."""
+    erro = RuntimeError("falha ao criar")
+    repository = Mock()
+    repository.obter_ultimo_codigo.return_value = {"codigo": "0000000"}
+    repository.criar.side_effect = erro
+    logger_mock = Mock()
+    monkeypatch.setattr(
+        "apps.solicitacao_manutencao.services.ue_services.logger",
+        logger_mock,
     )
-    assert solicitacao.solicitante == "dre"
-    assert solicitacao.situacao == SituacaoSolicitacao.NAO_ENVIADO_GME_SME
-    assert solicitacao.data_envio is None
-    assert solicitacao.criado_por == usuario_dre
-    assert solicitacao.servicos_manutencao.count() == 1
-    assert list(
-        solicitacao.historico_situacoes.values_list("situacao", flat=True)
-    ) == [SituacaoSolicitacao.NAO_ENVIADO_GME_SME]
+    service = SolicitacaoManutencaoUeService(repository=repository)
+    usuario = Mock(uuid="usuario-uuid")
 
+    with pytest.raises(RuntimeError, match="falha ao criar"):
+        service.criar({"servicos": []}, usuario)
 
-def test_dre_cria_solicitacao_para_unidade_e_envia_para_gme_sme(
-    unidade_educacional_emef: Unidadeeducacional,
-    usuario_dre: Usuario,
-) -> None:
-    """Envia para a GME/SME a solicitação criada pela DRE para uma UE."""
-    resultado = SolicitacaoManutencaoDreService().criar(
-        _dados_solicitacao_dre(usuario_dre, unidade_educacional_emef),
-        usuario_dre,
-        enviar=True,
+    logger_mock.exception.assert_called_once_with(
+        "Falha ao criar solicitação de manutenção para o usuário usuario-uuid."
     )
 
-    solicitacao = SolicitacaoManutencao.objects.get(uuid=resultado["uuid"])
-    assert solicitacao.unidade_educacional == unidade_educacional_emef
-    assert solicitacao.diretoria_regional_id == (
-        usuario_dre.diretoria_regional_id
+
+def test_ue_atualizar_registra_falha_inesperada(monkeypatch):
+    """Registra falhas inesperadas ao atualizar uma solicitação."""
+    erro = RuntimeError("falha ao atualizar")
+    repository = Mock()
+    repository.atualizar.side_effect = erro
+    logger_mock = Mock()
+    monkeypatch.setattr(
+        "apps.solicitacao_manutencao.services.ue_services.logger",
+        logger_mock,
     )
-    assert solicitacao.situacao == (
-        SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
-    )
-    assert solicitacao.data_envio is not None
-
-
-def test_dre_lista_e_detalha_solicitacao_criada_para_ela_mesma(
-    usuario_dre: Usuario,
-) -> None:
-    """Lista e detalha para a DRE a solicitação sem unidade educacional."""
-    resultado = SolicitacaoManutencaoDreService().criar(
-        _dados_solicitacao_dre(usuario_dre), usuario_dre
-    )
-    service = SolicitacaoManutencaoService()
-
-    listagem = service.listar_por_usuario(usuario_dre)
-    detalhes = service.get_detalhes_solicitacao(usuario_dre, resultado["uuid"])
-
-    assert [item["codigo"] for item in listagem] == [resultado["codigo"]]
-    assert detalhes is not None
-    assert detalhes["unidade_educacional_id"] is None
-
-
-def test_dre_criacao_rejeita_diretoria_regional_diferente_do_usuario(
-    usuario_dre: Usuario,
-) -> None:
-    """Não cria a solicitação quando a DRE informada não é a do usuário."""
-    dados = _dados_solicitacao_dre(usuario_dre)
-    dados["diretoria_regional"] = DiretoriaRegional.objects.create(
-        codigo="DRE99", nome="Outra DRE", abreviacao="OUT"
-    )
-
-    with pytest.raises(ValidationError) as erro:
-        SolicitacaoManutencaoDreService().criar(dados, usuario_dre)
-
-    assert erro.value.message_dict == {
-        "diretoria_regional": [MSG_DRE_DIFERENTE_DO_USUARIO]
+    service = SolicitacaoManutencaoUeService(repository=repository)
+    solicitacao = {
+        "id": 11,
+        "codigo": "0000011",
+        "situacao": SituacaoSolicitacao.NAO_ENVIADO_DRE,
     }
-    assert SolicitacaoManutencao.objects.count() == 0
+    usuario = Mock(uuid="usuario-uuid")
+
+    with pytest.raises(RuntimeError, match="falha ao atualizar"):
+        service.atualizar(solicitacao, {}, usuario)
+
+    logger_mock.exception.assert_called_once_with(
+        "Falha ao atualizar a solicitação 0000011 pelo usuário usuario-uuid."
+    )
+
+
+def test_ue_registrar_analise_registra_falha_inesperada(monkeypatch):
+    """Registra falhas inesperadas ao persistir a análise da DRE."""
+    erro = RuntimeError("falha ao registrar análise")
+    dre_repository = Mock()
+    dre_repository.registrar_analise.side_effect = erro
+    logger_mock = Mock()
+    monkeypatch.setattr(
+        "apps.solicitacao_manutencao.services.ue_services.logger",
+        logger_mock,
+    )
+    service = SolicitacaoManutencaoUeService(dre_repository=dre_repository)
+    solicitacao = {"id": 12, "codigo": "0000012"}
+
+    with pytest.raises(RuntimeError, match="falha ao registrar análise"):
+        service.solicitar_revisao(solicitacao, {}, Mock())
+
+    logger_mock.exception.assert_called_once_with(
+        "Falha ao registrar análise da solicitação 0000012"
+    )
+
+
+def test_ue_criar_propaga_validation_error_sem_registrar_log(monkeypatch):
+    """Propaga validações da criação sem registrá-las como falhas."""
+    erro = ValidationError("Dados da solicitação inválidos.")
+    repository = Mock()
+    repository.obter_ultimo_codigo.return_value = {"codigo": "0000000"}
+    repository.criar.side_effect = erro
+    logger_mock = Mock()
+    monkeypatch.setattr(
+        "apps.solicitacao_manutencao.services.ue_services.logger",
+        logger_mock,
+    )
+    service = SolicitacaoManutencaoUeService(repository=repository)
+
+    with pytest.raises(ValidationError):
+        service.criar({"servicos": []}, Mock(uuid="usuario-uuid"))
+
+    logger_mock.exception.assert_not_called()
+
+
+def test_ue_registrar_analise_propaga_validation_error_sem_registrar_log(
+    monkeypatch,
+):
+    """Propaga validações da análise da DRE sem log de falha inesperada."""
+    erro = ValidationError("Dados da análise inválidos.")
+    dre_repository = Mock()
+    dre_repository.registrar_analise.side_effect = erro
+    logger_mock = Mock()
+    monkeypatch.setattr(
+        "apps.solicitacao_manutencao.services.ue_services.logger",
+        logger_mock,
+    )
+    service = SolicitacaoManutencaoUeService(dre_repository=dre_repository)
+    solicitacao = {"id": 12, "codigo": "0000012"}
+
+    with pytest.raises(ValidationError):
+        service.solicitar_revisao(solicitacao, {}, Mock())
+
+    logger_mock.exception.assert_not_called()

@@ -215,7 +215,7 @@ class SolicitacaoManutencaoUeService(SolicitacaoManutencaoBaseService):
         except Exception:
             logger.exception(
                 f"Falha ao atualizar a solicitação {solicitacao.get('codigo')}"
-                "pelo usuário {usuario.uuid}."
+                f" pelo usuário {usuario.uuid}."
             )
             raise
 

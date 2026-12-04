@@ -784,58 +784,101 @@ class TestResponsavelTecnicoService:
         repository.bulk_criar.assert_not_called()
         repository.remover.assert_not_called()
 
-
-@pytest.mark.django_db
-@pytest.mark.parametrize("sincronizar", [True, False])
-def test_remover_responsavel_exclui_todos_os_anexos(
-    empresa: Empresa,
-    usuario_ativo: Usuario,
-    sincronizar: bool,
-    django_capture_on_commit_callbacks: Any,
-) -> None:
-    """Deve excluir os anexos e preservar os de outro responsável."""
-    responsavel = ResponsavelTecnico.objects.create(
-        empresa=empresa, nome="Preposto", tipo="preposto"
-    )
-    outro = ResponsavelTecnico.objects.create(
-        empresa=empresa, nome="Engenheiro", tipo="engenheiro_civil"
-    )
-    storage = InMemoryStorage()
-    campo = AnexoResponsavelTecnico._meta.get_field("arquivo")
-    with patch.object(campo, "storage", storage):
-        anexos = [
-            AnexoResponsavelTecnico.objects.create(
-                responsavel_tecnico=dono,
-                nome_original="art.pdf",
-                tipo="documento",
-                arquivo=SimpleUploadedFile("art.pdf", b"conteudo"),
-            )
-            for dono in (responsavel, responsavel, outro)
-        ]
-        nomes = [anexo.arquivo.name for anexo in anexos]
-        service = ResponsavelTecnicoService()
-        with django_capture_on_commit_callbacks(execute=True):
-            if sincronizar:
-                service.sincronizar(
-                    empresa.id,
-                    [
-                        {
-                            "uuid": str(outro.uuid),
-                            "tipo": outro.tipo,
-                            "anexos": [{"uuid": str(anexos[2].uuid)}],
-                        }
-                    ],
-                    usuario_ativo,
+    @pytest.mark.django_db
+    @pytest.mark.parametrize("sincronizar", [True, False])
+    def test_remover_responsavel_exclui_todos_os_anexos(
+        self,
+        empresa: Empresa,
+        usuario_ativo: Usuario,
+        sincronizar: bool,
+        django_capture_on_commit_callbacks: Any,
+    ) -> None:
+        """Deve excluir os anexos e preservar os de outro responsável."""
+        responsavel = ResponsavelTecnico.objects.create(
+            empresa=empresa, nome="Preposto", tipo="preposto"
+        )
+        outro = ResponsavelTecnico.objects.create(
+            empresa=empresa, nome="Engenheiro", tipo="engenheiro_civil"
+        )
+        storage = InMemoryStorage()
+        campo = AnexoResponsavelTecnico._meta.get_field("arquivo")
+        with patch.object(campo, "storage", storage):
+            anexos = [
+                AnexoResponsavelTecnico.objects.create(
+                    responsavel_tecnico=dono,
+                    nome_original="art.pdf",
+                    tipo="documento",
+                    arquivo=SimpleUploadedFile("art.pdf", b"conteudo"),
                 )
-            else:
-                service.remover([responsavel], usuario_ativo)
+                for dono in (responsavel, responsavel, outro)
+            ]
+            nomes = [anexo.arquivo.name for anexo in anexos]
+            service = ResponsavelTecnicoService()
+            with django_capture_on_commit_callbacks(execute=True):
+                if sincronizar:
+                    service.sincronizar(
+                        empresa.id,
+                        [
+                            {
+                                "uuid": str(outro.uuid),
+                                "tipo": outro.tipo,
+                                "anexos": [{"uuid": str(anexos[2].uuid)}],
+                            }
+                        ],
+                        usuario_ativo,
+                    )
+                else:
+                    service.remover([responsavel], usuario_ativo)
 
-        assert not AnexoResponsavelTecnico.objects.filter(
-            responsavel_tecnico=responsavel
-        ).exists()
-        assert all(not storage.exists(nome) for nome in nomes[:2])
-        assert storage.exists(nomes[2])
-        assert AnexoResponsavelTecnico.objects.filter(pk=anexos[2].pk).exists()
-        responsavel.refresh_from_db()
-        assert responsavel.deletado_em is not None
-        assert responsavel.deletado_por == usuario_ativo
+            assert not AnexoResponsavelTecnico.objects.filter(
+                responsavel_tecnico=responsavel
+            ).exists()
+            assert all(not storage.exists(nome) for nome in nomes[:2])
+            assert storage.exists(nomes[2])
+            assert AnexoResponsavelTecnico.objects.filter(
+                pk=anexos[2].pk
+            ).exists()
+            responsavel.refresh_from_db()
+            assert responsavel.deletado_em is not None
+            assert responsavel.deletado_por == usuario_ativo
+
+    def test_empresa_criar_registra_falha_inesperada(self):
+        """Registra falhas inesperadas durante a criação da empresa."""
+        service = EmpresaService()
+        erro = RuntimeError("falha inesperada")
+
+        with (
+            patch.object(service, "_validar_cnpj_duplicado", side_effect=erro),
+            patch(
+                "apps.empresa.services.empresa_service.logger"
+            ) as logger_mock,
+            pytest.raises(RuntimeError, match="falha inesperada"),
+        ):
+            service.criar({"cnpj": "12345678000199"})
+
+        logger_mock.exception.assert_called_once_with(
+            "Falha inesperada ao criar empresa.", usuario_id=None
+        )
+
+    @pytest.mark.django_db
+    def test_empresa_atualizar_registra_falha_inesperada(self):
+        """Registra falhas inesperadas durante a atualização da empresa."""
+        empresa_repository = Mock(spec=EmpresaRepository)
+        empresa_repository.atualizar.side_effect = RuntimeError(
+            "falha inesperada"
+        )
+        service = EmpresaService(empresa_repository=empresa_repository)
+        empresa = Mock()
+        empresa.uuid = "empresa-uuid"
+
+        with (
+            patch(
+                "apps.empresa.services.empresa_service.logger"
+            ) as logger_mock,
+            pytest.raises(RuntimeError, match="falha inesperada"),
+        ):
+            service.atualizar(empresa, {})
+
+        logger_mock.exception.assert_called_once_with(
+            "Falha inesperada ao atualizar empresa empresa-uuid."
+        )
