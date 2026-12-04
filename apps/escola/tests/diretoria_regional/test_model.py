@@ -2,7 +2,8 @@
 
 import pytest
 
-from apps.escola.models import DiretoriaRegional
+from apps.escola.models import DadosDiretoriaRegional, DiretoriaRegional
+from apps.usuarios.models import Usuario
 
 pytestmark = pytest.mark.django_db
 
@@ -58,3 +59,26 @@ class TestDiretoriaRegional:
         assert diretoria.codigo == "DRE01"
         assert diretoria.nome == "DIRETORIA REGIONAL DE EDUCACAO CENTRO"
         assert diretoria.abreviacao == "DRE-C"
+
+
+class TestDadosDiretoriaRegional:
+    def test_deve_persistir_dados_e_retornar_str(
+        self,
+        diretoria_regional_centro: DiretoriaRegional,
+        usuario_sincronizacao: Usuario,
+    ) -> None:
+        """Deve persistir os dados da DRE e descrevê-los no __str__."""
+        dados = DadosDiretoriaRegional.objects.create(
+            diretoria_regional=diretoria_regional_centro,
+            email="dre@email.com",
+            telefone="1133334444",
+            cep="01001000",
+            municipio="SAO PAULO",
+            uf="SP",
+            atualizado_por=usuario_sincronizacao,
+        )
+
+        assert diretoria_regional_centro.dados == dados
+        assert (
+            str(dados) == "Dados de CT - DIRETORIA REGIONAL DE EDUCACAO CENTRO"
+        )

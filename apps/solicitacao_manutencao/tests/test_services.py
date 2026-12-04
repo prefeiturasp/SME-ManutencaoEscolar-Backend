@@ -8,8 +8,13 @@ from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 
 from apps.core.services.anexo_service import AnexoService
-from apps.escola.models import HistoricoResponsavel, Unidadeeducacional
+from apps.escola.models import (
+    DiretoriaRegional,
+    HistoricoResponsavel,
+    Unidadeeducacional,
+)
 from apps.solicitacao_manutencao.constants import (
+    MSG_DRE_DIFERENTE_DO_USUARIO,
     MSG_SOLICITACAO_APROVADA_DRE,
     MSG_SOLICITACAO_REPROVADA_DRE,
     MSG_SOLICITACAO_REVISAO_DRE,
@@ -24,6 +29,9 @@ from apps.solicitacao_manutencao.repositories.ue_repository import (
     ArquivoServicoManutencaoUeRepository,
     ServicoManutencaoUeRepository,
     SolicitacaoManutencaoUeRepository,
+)
+from apps.solicitacao_manutencao.services.dre_services import (
+    SolicitacaoManutencaoDreService,
 )
 from apps.solicitacao_manutencao.services.solicitacao_service import (
     SolicitacaoManutencaoService,
@@ -691,3 +699,106 @@ def test_lista_e_detalha_solicitacoes_para_usuario_sme(
     assert detalhes is not None
     assert detalhes["codigo"] == "sme-service"
     assert nao_visivel is None
+
+
+def _dados_solicitacao_dre(
+    usuario: Usuario,
+    unidade: Unidadeeducacional | None = None,
+) -> dict[str, Any]:
+    """Retorna os dados mínimos de uma solicitação criada pela DRE."""
+    dados: dict[str, Any] = {
+        "tipo_atendimento": "comum",
+        "diretoria_regional": usuario.diretoria_regional,
+        "servicos": [
+            {
+                "servico_especifico": "Reparo hidráulico",
+                "local_reparo": "Sala da DRE",
+                "descricao": "Vazamento no banheiro",
+                "arquivos": [],
+            }
+        ],
+    }
+    if unidade is not None:
+        dados["unidade_educacional"] = unidade
+    return dados
+
+
+def test_dre_cria_solicitacao_para_ela_mesma_sem_enviar(
+    usuario_dre: Usuario,
+) -> None:
+    """Cria a solicitação da DRE sem unidade e como não enviada."""
+    resultado = SolicitacaoManutencaoDreService().criar(
+        _dados_solicitacao_dre(usuario_dre), usuario_dre
+    )
+
+    solicitacao = SolicitacaoManutencao.objects.get(uuid=resultado["uuid"])
+    assert resultado["codigo"] == "0000001"
+    assert solicitacao.unidade_educacional is None
+    assert solicitacao.diretoria_regional_id == (
+        usuario_dre.diretoria_regional_id
+    )
+    assert solicitacao.solicitante == "dre"
+    assert solicitacao.situacao == SituacaoSolicitacao.NAO_ENVIADO_GME_SME
+    assert solicitacao.data_envio is None
+    assert solicitacao.criado_por == usuario_dre
+    assert solicitacao.servicos_manutencao.count() == 1
+    assert list(
+        solicitacao.historico_situacoes.values_list("situacao", flat=True)
+    ) == [SituacaoSolicitacao.NAO_ENVIADO_GME_SME]
+
+
+def test_dre_cria_solicitacao_para_unidade_e_envia_para_gme_sme(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_dre: Usuario,
+) -> None:
+    """Envia para a GME/SME a solicitação criada pela DRE para uma UE."""
+    resultado = SolicitacaoManutencaoDreService().criar(
+        _dados_solicitacao_dre(usuario_dre, unidade_educacional_emef),
+        usuario_dre,
+        enviar=True,
+    )
+
+    solicitacao = SolicitacaoManutencao.objects.get(uuid=resultado["uuid"])
+    assert solicitacao.unidade_educacional == unidade_educacional_emef
+    assert solicitacao.diretoria_regional_id == (
+        usuario_dre.diretoria_regional_id
+    )
+    assert solicitacao.situacao == (
+        SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    )
+    assert solicitacao.data_envio is not None
+
+
+def test_dre_lista_e_detalha_solicitacao_criada_para_ela_mesma(
+    usuario_dre: Usuario,
+) -> None:
+    """Lista e detalha para a DRE a solicitação sem unidade educacional."""
+    resultado = SolicitacaoManutencaoDreService().criar(
+        _dados_solicitacao_dre(usuario_dre), usuario_dre
+    )
+    service = SolicitacaoManutencaoService()
+
+    listagem = service.listar_por_usuario(usuario_dre)
+    detalhes = service.get_detalhes_solicitacao(usuario_dre, resultado["uuid"])
+
+    assert [item["codigo"] for item in listagem] == [resultado["codigo"]]
+    assert detalhes is not None
+    assert detalhes["unidade_educacional_id"] is None
+
+
+def test_dre_criacao_rejeita_diretoria_regional_diferente_do_usuario(
+    usuario_dre: Usuario,
+) -> None:
+    """Não cria a solicitação quando a DRE informada não é a do usuário."""
+    dados = _dados_solicitacao_dre(usuario_dre)
+    dados["diretoria_regional"] = DiretoriaRegional.objects.create(
+        codigo="DRE99", nome="Outra DRE", abreviacao="OUT"
+    )
+
+    with pytest.raises(ValidationError) as erro:
+        SolicitacaoManutencaoDreService().criar(dados, usuario_dre)
+
+    assert erro.value.message_dict == {
+        "diretoria_regional": [MSG_DRE_DIFERENTE_DO_USUARIO]
+    }
+    assert SolicitacaoManutencao.objects.count() == 0

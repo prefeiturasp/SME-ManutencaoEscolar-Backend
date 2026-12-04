@@ -20,6 +20,7 @@ from apps.solicitacao_manutencao.serializers import (
     HistoricoSituacaoSolicitacaoSerializer,
     SolicitacaoManutencaoCriarEditarSerializer,
     SolicitacaoManutencaoDetalheSerializer,
+    SolicitacaoManutencaoDreCriarSerializer,
     SolicitacaoManutencaoListSerializer,
 )
 
@@ -493,6 +494,51 @@ SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
                 response_only=True,
                 status_codes=["201"],
                 value=_SOLICITACAO_EXEMPLO_SAIDA,
+            ),
+        ],
+    ),
+    dre_cria_solicitacao=extend_schema(
+        tags=[_TAG_SOLICITACAO],
+        summary="Cria uma solicitação de manutenção pela DRE",
+        description=(
+            "Cadastra, pelo perfil DRE, uma solicitação com ao menos um "
+            "serviço de manutenção, vinculada à diretoria regional do "
+            "usuário. O `diretoria_regional` deve conter o código da DRE "
+            "do usuário. A `unidade_educacional` é opcional: sem ela, a "
+            "solicitação é da própria DRE. Quando `enviar=true`, a "
+            "solicitação é enviada para análise da GME/SME "
+            "(`aguardando_analise_gme_sme`); caso contrário, permanece como "
+            "não enviada (`nao_enviado_gme_sme`)."
+        ),
+        operation_id="criarSolicitacaoManutencaoDre",
+        parameters=[
+            OpenApiParameter(
+                name="enviar",
+                type=bool,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "Indica se a solicitação deve ser enviada para análise "
+                    "da GME/SME. O valor padrão é `false`."
+                ),
+            )
+        ],
+        request=SolicitacaoManutencaoDreCriarSerializer,
+        responses={
+            201: SolicitacaoManutencaoDreCriarSerializer,
+            400: OpenApiResponse(description=_DADOS_INVALIDOS),
+            401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
+            403: OpenApiResponse(description=_SOMENTE_PERFIL_DRE),
+            500: OpenApiResponse(description=_ERRO_SERVIDOR),
+        },
+        examples=[
+            OpenApiExample(
+                name="Exemplo de criação de solicitação pela DRE",
+                request_only=True,
+                value={
+                    **_SOLICITACAO_EXEMPLO_ENTRADA,
+                    "diretoria_regional": "108100",
+                },
             ),
         ],
     ),

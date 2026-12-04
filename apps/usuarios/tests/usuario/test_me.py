@@ -4,6 +4,7 @@ import pytest
 from rest_framework import status
 from rest_framework.test import force_authenticate
 
+from apps.escola.models import DadosDiretoriaRegional
 from apps.usuarios.api.views.usuario_views import UsuarioViewSet
 from apps.usuarios.constants import PerfilAcesso
 from apps.usuarios.models.cargo_eol import CargoEOL
@@ -49,6 +50,8 @@ class TestObterUsuarioAutenticado:
             "nome_curto": (
                 unidade_educacional_emef.diretoria_regional.nome_curto
             ),
+            "dados": None,
+            "lote": None,
         }
         assert resultado["username"] == rf
 
@@ -74,6 +77,8 @@ class TestObterUsuarioAutenticado:
             "nome": diretoria_regional_centro.nome,
             "abreviacao": diretoria_regional_centro.abreviacao,
             "nome_curto": diretoria_regional_centro.nome_curto,
+            "dados": None,
+            "lote": None,
         }
         assert resultado["unidade_educacional"] is None
 
@@ -120,6 +125,74 @@ class TestMeView:
         assert response.data["diretoria_regional"]["id"] == (
             unidade_educacional_emef.diretoria_regional.id
         )
+
+    def test_me_dre_retorna_dados_da_dre(
+        self, api_factory, diretoria_regional_centro, usuario_sincronizacao
+    ):
+        """Usuário DRE recebe os dados cadastrais da sua DRE no /me."""
+        DadosDiretoriaRegional.objects.create(
+            diretoria_regional=diretoria_regional_centro,
+            email="dre@email.com",
+            logradouro="AVENIDA JOAO PEDROSO GUIMARAES",
+            numero="5214",
+            bairro="BELA VISTA",
+            cep="09652320",
+            municipio="SAO PAULO",
+            uf="SP",
+            atualizado_por=usuario_sincronizacao,
+        )
+        usuario = _criar_usuario("0000094", PerfilAcesso.DRE)
+        usuario.diretoria_regional = diretoria_regional_centro
+        usuario.save(update_fields=["diretoria_regional"])
+        request = api_factory.get("/usuarios/me/")
+        force_authenticate(request, user=usuario)
+
+        response = UsuarioViewSet.as_view({"get": "me"})(request)
+
+        assert response.status_code == status.HTTP_200_OK
+        dre = response.data["diretoria_regional"]
+        assert dre["id"] == diretoria_regional_centro.id
+        assert dre["dados"] == {
+            "logradouro": "AVENIDA JOAO PEDROSO GUIMARAES",
+            "numero": "5214",
+            "bairro": "BELA VISTA",
+            "cep": "09652320",
+            "municipio": "SAO PAULO",
+            "uf": "SP",
+        }
+
+    def test_me_dre_sem_dados_retorna_dados_nulo(
+        self, api_factory, diretoria_regional_centro
+    ):
+        """DRE sem dados cadastrais retorna ``dados`` nulo no /me."""
+        usuario = _criar_usuario("0000093", PerfilAcesso.DRE)
+        usuario.diretoria_regional = diretoria_regional_centro
+        usuario.save(update_fields=["diretoria_regional"])
+        request = api_factory.get("/usuarios/me/")
+        force_authenticate(request, user=usuario)
+
+        response = UsuarioViewSet.as_view({"get": "me"})(request)
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["diretoria_regional"]["dados"] is None
+
+    def test_me_dre_retorna_lote_da_dre(
+        self, api_factory, diretoria_regional_centro, lote_centro
+    ):
+        """Usuário DRE recebe o lote ativo da sua DRE no /me."""
+        usuario = _criar_usuario("0000092", PerfilAcesso.DRE)
+        usuario.diretoria_regional = diretoria_regional_centro
+        usuario.save(update_fields=["diretoria_regional"])
+        request = api_factory.get("/usuarios/me/")
+        force_authenticate(request, user=usuario)
+
+        response = UsuarioViewSet.as_view({"get": "me"})(request)
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["diretoria_regional"]["lote"] == {
+            "uuid": str(lote_centro.uuid),
+            "nome": lote_centro.nome,
+        }
 
     @pytest.mark.parametrize(
         "perfil", [PerfilAcesso.SME, PerfilAcesso.EMPRESA]

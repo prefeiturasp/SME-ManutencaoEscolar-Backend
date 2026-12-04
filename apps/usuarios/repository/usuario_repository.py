@@ -7,6 +7,9 @@ from django.db import transaction
 from sme_sidecar_sdk import get_logger
 
 from apps.escola.models import HistoricoResponsavel
+from apps.escola.repository.diretoria_regional_repository import (
+    DiretoriaRegionalRepository,
+)
 from apps.usuarios.constants import REGEX_EMAIL_VAZIO, PerfilAcesso
 from apps.usuarios.exceptions import (
     UsuarioNaoEncontradoError,
@@ -239,24 +242,15 @@ class UsuarioRepository:
         """
         usuario = (
             Usuario.objects.filter(username=username)
-            .select_related("diretoria_regional")
+            .select_related("diretoria_regional__dados")
             .first()
         )
         if usuario is None:
             return None
 
-        regional = usuario.diretoria_regional
-
-        if regional is None:
-            return None
-
-        return {
-            "id": regional.id,
-            "codigo": regional.codigo,
-            "nome": regional.nome,
-            "abreviacao": regional.abreviacao,
-            "nome_curto": regional.nome_curto,
-        }
+        return DiretoriaRegionalRepository.serializar(
+            usuario.diretoria_regional
+        )
 
     @staticmethod
     def listar_gestores_dre(

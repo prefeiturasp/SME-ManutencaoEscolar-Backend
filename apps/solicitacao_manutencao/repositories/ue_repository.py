@@ -52,20 +52,6 @@ class SolicitacaoManutencaoUeRepository(SolicitacaoManutencaoBaseRepository):
             queryset.values(*self.campos_listagem),
         )
 
-    def criar(self, dados: dict[str, Any], usuario: Usuario) -> dict[str, Any]:
-        """Cria uma solicitação de manutenção.
-
-        Args:
-            dados: Dados da solicitação.
-            usuario: Usuário responsável pelo cadastro.
-
-        Returns:
-            Dicionário com os dados da solicitação criada.
-        """
-        solicitacao = self.model.objects.create(**dados, criado_por=usuario)
-        self.registrar_situacao(solicitacao.id, solicitacao.situacao, usuario)
-        return self._serializar(solicitacao)
-
     def atualizar(
         self,
         solicitacao: dict[str, Any],
@@ -114,88 +100,9 @@ class SolicitacaoManutencaoUeRepository(SolicitacaoManutencaoBaseRepository):
 
         solicitacao.soft_delete(usuario=usuario)
 
-    def obter_ultimo_codigo(self) -> dict[str, str]:
-        """Consulta o maior código de solicitação persistido.
-
-        Returns:
-            Dicionário com o maior código encontrado ou vazio quando não houver
-            registros.
-        """
-        resultado = (
-            self.model.dm_objects.order_by("-codigo").values("codigo").first()
-        )
-        return {"codigo": resultado["codigo"]} if resultado else {}
-
-    def _serializar(
-        self, solicitacao: SolicitacaoManutencao | dict[str, Any]
-    ) -> dict[str, Any]:
-        """Serializa uma solicitação de manutenção.
-
-        Args:
-            solicitacao: Instância ou dados da solicitação.
-
-        Returns:
-            Dicionário com os dados da solicitação.
-        """
-        if isinstance(solicitacao, dict):
-            return {
-                "id": solicitacao["id"],
-                "uuid": str(solicitacao["uuid"]),
-                "codigo": solicitacao["codigo"],
-                "tipo_atendimento": solicitacao["tipo_atendimento"],
-                "informacoes_adicionais": solicitacao[
-                    "informacoes_adicionais"
-                ],
-                "unidade_educacional": solicitacao["unidade_educacional_id"],
-                "situacao": solicitacao["situacao"],
-                "data_envio": solicitacao["data_envio"],
-                "fase": solicitacao["fase"],
-                "criado_por": solicitacao["criado_por_id"],
-                "criado_em": solicitacao["criado_em"],
-            }
-        return {
-            "id": solicitacao.id,
-            "uuid": str(solicitacao.uuid),
-            "codigo": solicitacao.codigo,
-            "tipo_atendimento": solicitacao.tipo_atendimento,
-            "informacoes_adicionais": solicitacao.informacoes_adicionais,
-            "unidade_educacional": solicitacao.unidade_educacional,
-            "situacao": solicitacao.situacao,
-            "data_envio": solicitacao.data_envio,
-            "fase": solicitacao.fase,
-            "criado_por": solicitacao.criado_por,
-            "criado_em": solicitacao.criado_em,
-        }
-
 
 class ServicoManutencaoUeRepository(ServicoManutencaoBaseRepository):
     """Gerencia a persistência de serviços de manutenção."""
-
-    def criar(
-        self,
-        dados: dict[str, Any],
-        solicitacao_id: int,
-        usuario: Usuario,
-    ) -> dict[str, Any]:
-        """Cria um serviço associado a uma solicitação.
-
-        Args:
-            dados: Dados do serviço de manutenção.
-            solicitacao_id: ID da solicitação à qual o serviço
-                pertence.
-            usuario: Usuário responsável pelo cadastro.
-
-        Returns:
-            Dicionário com os dados do serviço de manutenção criado.
-        """
-        servico = self.model(
-            **dados,
-            solicitacao_manutencao_id=solicitacao_id,
-            criado_por=usuario,
-        )
-        servico.full_clean()
-        servico.save()
-        return self._serializar(servico)
 
     def atualizar(
         self,
@@ -233,29 +140,6 @@ class ArquivoServicoManutencaoUeRepository(
     ArquivoServicoManutencaoBaseRepository
 ):
     """Gerencia a persistência de arquivos de serviços de manutenção."""
-
-    def criar(
-        self,
-        dados: dict[str, Any],
-        servico_id: int,
-        usuario: Usuario,
-    ) -> dict[str, Any]:
-        """Cria um arquivo associado a um serviço de manutenção.
-
-        Args:
-            dados: Dados do arquivo.
-            servico_id: Identificador do serviço ao qual o arquivo pertence.
-            usuario: Usuário responsável pelo cadastro.
-
-        Returns:
-            Dicionário com os dados do arquivo do serviço criado.
-        """
-        arquivo = self.model.objects.create(
-            servico_manutencao_id=servico_id,
-            criado_por=usuario,
-            **dados,
-        )
-        return self.serializar(arquivo)
 
     @transaction.atomic
     def excluir_nao_preservados(

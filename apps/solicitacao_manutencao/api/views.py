@@ -33,7 +33,11 @@ from apps.solicitacao_manutencao.serializers import (
     HistoricoSituacaoSolicitacaoSerializer,
     SolicitacaoManutencaoCriarEditarSerializer,
     SolicitacaoManutencaoDetalheSerializer,
+    SolicitacaoManutencaoDreCriarSerializer,
     SolicitacaoManutencaoListSerializer,
+)
+from apps.solicitacao_manutencao.services.dre_services import (
+    SolicitacaoManutencaoDreService,
 )
 from apps.solicitacao_manutencao.services.solicitacao_service import (
     SolicitacaoManutencaoService,
@@ -71,12 +75,14 @@ class SolicitacaoManutencaoViewSet(ListModelMixin, GenericViewSet):
         ),
         "dre_solicita_revisao": HistoricoRevisaoSolicitacaoSerializer,
         "historico": HistoricoSituacaoSolicitacaoSerializer,
+        "dre_cria_solicitacao": SolicitacaoManutencaoDreCriarSerializer,
     }
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self.service = SolicitacaoManutencaoService()
         self.ue_service = SolicitacaoManutencaoUeService()
+        self.dre_service = SolicitacaoManutencaoDreService()
 
     def get_serializer_class(self) -> type[BaseSerializer]:
         """Retorna o serializer apropriado para a ação atual."""
@@ -220,17 +226,61 @@ class SolicitacaoManutencaoViewSet(ListModelMixin, GenericViewSet):
         Raises:
             NotAuthenticated: Se o usuário autenticado não for identificado.
         """
+        return self._criar_solicitacao(request, self.ue_service.criar)
+
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="solicitacao-dre",
+        permission_classes=[PermissaoSolicitacoes, PermissaoPerfilDRE],
+    )
+    def dre_cria_solicitacao(self, request: Request) -> Response:
+        """Cria uma solicitação de manutenção pela DRE.
+
+        Args:
+            request: Requisição com os dados da solicitação.
+
+        Returns:
+            Resposta com os dados da solicitação criada.
+
+        Raises:
+            NotAuthenticated: Se o usuário autenticado não for identificado.
+        """
+        return self._criar_solicitacao(request, self.dre_service.criar)
+
+    def _criar_solicitacao(
+        self,
+        request: Request,
+        criar: Callable[..., dict[str, Any]],
+    ) -> Response:
+        """Executa o fluxo comum de criação de uma solicitação.
+
+        Args:
+            request: Requisição com os dados da solicitação e o parâmetro
+                ``enviar``.
+            criar: Método do serviço que cria a solicitação.
+
+        Returns:
+            Resposta com os dados da solicitação criada.
+
+        Raises:
+            NotAuthenticated: Se o usuário autenticado não for identificado.
+            DRFValidationError: Se o serviço rejeitar os dados informados.
+        """
         usuario = self._usuario_logado()
         if usuario is None:
             raise NotAuthenticated(MSG_USUARIO_NAO_IDENTIFICADO)
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         enviar = request.query_params.get("enviar") == "true"
-        serializer.instance = self.ue_service.criar(
-            serializer.validated_data,
-            usuario,
-            enviar=enviar,
-        )
+        try:
+            serializer.instance = criar(
+                serializer.validated_data,
+                usuario,
+                enviar=enviar,
+            )
+        except DjangoValidationError as exc:
+            raise DRFValidationError(exc.message_dict) from exc
 
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 

@@ -205,7 +205,7 @@ def configurar_api_eol(monkeypatch: pytest.MonkeyPatch) -> None:
         "sincronizar_subprefeituras",
         "sincronizar_escolas",
         "sincronizar_diretores",
-        "sincronizar_dados_escolas",
+        "_sincronizar_dados_base",
     ]
     for comando in comandos_app_escola:
         comandos.append(f"apps.escola.management.commands.{comando}")
