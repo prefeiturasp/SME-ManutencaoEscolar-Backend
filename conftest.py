@@ -1,9 +1,10 @@
 """Fixtures globais utilizadas pelos testes do projeto."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
+import requests
 from rest_framework.test import APIClient, APIRequestFactory
 
 from apps.empresa.models import Empresa
@@ -19,6 +20,34 @@ from apps.lote.models import Lote, LoteDiretoriaRegional
 from apps.usuarios.constants import PerfilAcesso
 from apps.usuarios.models.cargo_eol import CargoEOL
 from apps.usuarios.models.usuario import Usuario
+from config.celery import app as celery_app
+
+
+@pytest.fixture(autouse=True)
+def webhook_http(
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[list[dict[str, Any]]]:
+    """Impede chamadas HTTP reais do webhook de notificações.
+
+    As tasks do Celery rodam de forma síncrona e as requisições do webhook são
+    apenas registradas e respondidas com 202. Os testes que precisam de outra
+    resposta substituem ``requests.post`` por conta própria.
+
+    Yields:
+        Lista com os argumentos de cada requisição enviada ao webhook.
+    """
+    chamadas: list[dict[str, Any]] = []
+
+    def _post(url: str, **kwargs: Any) -> requests.Response:
+        chamadas.append({"url": url, **kwargs})
+        resposta = requests.Response()
+        resposta.status_code = 202
+        return resposta
+
+    monkeypatch.setattr(requests, "post", _post)
+    celery_app.conf.task_always_eager = True
+    yield chamadas
+    celery_app.conf.task_always_eager = False
 
 
 @pytest.fixture
