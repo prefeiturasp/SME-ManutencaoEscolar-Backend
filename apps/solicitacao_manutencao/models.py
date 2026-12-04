@@ -43,6 +43,13 @@ class SolicitacaoManutencao(BaseModel):
         null=True,
         blank=True,
     )
+    servidor_responsavel_ue = models.ForeignKey(
+        "escola.ResponsavelUnidade",
+        on_delete=models.PROTECT,
+        related_name="solicitacoes_manutencao",
+        null=True,
+        blank=True,
+    )
     situacao = models.CharField(
         max_length=30,
         choices=SITUACAO_CHOICES,

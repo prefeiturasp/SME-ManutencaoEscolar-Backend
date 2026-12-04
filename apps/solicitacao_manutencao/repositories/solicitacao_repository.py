@@ -251,6 +251,9 @@ class SolicitacaoManutencaoBaseRepository:
                 ],
                 "unidade_educacional": solicitacao["unidade_educacional_id"],
                 "diretoria_regional": solicitacao.get("diretoria_regional_id"),
+                "servidor_responsavel_ue": solicitacao.get(
+                    "servidor_responsavel_ue_id"
+                ),
                 "situacao": solicitacao["situacao"],
                 "data_envio": solicitacao["data_envio"],
                 "fase": solicitacao["fase"],
@@ -265,6 +268,7 @@ class SolicitacaoManutencaoBaseRepository:
             "informacoes_adicionais": solicitacao.informacoes_adicionais,
             "unidade_educacional": solicitacao.unidade_educacional,
             "diretoria_regional": solicitacao.diretoria_regional,
+            "servidor_responsavel_ue": solicitacao.servidor_responsavel_ue,
             "situacao": solicitacao.situacao,
             "data_envio": solicitacao.data_envio,
             "fase": solicitacao.fase,

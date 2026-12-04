@@ -21,6 +21,7 @@ from apps.escola.serializers.unidade_educacional_serializers import (
 )
 
 TAG_ESCOLA = "Escola"
+UNIDADE_EDUCACIONAL_NAO_ENCONTRADA = "Unidade educacional não encontrada"
 
 TIPO_ESCOLA = extend_schema_view(
     list=extend_schema(
@@ -253,7 +254,29 @@ UNIDADE_EDUCACIONAL = extend_schema_view(
         responses={
             200: UnidadeEducacionalSerializer,
             404: OpenApiResponse(
-                description="Unidade educacional não encontrada",
+                description=UNIDADE_EDUCACIONAL_NAO_ENCONTRADA,
+            ),
+        },
+    ),
+    buscar_por_codigo_eol=extend_schema(
+        tags=[TAG_ESCOLA],
+        summary="Obtém uma unidade educacional pelo código EOL",
+        description=(
+            "Retorna os dados detalhados de uma unidade educacional "
+            "identificada pelo código EOL. Disponível para usuários com a "
+            "funcionalidade Cadastros ou para usuários do perfil DRE."
+        ),
+        operation_id="obterUnidadeEducacionalPorCodigoEol",
+        responses={
+            200: UnidadeEducacionalSerializer,
+            401: OpenApiResponse(
+                description="Credenciais inválidas",
+            ),
+            403: OpenApiResponse(
+                description="Usuário sem permissão",
+            ),
+            404: OpenApiResponse(
+                description=UNIDADE_EDUCACIONAL_NAO_ENCONTRADA,
             ),
         },
     ),
@@ -282,7 +305,7 @@ UNIDADE_EDUCACIONAL = extend_schema_view(
                 description="Credenciais inválidas",
             ),
             404: OpenApiResponse(
-                description="Unidade educacional não encontrada",
+                description=UNIDADE_EDUCACIONAL_NAO_ENCONTRADA,
             ),
             500: OpenApiResponse(
                 description="Erro no servidor",

@@ -19,6 +19,7 @@ from rest_framework.test import (
 from apps.escola.models import (
     DiretoriaRegional,
     HistoricoResponsavel,
+    ResponsavelUnidade,
     Unidadeeducacional,
 )
 from apps.solicitacao_manutencao.api.views import SolicitacaoManutencaoViewSet
@@ -30,6 +31,7 @@ from apps.solicitacao_manutencao.constants import (
     MSG_SOLICITACAO_APROVADA_DRE,
     MSG_SOLICITACAO_REPROVADA_DRE,
     MSG_SOLICITACAO_REVISAO_DRE,
+    MSG_UNIDADE_FORA_DA_DRE_DO_USUARIO,
     FaseExecucao,
     FaseVistoria,
     SituacaoSolicitacao,
@@ -912,6 +914,33 @@ def test_cria_solicitacao_com_servicos(
     assert len(resposta.json()["servicos"][0]["arquivos"]) == 1
 
 
+def test_ue_cria_solicitacao_ignorando_servidor_responsavel_ue(
+    api_cliente: APIClient,
+    solicitacao_payload: dict[str, Any],
+    usuario_ue: Usuario,
+    historico_responsavel: HistoricoResponsavel,
+    responsavel_unidade: ResponsavelUnidade,
+) -> None:
+    """Ignora o servidor responsável da UE na criação pela própria UE."""
+    usuario_ue.username = historico_responsavel.responsavel.registro_funcional
+    usuario_ue.save(update_fields=["username"])
+    api_cliente.force_authenticate(user=usuario_ue)
+    solicitacao_payload["servidor_responsavel_ue"] = str(
+        responsavel_unidade.uuid
+    )
+
+    resposta = _postar_solicitacao(
+        api_cliente,
+        URL_SOLICITACAO_UE,
+        solicitacao_payload,
+    )
+
+    assert resposta.status_code == status.HTTP_201_CREATED, resposta.json()
+    assert "servidor_responsavel_ue" not in resposta.json()
+    solicitacao = SolicitacaoManutencao.objects.get(codigo="0000001")
+    assert solicitacao.servidor_responsavel_ue is None
+
+
 def test_cria_solicitacao_sem_enviar_para_dre(
     api_cliente: APIClient,
     solicitacao_payload: dict[str, Any],
@@ -1787,11 +1816,15 @@ def test_dre_cria_solicitacao_e_envia_para_gme_sme(
     solicitacao_payload: dict[str, Any],
     usuario_dre: Usuario,
     unidade_educacional_emef: Unidadeeducacional,
+    responsavel_unidade: ResponsavelUnidade,
 ) -> None:
-    """Cria pela DRE uma solicitação para a UE e envia para a GME/SME."""
+    """Cria pela DRE uma solicitação da UE e envia para a GME/SME."""
     api_cliente.force_authenticate(user=usuario_dre)
     solicitacao_payload["diretoria_regional"] = (
         usuario_dre.diretoria_regional.codigo
+    )
+    solicitacao_payload["servidor_responsavel_ue"] = str(
+        responsavel_unidade.uuid
     )
 
     resposta = _postar_solicitacao(
@@ -1802,7 +1835,11 @@ def test_dre_cria_solicitacao_e_envia_para_gme_sme(
 
     assert resposta.status_code == status.HTTP_201_CREATED, resposta.json()
     solicitacao = SolicitacaoManutencao.objects.get(codigo="0000001")
-    assert solicitacao.solicitante == "dre"
+    assert solicitacao.solicitante == "ue"
+    assert solicitacao.servidor_responsavel_ue == responsavel_unidade
+    assert resposta.json()["servidor_responsavel_ue"] == str(
+        responsavel_unidade.uuid
+    )
     assert solicitacao.unidade_educacional == unidade_educacional_emef
     assert solicitacao.diretoria_regional_id == (
         usuario_dre.diretoria_regional_id
@@ -1838,8 +1875,10 @@ def test_dre_cria_solicitacao_para_ela_mesma_sem_unidade(
 
     assert resposta.status_code == status.HTTP_201_CREATED, resposta.json()
     assert resposta.json()["unidade_educacional"] is None
+    assert resposta.json()["servidor_responsavel_ue"] is None
     solicitacao = SolicitacaoManutencao.objects.get(codigo="0000001")
     assert solicitacao.unidade_educacional is None
+    assert solicitacao.solicitante == "dre"
     assert solicitacao.situacao == SituacaoSolicitacao.NAO_ENVIADO_GME_SME
     assert solicitacao.data_envio is None
 
@@ -1847,6 +1886,32 @@ def test_dre_cria_solicitacao_para_ela_mesma_sem_unidade(
 
     assert detalhe.status_code == status.HTTP_200_OK
     assert detalhe.json()["unidade_educacional"] is None
+
+
+def test_dre_criacao_com_solicitante_ue_rejeita_unidade_de_outra_dre(
+    api_cliente: APIClient,
+    solicitacao_payload: dict[str, Any],
+    usuario_dre: Usuario,
+    unidade_educacional_cemei: Unidadeeducacional,
+) -> None:
+    """Retorna 400 quando a unidade informada não pertence à DRE."""
+    api_cliente.force_authenticate(user=usuario_dre)
+    solicitacao_payload["diretoria_regional"] = (
+        usuario_dre.diretoria_regional.codigo
+    )
+    solicitacao_payload["unidade_educacional"] = str(
+        unidade_educacional_cemei.uuid
+    )
+
+    resposta = _postar_solicitacao(
+        api_cliente, URL_SOLICITACAO_DRE, solicitacao_payload
+    )
+
+    assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+    assert resposta.json() == {
+        "unidade_educacional": [MSG_UNIDADE_FORA_DA_DRE_DO_USUARIO]
+    }
+    assert SolicitacaoManutencao.objects.count() == 0
 
 
 def test_dre_criacao_exige_ao_menos_um_servico(
@@ -1895,21 +1960,27 @@ def test_endpoint_criacao_dre_rejeita_perfil_ue(
     assert SolicitacaoManutencao.objects.count() == 0
 
 
-def test_dre_criacao_exige_codigo_da_diretoria_regional(
+def test_dre_cria_solicitacao_da_ue_sem_codigo_da_diretoria_regional(
     api_cliente: APIClient,
     solicitacao_payload: dict[str, Any],
     usuario_dre: Usuario,
+    unidade_educacional_emef: Unidadeeducacional,
 ) -> None:
-    """Não cria a solicitação da DRE sem o código da diretoria regional."""
+    """Cria pela DRE a solicitação da UE sem o código da diretoria regional."""
     api_cliente.force_authenticate(user=usuario_dre)
 
     resposta = _postar_solicitacao(
         api_cliente, URL_SOLICITACAO_DRE, solicitacao_payload
     )
 
-    assert resposta.status_code == status.HTTP_400_BAD_REQUEST
-    assert "diretoria_regional" in resposta.json()
-    assert SolicitacaoManutencao.objects.count() == 0
+    assert resposta.status_code == status.HTTP_201_CREATED, resposta.json()
+    assert resposta.json()["diretoria_regional"] is None
+    assert resposta.json()["servidor_responsavel_ue"] is None
+    solicitacao = SolicitacaoManutencao.objects.get(codigo="0000001")
+    assert solicitacao.solicitante == "ue"
+    assert solicitacao.unidade_educacional == unidade_educacional_emef
+    assert solicitacao.diretoria_regional is None
+    assert solicitacao.servidor_responsavel_ue is None
 
 
 def test_dre_criacao_rejeita_codigo_de_outra_diretoria_regional(
@@ -1923,6 +1994,7 @@ def test_dre_criacao_rejeita_codigo_de_outra_diretoria_regional(
         codigo="DRE99", nome="Outra DRE", abreviacao="OUT"
     )
     solicitacao_payload["diretoria_regional"] = "DRE99"
+    solicitacao_payload.pop("unidade_educacional")
 
     resposta = _postar_solicitacao(
         api_cliente, URL_SOLICITACAO_DRE, solicitacao_payload
