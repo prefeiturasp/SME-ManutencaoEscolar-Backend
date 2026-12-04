@@ -6,7 +6,9 @@ from uuid import UUID
 from django.db.models import QuerySet
 
 from apps.notificacao.constants import (
+    MSG_ACESSAR_SOLICITACAO,
     MSG_CONFERIR_SOLICITACAO,
+    MSG_SOLICITACAO_APROVADA_PELA_DRE,
     MSG_SOLICITACAO_ENVIADA_PARA_ANALISE,
     CategoriaNotificacao,
     TipoNotificacao,
@@ -102,7 +104,7 @@ class NotificacaoService:
         return self.repository.excluir_varias(usuario, uuids)
 
     def notificar_envio_para_dre(
-        self, solicitacao: dict[str, Any], solicitante: Usuario
+        self, evento_id: UUID, dados: dict[str, Any]
     ) -> list[Notificacao]:
         """Avisa os usuários da DRE sobre uma solicitação enviada para análise.
 
@@ -110,21 +112,79 @@ class NotificacaoService:
         notificação, mesmo sem e-mail cadastrado.
 
         Args:
-            solicitacao: Dados da solicitação enviada.
-            solicitante: Usuário da UE que enviou a solicitação.
+            evento_id: Identificador do evento que originou a notificação.
+            dados: Dados do evento: ``solicitacao_uuid``, ``codigo``,
+                ``diretoria_regional_id`` e o usuário (``usuario_id``,
+                ``usuario_nome`` e ``usuario_rf``) que enviou a solicitação.
 
         Returns:
             As notificações criadas.
         """
-        unidade = solicitacao["unidade_educacional"]
         destinatarios = self.usuario_repository.listar_ids_usuarios_dre(
-            unidade.diretoria_regional_id
+            dados["diretoria_regional_id"]
         )
         titulo = MSG_SOLICITACAO_ENVIADA_PARA_ANALISE.format(
-            nome=solicitante.nome,
-            rf=solicitante.registro_funcional or "",
-            codigo=solicitacao["codigo"],
+            nome=dados["usuario_nome"],
+            rf=dados["usuario_rf"],
+            codigo=dados["codigo"],
         )
+        return self._criar_para(
+            destinatarios, evento_id, dados, titulo, MSG_CONFERIR_SOLICITACAO
+        )
+
+    def notificar_aprovacao_dre(
+        self, evento_id: UUID, dados: dict[str, Any]
+    ) -> list[Notificacao]:
+        """Avisa os usuários da UE que a DRE aprovou a solicitação.
+
+        Todo usuário UE ativo vinculado à unidade da solicitação recebe a
+        notificação, mesmo sem e-mail cadastrado.
+
+        Args:
+            evento_id: Identificador do evento que originou a notificação.
+            dados: Dados do evento: ``solicitacao_uuid``, ``codigo``,
+                ``unidade_educacional_id`` e o usuário DRE (``usuario_id``,
+                ``usuario_nome`` e ``usuario_rf``) que aprovou.
+
+        Returns:
+            As notificações criadas.
+        """
+        destinatarios = self.usuario_repository.listar_ids_usuarios_ue(
+            dados["unidade_educacional_id"]
+        )
+        titulo = MSG_SOLICITACAO_APROVADA_PELA_DRE.format(
+            nome=dados["usuario_nome"],
+            rf=dados["usuario_rf"],
+            codigo=dados["codigo"],
+        )
+        return self._criar_para(
+            destinatarios,
+            evento_id,
+            dados,
+            titulo,
+            f"{titulo} {MSG_ACESSAR_SOLICITACAO}",
+        )
+
+    def _criar_para(
+        self,
+        destinatarios: list[int],
+        evento_id: UUID,
+        dados: dict[str, Any],
+        titulo: str,
+        mensagem: str,
+    ) -> list[Notificacao]:
+        """Cria a notificação de um evento para cada destinatário.
+
+        Args:
+            destinatarios: IDs dos usuários que serão notificados.
+            evento_id: Identificador do evento, usado para não duplicar.
+            dados: Dados do evento.
+            titulo: Título da notificação.
+            mensagem: Mensagem exibida nos detalhes da notificação.
+
+        Returns:
+            As notificações criadas.
+        """
         return self.repository.criar_varias(
             [
                 {
@@ -132,10 +192,12 @@ class NotificacaoService:
                     "tipo": TipoNotificacao.SOLICITACAO_MANUTENCAO,
                     "categoria": CategoriaNotificacao.AVISO,
                     "titulo": titulo,
-                    "mensagem": MSG_CONFERIR_SOLICITACAO,
-                    "solicitacao_manutencao_uuid": solicitacao["uuid"],
-                    "criado_por": solicitante,
+                    "mensagem": mensagem,
+                    "solicitacao_manutencao_uuid": dados["solicitacao_uuid"],
+                    "criado_por_id": dados.get("usuario_id"),
+                    "evento_uuid": evento_id,
                 }
                 for destinatario_id in destinatarios
-            ]
+            ],
+            ignorar_duplicadas=True,
         )

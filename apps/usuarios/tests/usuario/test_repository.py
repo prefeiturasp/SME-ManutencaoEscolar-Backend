@@ -283,6 +283,52 @@ class TestUsuarioRepository:
             },
         ]
 
+    def test_listar_ids_usuarios_ue_nao_exige_email(
+        self,
+        cargo_perfil_diretor: CargoEOL,
+        unidade_educacional_emef: Unidadeeducacional,
+        diretoria_regional_centro: DiretoriaRegional,
+    ) -> None:
+        """Lista os IDs dos usuários UE ativos vinculados à unidade."""
+        outra_unidade = Unidadeeducacional.objects.create(
+            codigo_eol="100002",
+            nome="EMEF OUTRA",
+            diretoria_regional=diretoria_regional_centro,
+            tipo_escola=unidade_educacional_emef.tipo_escola,
+            subprefeitura=unidade_educacional_emef.subprefeitura,
+            status=True,
+        )
+        cenarios = [
+            ("1000031", unidade_educacional_emef, True, True, ""),
+            ("1000032", unidade_educacional_emef, True, False, "a@b.com"),
+            ("1000033", unidade_educacional_emef, False, True, "a@b.com"),
+            ("1000034", outra_unidade, True, True, "a@b.com"),
+        ]
+        usuarios = {}
+        for username, unidade, ativo, usuario_ativo, email in cenarios:
+            usuarios[username] = Usuario.objects.create(
+                username=username,
+                nome=username,
+                email=email,
+                cargo=cargo_perfil_diretor,
+                is_active=usuario_ativo,
+            )
+            responsavel = ResponsavelUnidade.objects.create(
+                registro_funcional=username, nome=username
+            )
+            HistoricoResponsavel.objects.create(
+                responsavel=responsavel,
+                unidade_educacional=unidade,
+                cargo=cargo_perfil_diretor,
+                ativo=ativo,
+            )
+
+        ids = UsuarioRepository.listar_ids_usuarios_ue(
+            unidade_educacional_emef.id
+        )
+
+        assert ids == [usuarios["1000031"].id]
+
     def test_listar_usuarios_gme_sme_retorna_apenas_ativos_com_email(
         self,
         cargo_perfil_sme: CargoEOL,

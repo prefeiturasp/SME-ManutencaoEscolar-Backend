@@ -298,6 +298,32 @@ class UsuarioRepository:
         return cast(list[dict[str, Any]], list(usuarios))
 
     @staticmethod
+    def listar_ids_usuarios_ue(unidade_educacional_id: int) -> list[int]:
+        """Lista os IDs dos usuários UE ativos de uma unidade educacional.
+
+        Diferente de ``listar_usuarios_ue``, não exige e-mail cadastrado. O
+        vínculo com a unidade é obtido pelos históricos ativos dos
+        responsáveis, cujo registro funcional corresponde ao ``username``.
+
+        Args:
+            unidade_educacional_id: ID da unidade educacional.
+
+        Returns:
+            IDs dos usuários com perfil UE vinculados à unidade.
+        """
+        registros_funcionais = HistoricoResponsavel.objects.filter(
+            unidade_educacional_id=unidade_educacional_id,
+            ativo=True,
+        ).values("responsavel__registro_funcional")
+        return list(
+            Usuario.objects.filter(
+                is_active=True,
+                cargo__perfil=PerfilAcesso.UE,
+                username__in=registros_funcionais,
+            ).values_list("id", flat=True)
+        )
+
+    @staticmethod
     def listar_usuarios_ue(
         unidade_educacional_id: int,
     ) -> list[dict[str, Any]]:
