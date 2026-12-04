@@ -91,9 +91,7 @@ class SolicitacaoManutencaoUeRepository(SolicitacaoManutencaoBaseRepository):
         return self._serializar(dados_atualizados)
 
     @transaction.atomic
-    def deletar(
-        self, solicitacao_id: int, usuario: Usuario
-    ) -> None:
+    def deletar(self, solicitacao_id: int, usuario: Usuario) -> None:
         """Exclui logicamente a solicitação e seus registros associados.
 
         Args:
