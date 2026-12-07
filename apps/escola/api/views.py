@@ -11,6 +11,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
 from rest_framework.serializers import ValidationError as DRFValidationError
+from sme_sidecar_sdk import get_logger
 
 from apps.core.pagination import PaginacaoPadrao
 from apps.escola.filters import (
@@ -51,6 +52,8 @@ from apps.escola.services.unidade_educacional_service import (
 )
 from apps.usuarios.models.usuario import Usuario
 from apps.usuarios.permissions import PermissaoCadastros
+
+logger = get_logger(__name__)
 
 
 @TIPO_ESCOLA
@@ -184,13 +187,20 @@ class UnidadeEducacionalViewSet(viewsets.ModelViewSet):
         Raises:
             DRFValidationError: Se ocorrer algum erro de validação.
         """
+        unidade = self.get_object()
         try:
             unidade = self.service.atualizar(
-                unidade=self.get_object(),
+                unidade=unidade,
                 dados=serializer.validated_data,
                 usuario=self._usuario_logado(),
             )
         except DjangoValidationError as exc:
             raise DRFValidationError(exc.message_dict) from exc
+        except Exception:
+            logger.exception(
+                "Falha inesperada ao atualizar unidade educacional "
+                f"{unidade.uuid}."
+            )
+            raise
 
         serializer.instance = unidade

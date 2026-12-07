@@ -37,14 +37,15 @@ class WebhookNotificacaoService:
         Returns:
             Identificador único do evento publicado.
         """
-        envelope = {
+        envelope: dict[str, Any] = {
             "id": str(uuid4()),
             "evento": evento.value,
             "criado_em": timezone.now().isoformat(),
             "dados": dados,
         }
         enviar_webhook_notificacao_task.delay(envelope)
-        return envelope["id"]
+        evento_id: str = envelope["id"]
+        return evento_id
 
     def processar(
         self,

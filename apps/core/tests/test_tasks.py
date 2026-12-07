@@ -102,3 +102,22 @@ class TestEnviarEmailTask:
         )
 
         logger_mock.exception.assert_called_once()
+
+    @patch("apps.core.tasks.logger")
+    @patch("apps.core.tasks.render_to_string")
+    def test_deve_registrar_erro_inesperado_ao_preparar_email(
+        self, render_mock, logger_mock
+    ):
+        """Registra erros inesperados durante a preparação do e-mail."""
+        render_mock.side_effect = RuntimeError("template indisponível")
+
+        enviar_email_task(
+            assunto="Teste",
+            template="emails/teste.html",
+            contexto={},
+            destinatarios=["teste@email.com"],
+        )
+
+        logger_mock.exception.assert_called_once_with(
+            "Erro inesperado ao preparar ou enviar e-mail Teste."
+        )

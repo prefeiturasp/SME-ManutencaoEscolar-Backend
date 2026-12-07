@@ -12,9 +12,7 @@ from apps.usuarios.models import Usuario
 
 pytestmark = pytest.mark.django_db
 
-PATCH_REQUESTS_GET = (
-    "apps.escola.management.commands._sincronizar_dados_base.requests.get"
-)
+PATCH_REQUESTS_GET = "sme_sidecar_sdk.http.client.HTTPClient.get"
 
 DADOS_API_DRE: dict[str, Any] = {
     "nomeDRE": "DIRETORIA REGIONAL DE EDUCACAO BUTANTA",

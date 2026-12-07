@@ -11,11 +11,14 @@ from typing import Any
 from django.core.files.uploadedfile import UploadedFile
 from django.db import transaction
 from django.db.models import ObjectDoesNotExist
+from sme_sidecar_sdk import get_logger
 
 from apps.core.exceptions import AnexoArquivoError
 from apps.core.models import Anexo
 from apps.usuarios.exceptions import UsuarioNaoEncontradoError
 from apps.usuarios.models.usuario import Usuario
+
+logger = get_logger(__name__)
 
 
 class AnexoRepository:
@@ -134,15 +137,21 @@ class AnexoRepository:
                 title="Usuário não encontrado",
                 detail="O usuário responsável pelo anexo não foi encontrado.",
             ) from exc
-        anexo = Anexo.objects.create(
-            nome_original=nome_original,
-            tipo=tipo,
-            tipo_mime=tipo_mime,
-            tamanho_bytes=tamanho_bytes,
-            arquivo=arquivo,
-            criado_por=usuario,
-        )
-        return self._retorna_anexo_em_dicionario(anexo)
+        try:
+            anexo = Anexo.objects.create(
+                nome_original=nome_original,
+                tipo=tipo,
+                tipo_mime=tipo_mime,
+                tamanho_bytes=tamanho_bytes,
+                arquivo=arquivo,
+                criado_por=usuario,
+            )
+            return self._retorna_anexo_em_dicionario(anexo)
+        except Exception:
+            logger.exception(
+                "Falha ao persistir anexo no banco de dados ou no storage."
+            )
+            raise
 
     def buscar_por_uuid(
         self,
@@ -211,10 +220,18 @@ class AnexoRepository:
                 informado.
         """
         anexo = self._consulta_por_uuid(identificador)
-        anexo.arquivo.delete(
-            save=False,
-        )
-        anexo.delete()
+        try:
+            anexo.arquivo.delete(
+                save=False,
+            )
+            anexo.delete()
+        except Exception:
+            logger.exception(
+                "Falha ao excluir anexo do storage ou do banco de dados. "
+                "UUID: %s",
+                identificador,
+            )
+            raise
 
     def buscar_para_download(self, identificador: str) -> dict[str, Any]:
         """Busca os dados necessários para realizar o download de um anexo.

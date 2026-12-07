@@ -45,7 +45,7 @@ class NotificacaoListSerializer(serializers.ModelSerializer):
         """Configura os campos exibidos na listagem."""
 
         model = Notificacao
-        fields = (
+        fields: tuple[str, ...] = (
             "uuid",
             "codigo",
             "tipo",
@@ -54,7 +54,7 @@ class NotificacaoListSerializer(serializers.ModelSerializer):
             "situacao",
             "criado_em",
         )
-        read_only_fields = fields
+        read_only_fields: tuple[str, ...] = fields
 
 
 class EventoWebhookSerializer(serializers.Serializer):
@@ -85,7 +85,7 @@ class NotificacaoDetalheSerializer(NotificacaoListSerializer):
     class Meta(NotificacaoListSerializer.Meta):
         """Configura os campos exibidos nos detalhes."""
 
-        fields = (
+        fields: tuple[str, ...] = (
             *NotificacaoListSerializer.Meta.fields,
             "mensagem",
             "solicitacao_manutencao_uuid",

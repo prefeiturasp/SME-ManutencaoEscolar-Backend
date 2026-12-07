@@ -5,6 +5,7 @@ from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from sme_sidecar_sdk import get_logger
 
 from apps.empresa.models import Empresa
 from apps.equipe.constants import EquipeErrorMessages
@@ -20,6 +21,8 @@ from apps.equipe.repository import (
     ProfissionalEquipeRepository,
 )
 from apps.usuarios.models import Usuario
+
+logger = get_logger(__name__)
 
 
 class EquipeService:
@@ -55,20 +58,34 @@ class EquipeService:
             ValidationError: Se um profissional estiver inativo ou já
                 pertencer a outra equipe ativa.
         """
-        profissionais = dados.pop("profissionais")
-        uuids_profissionais = [
-            item["profissional"].uuid for item in profissionais
-        ]
-        nome_equipe = dados.get("nome", "").strip()
-        empresa = dados["empresa"]
-        self._validar_equipe(nome_equipe, empresa.uuid, empresa.nome)
-        self._validar_profissionais_equipe(uuids_profissionais)
+        try:
+            profissionais = dados.pop("profissionais")
+            uuids_profissionais = [
+                item["profissional"].uuid for item in profissionais
+            ]
+            nome_equipe = dados.get("nome", "").strip()
+            empresa = dados["empresa"]
+            self._validar_equipe(nome_equipe, empresa.uuid, empresa.nome)
+            self._validar_profissionais_equipe(uuids_profissionais)
 
-        equipe = self.repository.criar(dados, profissionais, usuario)
-        return {
-            **equipe,
-            "profissionais": profissionais,
-        }
+            equipe = self.repository.criar(dados, profissionais, usuario)
+            return {
+                **equipe,
+                "profissionais": profissionais,
+            }
+        except (
+            ValidationError,
+            EquipeJaCadastradaError,
+            ProfissionaisVinculadosError,
+            ProfissionalVinculadoError,
+        ):
+            raise
+        except Exception:
+            logger.exception(
+                "Falha inesperada ao criar equipe para empresa "
+                f"{empresa.uuid}.",
+            )
+            raise
 
     def atualizar(
         self,
@@ -90,33 +107,48 @@ class EquipeService:
             ValidationError: Se um profissional estiver inativo ou já
                 pertencer a outra equipe ativa.
         """
-        profissionais = dados.pop("profissionais", None)
-        nome_equipe = dados.get("nome", equipe.nome).strip()
-        empresa = dados.get("empresa", equipe.empresa)
-        situacao = dados.get("situacao", equipe.situacao)
+        try:
+            profissionais = dados.pop("profissionais", None)
+            nome_equipe = dados.get("nome", equipe.nome).strip()
+            empresa = dados.get("empresa", equipe.empresa)
+            situacao = dados.get("situacao", equipe.situacao)
 
-        self._validar_atualizacao(
-            equipe, nome_equipe, empresa, situacao, profissionais
-        )
-
-        with transaction.atomic():
-            equipe_atualizada = self.repository.atualizar(
-                equipe, dados, usuario
+            self._validar_atualizacao(
+                equipe, nome_equipe, empresa, situacao, profissionais
             )
-            if profissionais is not None:
-                self._sincronizar_profissionais(equipe, profissionais, usuario)
 
-        vinculos = self.profissional_repository.listar_por_equipe(equipe)
-        return {
-            **equipe_atualizada,
-            "profissionais": [
-                {
-                    "profissional": vinculo.profissional,
-                    "funcao": vinculo.funcao,
-                }
-                for vinculo in vinculos
-            ],
-        }
+            with transaction.atomic():
+                equipe_atualizada = self.repository.atualizar(
+                    equipe, dados, usuario
+                )
+                if profissionais is not None:
+                    self._sincronizar_profissionais(
+                        equipe, profissionais, usuario
+                    )
+
+            vinculos = self.profissional_repository.listar_por_equipe(equipe)
+            return {
+                **equipe_atualizada,
+                "profissionais": [
+                    {
+                        "profissional": vinculo.profissional,
+                        "funcao": vinculo.funcao,
+                    }
+                    for vinculo in vinculos
+                ],
+            }
+        except (
+            ValidationError,
+            EquipeJaCadastradaError,
+            ProfissionaisVinculadosError,
+            ProfissionalVinculadoError,
+        ):
+            raise
+        except Exception:
+            logger.exception(
+                f"Falha inesperada ao atualizar equipe {equipe.uuid}."
+            )
+            raise
 
     @transaction.atomic
     def deletar(
@@ -138,12 +170,20 @@ class EquipeService:
             EquipeVinculadaError: Se a equipe possuir vínculos que impeçam
                 a exclusão.
         """
-        if self.repository.possui_vinculos_externos(equipe):
-            raise EquipeVinculadaError(
-                title=EquipeErrorMessages.EQUIPE_VINCULADA_TITULO,
-                detail=EquipeErrorMessages.EQUIPE_VINCULADA,
+        try:
+            if self.repository.possui_vinculos_externos(equipe):
+                raise EquipeVinculadaError(
+                    title=EquipeErrorMessages.EQUIPE_VINCULADA_TITULO,
+                    detail=EquipeErrorMessages.EQUIPE_VINCULADA,
+                )
+            return self.repository.deletar(equipe, usuario)
+        except EquipeVinculadaError:
+            raise
+        except Exception:
+            logger.exception(
+                f"Falha inesperada ao excluir equipe {equipe.uuid}."
             )
-        return self.repository.deletar(equipe, usuario)
+            raise
 
     def _validar_atualizacao(
         self,

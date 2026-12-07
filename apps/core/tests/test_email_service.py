@@ -1,5 +1,7 @@
 from unittest.mock import patch
 
+import pytest
+
 from apps.core.services.email_service import EmailService
 
 
@@ -49,4 +51,27 @@ class TestEmailService:
             contexto={},
             destinatarios=["teste@email.com"],
             anexos=anexos,
+        )
+
+    def test_deve_registrar_erro_ao_agendar_email(self):
+        """Registra e propaga falhas ao agendar a tarefa de envio."""
+        erro = RuntimeError("falha no Celery")
+
+        with (
+            patch(
+                "apps.core.services.email_service.enviar_email_task.delay",
+                side_effect=erro,
+            ),
+            patch("apps.core.services.email_service.logger") as logger_mock,
+            pytest.raises(RuntimeError, match="falha no Celery"),
+        ):
+            EmailService.enviar(
+                assunto="Teste",
+                template="emails/teste.html",
+                contexto={},
+                destinatarios=["teste@email.com"],
+            )
+
+        logger_mock.exception.assert_called_once_with(
+            "Falha ao agendar a tarefa de envio de e-mail."
         )
