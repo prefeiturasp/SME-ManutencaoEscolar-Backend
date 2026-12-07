@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Iterator
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 from django.core import mail
@@ -1068,17 +1068,31 @@ def test_template_de_envio_para_gme_omite_rf_quando_nao_informado() -> None:
     assert "RF" not in html
 
 
-def test_falha_na_consulta_dos_destinatarios_e_registrada(monkeypatch):
+def test_falha_na_consulta_dos_destinatarios_e_registrada(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Registra e propaga falhas ao consultar dados da notificação."""
     erro = RuntimeError("falha na consulta")
-    repository = MagicMock()
+    repository = Mock()
     repository.obter_dados_notificacao.side_effect = erro
-    logger_mock = MagicMock()
-    monkeypatch.setattr(notificacao_service, "logger", logger_mock)
+
+    logger_mock = Mock()
+    monkeypatch.setattr(
+        "apps.solicitacao_manutencao.services.notificacao_service.logger",
+        logger_mock,
+    )
+
     service = NotificacaoSolicitacaoService(solicitacao_repository=repository)
 
     with pytest.raises(RuntimeError, match="falha na consulta"):
-        service.notificar_aprovacao_dre(123, {}, MagicMock())
+        service._notificar_analise_dre(
+            solicitacao_id=123,
+            analise={},
+            responsavel=Mock(),
+            template="template.html",
+            assunto="Assunto {codigo}",
+            descricao="aprovação",
+        )
 
     logger_mock.exception.assert_called_once_with(
         "Falha ao consultar os dados e destinatários da notificação "
