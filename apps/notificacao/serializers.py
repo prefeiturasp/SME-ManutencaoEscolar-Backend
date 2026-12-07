@@ -1,8 +1,27 @@
 """Serializers da API de notificações."""
 
+from typing import Any
+
 from rest_framework import serializers
 
+from apps.notificacao.constants import EventoWebhook
 from apps.notificacao.models import Notificacao
+
+CAMPOS_USUARIO = ("usuario_id", "usuario_nome", "usuario_rf")
+CAMPOS_POR_EVENTO = {
+    EventoWebhook.SOLICITACAO_ENVIADA_PARA_DRE: (
+        "solicitacao_uuid",
+        "codigo",
+        "diretoria_regional_id",
+        *CAMPOS_USUARIO,
+    ),
+    EventoWebhook.SOLICITACAO_APROVADA_PELA_DRE: (
+        "solicitacao_uuid",
+        "codigo",
+        "unidade_educacional_id",
+        *CAMPOS_USUARIO,
+    ),
+}
 
 
 class NotificacaoSelecaoSerializer(serializers.Serializer):
@@ -36,6 +55,28 @@ class NotificacaoListSerializer(serializers.ModelSerializer):
             "criado_em",
         )
         read_only_fields: tuple[str, ...] = fields
+
+
+class EventoWebhookSerializer(serializers.Serializer):
+    """Valida o envelope de um evento recebido pelo webhook."""
+
+    id = serializers.UUIDField()
+    evento = serializers.ChoiceField(choices=EventoWebhook.choices)
+    criado_em = serializers.DateTimeField()
+    dados = serializers.DictField()
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """Exige no ``dados`` os campos do evento informado."""
+        faltantes = [
+            campo
+            for campo in CAMPOS_POR_EVENTO[attrs["evento"]]
+            if campo not in attrs["dados"]
+        ]
+        if faltantes:
+            raise serializers.ValidationError(
+                {"dados": f"Campos obrigatórios ausentes: {faltantes}."}
+            )
+        return attrs
 
 
 class NotificacaoDetalheSerializer(NotificacaoListSerializer):

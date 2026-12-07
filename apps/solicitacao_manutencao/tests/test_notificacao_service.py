@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Iterator
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 from django.core import mail
@@ -16,7 +16,7 @@ from apps.escola.models import (
     ResponsavelUnidade,
     Unidadeeducacional,
 )
-from apps.notificacao.models import Notificacao
+from apps.notificacao.constants import EventoWebhook
 from apps.solicitacao_manutencao.constants import SituacaoSolicitacao
 from apps.solicitacao_manutencao.models import SolicitacaoManutencao
 from apps.solicitacao_manutencao.services import notificacao_service
@@ -290,20 +290,36 @@ def test_rascunho_nao_notifica_a_dre(
     notificacao.notificar_envio_para_dre.assert_not_called()
 
 
-def test_envio_cria_notificacao_interna_para_o_usuario_dre(
+def test_envio_publica_o_evento_para_a_notificacao_interna_da_dre(
     gestor_dre: Usuario,
     solicitacao: Callable[..., dict[str, Any]],
     usuario_ue: Usuario,
     email_service: MagicMock,
 ) -> None:
-    """Além do e-mail, cria a notificação interna da DRE."""
-    _service(email_service).notificar_envio_para_dre(solicitacao(), usuario_ue)
+    """Além do e-mail, publica o evento que origina a notificação interna."""
+    webhook = MagicMock()
+    dados = solicitacao()
+    service = NotificacaoSolicitacaoService(
+        email_service=email_service, webhook_service=webhook
+    )
 
-    assert Notificacao.objects.filter(destinatario=gestor_dre).count() == 1
+    service.notificar_envio_para_dre(dados, usuario_ue)
+
+    webhook.publicar.assert_called_once_with(
+        EventoWebhook.SOLICITACAO_ENVIADA_PARA_DRE,
+        {
+            "solicitacao_uuid": str(dados["uuid"]),
+            "codigo": "0000007",
+            "diretoria_regional_id": gestor_dre.diretoria_regional_id,
+            "usuario_id": usuario_ue.id,
+            "usuario_nome": usuario_ue.nome,
+            "usuario_rf": usuario_ue.registro_funcional or "",
+        },
+    )
     email_service.enviar.assert_called_once()
 
 
-def test_falha_na_notificacao_interna_nao_impede_o_e_mail(
+def test_falha_ao_publicar_o_webhook_nao_impede_o_e_mail(
     gestor_dre: Usuario,
     solicitacao: Callable[..., dict[str, Any]],
     usuario_ue: Usuario,
@@ -313,13 +329,87 @@ def test_falha_na_notificacao_interna_nao_impede_o_e_mail(
     """Registra o erro e segue com o envio dos e-mails."""
     logger = MagicMock()
     monkeypatch.setattr(notificacao_service, "logger", logger)
-    interno = MagicMock()
-    interno.notificar_envio_para_dre.side_effect = RuntimeError("falhou")
+    webhook = MagicMock()
+    webhook.publicar.side_effect = RuntimeError("broker fora")
     service = NotificacaoSolicitacaoService(
-        email_service=email_service, notificacao_service=interno
+        email_service=email_service, webhook_service=webhook
     )
 
     service.notificar_envio_para_dre(solicitacao(), usuario_ue)
+
+    logger.exception.assert_called_once()
+    email_service.enviar.assert_called_once()
+
+
+def test_aprovacao_publica_o_evento_para_a_notificacao_da_ue(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    email_service: MagicMock,
+) -> None:
+    """Publica o evento de aprovação com os dados da solicitação."""
+    webhook = MagicMock()
+    service = NotificacaoSolicitacaoService(
+        email_service=email_service, webhook_service=webhook
+    )
+
+    service.notificar_aprovacao_dre(
+        solicitacao_aguardando_dre.id,
+        {"data_alteracao": timezone.now(), "observacoes": None},
+        gestor_dre,
+    )
+
+    webhook.publicar.assert_called_once_with(
+        EventoWebhook.SOLICITACAO_APROVADA_PELA_DRE,
+        {
+            "solicitacao_uuid": str(solicitacao_aguardando_dre.uuid),
+            "codigo": "0000009",
+            "unidade_educacional_id": (
+                solicitacao_aguardando_dre.unidade_educacional_id
+            ),
+            "usuario_id": gestor_dre.id,
+            "usuario_nome": gestor_dre.nome,
+            "usuario_rf": gestor_dre.registro_funcional,
+        },
+    )
+
+
+def test_aprovacao_de_solicitacao_inexistente_nao_publica_o_evento(
+    gestor_dre: Usuario, email_service: MagicMock
+) -> None:
+    """Não publica nada quando a solicitação não é encontrada."""
+    webhook = MagicMock()
+    service = NotificacaoSolicitacaoService(
+        email_service=email_service, webhook_service=webhook
+    )
+
+    service.notificar_aprovacao_dre(
+        0, {"data_alteracao": timezone.now(), "observacoes": None}, gestor_dre
+    )
+
+    webhook.publicar.assert_not_called()
+
+
+def test_falha_ao_publicar_a_aprovacao_nao_impede_o_e_mail(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    usuario_ue: Usuario,
+    email_service: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Registra o erro de publicação e ainda envia o e-mail aos usuários."""
+    logger = MagicMock()
+    monkeypatch.setattr(notificacao_service, "logger", logger)
+    webhook = MagicMock()
+    webhook.publicar.side_effect = RuntimeError("broker fora")
+    service = NotificacaoSolicitacaoService(
+        email_service=email_service, webhook_service=webhook
+    )
+
+    service.notificar_aprovacao_dre(
+        solicitacao_aguardando_dre.id,
+        {"data_alteracao": timezone.now(), "observacoes": None},
+        gestor_dre,
+    )
 
     logger.exception.assert_called_once()
     email_service.enviar.assert_called_once()
@@ -978,17 +1068,31 @@ def test_template_de_envio_para_gme_omite_rf_quando_nao_informado() -> None:
     assert "RF" not in html
 
 
-def test_falha_na_consulta_dos_destinatarios_e_registrada(monkeypatch):
+def test_falha_na_consulta_dos_destinatarios_e_registrada(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Registra e propaga falhas ao consultar dados da notificação."""
     erro = RuntimeError("falha na consulta")
-    repository = MagicMock()
+    repository = Mock()
     repository.obter_dados_notificacao.side_effect = erro
-    logger_mock = MagicMock()
-    monkeypatch.setattr(notificacao_service, "logger", logger_mock)
+
+    logger_mock = Mock()
+    monkeypatch.setattr(
+        "apps.solicitacao_manutencao.services.notificacao_service.logger",
+        logger_mock,
+    )
+
     service = NotificacaoSolicitacaoService(solicitacao_repository=repository)
 
     with pytest.raises(RuntimeError, match="falha na consulta"):
-        service.notificar_aprovacao_dre(123, {}, MagicMock())
+        service._notificar_analise_dre(
+            solicitacao_id=123,
+            analise={},
+            responsavel=Mock(),
+            template="template.html",
+            assunto="Assunto {codigo}",
+            descricao="aprovação",
+        )
 
     logger_mock.exception.assert_called_once_with(
         "Falha ao consultar os dados e destinatários da notificação "

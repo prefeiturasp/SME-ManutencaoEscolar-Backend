@@ -10,6 +10,24 @@ MSG_SOLICITACAO_ENVIADA_PARA_ANALISE = (
 MSG_CONFERIR_SOLICITACAO = (
     "Clique AQUI para conferir todos os dados da solicitação realizada."
 )
+MSG_SOLICITACAO_APROVADA_PELA_DRE = (
+    "Usuário {nome} RF {rf} alterou a manutenção n° {codigo} para a "
+    'situação "Aprovada (DRE)".'
+)
+MSG_ACESSAR_SOLICITACAO = "Acesse AQUI a solicitação para acompanhamento."
+
+
+class EventoWebhook(models.TextChoices):
+    """Define os eventos publicados no webhook de notificações."""
+
+    SOLICITACAO_ENVIADA_PARA_DRE = (
+        "solicitacao.enviada_para_dre",
+        "Solicitação enviada para a DRE",
+    )
+    SOLICITACAO_APROVADA_PELA_DRE = (
+        "solicitacao.aprovada_pela_dre",
+        "Solicitação aprovada pela DRE",
+    )
 
 
 class TipoNotificacao(models.TextChoices):

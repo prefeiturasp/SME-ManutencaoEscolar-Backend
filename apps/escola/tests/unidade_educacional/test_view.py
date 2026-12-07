@@ -4,6 +4,7 @@ import uuid
 
 import pytest
 from rest_framework import status
+from rest_framework.test import APIClient
 
 from apps.escola.models import (
     Unidadeeducacional,
@@ -76,6 +77,71 @@ class TestUnidadeEducacionalViewSet:
         assert resultado["codigo_eol"] == (unidade_educacional_emef.codigo_eol)
         assert resultado["nome"] == unidade_educacional_emef.nome
         assert resultado["status"] == unidade_educacional_emef.status
+
+    def test_deve_buscar_unidade_educacional_por_codigo_eol(
+        self,
+        api_cliente,
+        unidade_educacional_emef,
+    ):
+        """Deve retornar uma unidade educacional pelo código EOL."""
+        resposta = api_cliente.get(
+            f"{self.url}codigo-eol/{unidade_educacional_emef.codigo_eol}/",
+        )
+
+        assert resposta.status_code == status.HTTP_200_OK
+        assert resposta.data["uuid"] == str(unidade_educacional_emef.uuid)
+        assert resposta.data["codigo_eol"] == (
+            unidade_educacional_emef.codigo_eol
+        )
+        assert resposta.data["nome"] == unidade_educacional_emef.nome
+
+    def test_usuario_dre_pode_buscar_unidade_por_codigo_eol(
+        self,
+        api_cliente_perfil,
+        unidade_educacional_emef,
+    ):
+        """Libera a busca por código EOL para o perfil DRE."""
+        resposta = api_cliente_perfil("DRE").get(
+            f"{self.url}codigo-eol/{unidade_educacional_emef.codigo_eol}/",
+        )
+
+        assert resposta.status_code == status.HTTP_200_OK
+        assert resposta.data["uuid"] == str(unidade_educacional_emef.uuid)
+
+    def test_usuario_ue_nao_pode_buscar_unidade_por_codigo_eol(
+        self,
+        api_cliente_perfil,
+        unidade_educacional_emef,
+    ):
+        """Bloqueia a busca por código EOL para o perfil UE."""
+        resposta = api_cliente_perfil("UE").get(
+            f"{self.url}codigo-eol/{unidade_educacional_emef.codigo_eol}/",
+        )
+
+        assert resposta.status_code == status.HTTP_403_FORBIDDEN
+
+    def test_deve_retornar_404_para_codigo_eol_inexistente(
+        self,
+        api_cliente,
+    ):
+        """Deve retornar 404 quando o código EOL não existir."""
+        resposta = api_cliente.get(f"{self.url}codigo-eol/999999999/")
+
+        assert resposta.status_code == status.HTTP_404_NOT_FOUND
+        assert resposta.data["detail"] == (
+            "Unidade educacional não encontrada."
+        )
+
+    def test_usuario_nao_autenticado_nao_pode_buscar_por_codigo_eol(
+        self,
+        unidade_educacional_emef,
+    ):
+        """Bloqueia a busca por código EOL sem autenticação."""
+        resposta = APIClient().get(
+            f"{self.url}codigo-eol/{unidade_educacional_emef.codigo_eol}/",
+        )
+
+        assert resposta.status_code == status.HTTP_401_UNAUTHORIZED
 
     def test_deve_filtrar_por_codigo_eol(
         self,

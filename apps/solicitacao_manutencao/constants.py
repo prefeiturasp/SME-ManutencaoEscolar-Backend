@@ -23,6 +23,15 @@ MSG_DECISAO_DRE_DEVE_SER_REVISAO = (
 MSG_DRE_DIFERENTE_DO_USUARIO = (
     "A diretoria regional informada não corresponde à DRE do usuário."
 )
+MSG_UNIDADE_FORA_DA_DRE_DO_USUARIO = (
+    "A unidade educacional informada não pertence à DRE do usuário."
+)
+MSG_SERVIDOR_RESPONSAVEL_UE_OBRIGATORIO = (
+    "Informe o servidor responsável da unidade educacional."
+)
+MSG_SERVIDOR_RESPONSAVEL_UE_SEM_UNIDADE = (
+    "O servidor responsável só pode ser informado com a unidade educacional."
+)
 
 
 class TipoAtendimento(models.TextChoices):
