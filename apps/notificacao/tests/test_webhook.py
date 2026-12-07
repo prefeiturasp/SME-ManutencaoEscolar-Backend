@@ -134,7 +134,7 @@ def test_assinatura_valida_usa_o_relogio_atual_por_padrao() -> None:
 
 
 @override_settings(
-    WEBHOOK_NOTIFICACOES_URL="http://backend/webhook/",
+    WEBHOOK_NOTIFICACOES_URL="https://backend/webhook/",
     WEBHOOK_NOTIFICACOES_SECRET=SEGREDO,
     WEBHOOK_NOTIFICACOES_TIMEOUT=7,
 )
@@ -147,7 +147,7 @@ def test_task_envia_o_evento_assinado(
     enviar_webhook_notificacao_task(envelope)
 
     (chamada,) = webhook_http
-    assert chamada["url"] == "http://backend/webhook/"
+    assert chamada["url"] == "https://backend/webhook/"
     assert chamada["timeout"] == 7
     assert json.loads(chamada["data"]) == envelope
     cabecalhos = chamada["headers"]
