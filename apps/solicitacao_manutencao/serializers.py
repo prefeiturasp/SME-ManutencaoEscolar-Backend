@@ -195,7 +195,7 @@ class SolicitacaoManutencaoCriarEditarSerializer(serializers.ModelSerializer):
 class SolicitacaoManutencaoDreCriarSerializer(
     SolicitacaoManutencaoCriarEditarSerializer
 ):
-    """Valida e serializa a criação de uma solicitação pelo perfil DRE."""
+    """Valida e serializa a criação e edição de solicitação pela DRE."""
 
     diretoria_regional = serializers.SlugRelatedField(
         slug_field="codigo",

@@ -76,6 +76,7 @@ class SolicitacaoManutencaoViewSet(ListModelMixin, GenericViewSet):
         "dre_solicita_revisao": HistoricoRevisaoSolicitacaoSerializer,
         "historico": HistoricoSituacaoSolicitacaoSerializer,
         "dre_cria_solicitacao": SolicitacaoManutencaoDreCriarSerializer,
+        "dre_edita_solicitacao": SolicitacaoManutencaoDreCriarSerializer,
     }
 
     def __init__(self, **kwargs: Any) -> None:
@@ -339,6 +340,55 @@ class SolicitacaoManutencaoViewSet(ListModelMixin, GenericViewSet):
         Raises:
             NotAuthenticated: Se o usuário autenticado não for identificado.
         """
+        return self._editar_solicitacao(
+            request, uuid, self.ue_service.atualizar
+        )
+
+    @action(
+        detail=False,
+        methods=["put"],
+        url_path=r"editar-solicitacao-dre/(?P<uuid>[^/.]+)",
+        permission_classes=[PermissaoSolicitacoes, PermissaoPerfilDRE],
+    )
+    def dre_edita_solicitacao(self, request: Request, uuid: str) -> Response:
+        """DRE atualiza uma solicitação de manutenção criada por ela.
+
+        Args:
+            request: Requisição com os dados atualizados.
+            uuid: UUID da solicitação a atualizar.
+
+        Returns:
+            Resposta com os dados atualizados da solicitação.
+
+        Raises:
+            NotAuthenticated: Se o usuário autenticado não for identificado.
+        """
+        return self._editar_solicitacao(
+            request, uuid, self.dre_service.atualizar
+        )
+
+    def _editar_solicitacao(
+        self,
+        request: Request,
+        uuid: str,
+        atualizar: Callable[..., dict[str, Any]],
+    ) -> Response:
+        """Executa o fluxo comum de edição de uma solicitação.
+
+        Args:
+            request: Requisição com os dados atualizados e o parâmetro
+                ``enviar``.
+            uuid: UUID da solicitação a atualizar.
+            atualizar: Método do serviço que atualiza a solicitação.
+
+        Returns:
+            Resposta com os dados atualizados da solicitação.
+
+        Raises:
+            NotAuthenticated: Se o usuário autenticado não for identificado.
+            Http404: Se a solicitação não existir ou não estiver visível.
+            DRFValidationError: Se o serviço rejeitar os dados informados.
+        """
         try:
             usuario = self._usuario_logado()
             if usuario is None:
@@ -349,7 +399,7 @@ class SolicitacaoManutencaoViewSet(ListModelMixin, GenericViewSet):
             serializer = self.get_serializer(solicitacao, data=request.data)
             serializer.is_valid(raise_exception=True)
             enviar = request.query_params.get("enviar") == "true"
-            serializer.instance = self.ue_service.atualizar(
+            serializer.instance = atualizar(
                 solicitacao,
                 serializer.validated_data,
                 usuario,
