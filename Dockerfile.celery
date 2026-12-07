@@ -23,6 +23,8 @@ COPY apps /app/apps
 COPY requirements /app/requirements
 COPY scripts/celery_entrypoint.sh /app/scripts/
 
+ARG GIT_SSL_NO_VERIFY
+
 RUN pip install --upgrade pip \
     && pip install -r /app/requirements/base.txt \
     && chmod +x /app/scripts/celery_entrypoint.sh \

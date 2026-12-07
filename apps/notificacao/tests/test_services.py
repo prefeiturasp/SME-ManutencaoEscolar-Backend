@@ -2,10 +2,16 @@
 
 from collections.abc import Callable
 from typing import Any
+from uuid import UUID
 
 import pytest
 
-from apps.escola.models import DiretoriaRegional, Unidadeeducacional
+from apps.escola.models import (
+    DiretoriaRegional,
+    HistoricoResponsavel,
+    ResponsavelUnidade,
+    Unidadeeducacional,
+)
 from apps.notificacao.models import Notificacao
 from apps.notificacao.services.notificacao_service import NotificacaoService
 from apps.usuarios.constants import PerfilAcesso
@@ -16,11 +22,33 @@ pytestmark = pytest.mark.django_db
 service = NotificacaoService()
 
 
-def _solicitacao(unidade: Unidadeeducacional) -> dict[str, Any]:
+EVENTO_ID = UUID("5d1d8f0e-5c47-4f5c-8f1e-0a8c3b6a9d10")
+SOLICITACAO_UUID = "0b0e4f8e-2d4b-4d6c-9c43-7f8a5f0a8f11"
+
+
+def _dados_envio(
+    unidade: Unidadeeducacional, solicitante: Usuario
+) -> dict[str, Any]:
     return {
-        "uuid": "0b0e4f8e-2d4b-4d6c-9c43-7f8a5f0a8f11",
+        "solicitacao_uuid": SOLICITACAO_UUID,
         "codigo": "0000007",
-        "unidade_educacional": unidade,
+        "diretoria_regional_id": unidade.diretoria_regional_id,
+        "usuario_id": solicitante.id,
+        "usuario_nome": solicitante.nome,
+        "usuario_rf": "1234567",
+    }
+
+
+def _dados_aprovacao(
+    unidade: Unidadeeducacional, aprovador: Usuario
+) -> dict[str, Any]:
+    return {
+        "solicitacao_uuid": SOLICITACAO_UUID,
+        "codigo": "0000007",
+        "unidade_educacional_id": unidade.id,
+        "usuario_id": aprovador.id,
+        "usuario_nome": aprovador.nome,
+        "usuario_rf": "7654321",
     }
 
 
@@ -46,11 +74,9 @@ def test_notifica_cada_usuario_dre_da_diretoria(
         is_active=False,
         diretoria_regional=usuario_dre.diretoria_regional,
     )
-    usuario_ue.registro_funcional = "1234567"
-    usuario_ue.save()
 
     criadas = service.notificar_envio_para_dre(
-        _solicitacao(unidade_educacional_emef), usuario_ue
+        EVENTO_ID, _dados_envio(unidade_educacional_emef, usuario_ue)
     )
 
     assert [n.destinatario_id for n in criadas] == [usuario_dre.id]
@@ -58,9 +84,9 @@ def test_notifica_cada_usuario_dre_da_diretoria(
     assert notificacao.tipo == "solicitacao_manutencao"
     assert notificacao.categoria == "aviso"
     assert notificacao.lida is False
-    assert str(notificacao.solicitacao_manutencao_uuid) == (
-        "0b0e4f8e-2d4b-4d6c-9c43-7f8a5f0a8f11"
-    )
+    assert notificacao.evento_uuid == EVENTO_ID
+    assert notificacao.criado_por_id == usuario_ue.id
+    assert str(notificacao.solicitacao_manutencao_uuid) == SOLICITACAO_UUID
     assert notificacao.titulo == (
         f"Usuário {usuario_ue.nome} RF 1234567 registrou a solicitação de "
         "manutenção n° 0000007 para análise."
@@ -78,11 +104,79 @@ def test_sem_usuarios_dre_nao_cria_notificacao(
 
     assert (
         service.notificar_envio_para_dre(
-            _solicitacao(unidade_educacional_emef), usuario_ue
+            EVENTO_ID, _dados_envio(unidade_educacional_emef, usuario_ue)
         )
         == []
     )
     assert Notificacao.objects.count() == 0
+
+
+def test_aprovacao_notifica_os_usuarios_ue_da_unidade(
+    usuario_dre: Usuario,
+    usuario_ue: Usuario,
+    unidade_educacional_emef: Unidadeeducacional,
+    cargo_perfil_diretor: CargoEOL,
+) -> None:
+    """Notifica o usuário UE vinculado à unidade, mesmo sem e-mail."""
+    usuario_ue.email = ""
+    usuario_ue.save(update_fields=["email"])
+    responsavel = ResponsavelUnidade.objects.create(
+        registro_funcional=usuario_ue.username, nome=usuario_ue.nome
+    )
+    HistoricoResponsavel.objects.create(
+        responsavel=responsavel,
+        unidade_educacional=unidade_educacional_emef,
+        cargo=cargo_perfil_diretor,
+        ativo=True,
+    )
+
+    criadas = service.notificar_aprovacao_dre(
+        EVENTO_ID, _dados_aprovacao(unidade_educacional_emef, usuario_dre)
+    )
+
+    assert [n.destinatario_id for n in criadas] == [usuario_ue.id]
+    notificacao = Notificacao.objects.get(destinatario=usuario_ue)
+    titulo = (
+        f"Usuário {usuario_dre.nome} RF 7654321 alterou a manutenção n° "
+        '0000007 para a situação "Aprovada (DRE)".'
+    )
+    assert notificacao.titulo == titulo
+    assert notificacao.mensagem == (
+        f"{titulo} Acesse AQUI a solicitação para acompanhamento."
+    )
+    assert notificacao.tipo == "solicitacao_manutencao"
+    assert notificacao.categoria == "aviso"
+    assert str(notificacao.solicitacao_manutencao_uuid) == SOLICITACAO_UUID
+    assert notificacao.criado_por_id == usuario_dre.id
+
+
+def test_aprovacao_sem_usuarios_ue_nao_cria_notificacao(
+    usuario_dre: Usuario, unidade_educacional_emef: Unidadeeducacional
+) -> None:
+    """Não cria nada quando a unidade não tem usuários UE vinculados."""
+    assert (
+        service.notificar_aprovacao_dre(
+            EVENTO_ID, _dados_aprovacao(unidade_educacional_emef, usuario_dre)
+        )
+        == []
+    )
+
+
+def test_reprocessar_o_mesmo_evento_nao_duplica_notificacoes(
+    usuario_dre: Usuario,
+    usuario_ue: Usuario,
+    unidade_educacional_emef: Unidadeeducacional,
+) -> None:
+    """Uma reentrega do mesmo evento é ignorada."""
+    dados = _dados_envio(unidade_educacional_emef, usuario_ue)
+
+    service.notificar_envio_para_dre(EVENTO_ID, dados)
+    service.notificar_envio_para_dre(EVENTO_ID, dados)
+    service.notificar_envio_para_dre(
+        UUID("00000000-0000-0000-0000-000000000001"), dados
+    )
+
+    assert Notificacao.objects.filter(destinatario=usuario_dre).count() == 2
 
 
 def test_abrir_marca_como_lida_e_contagem_acompanha(
