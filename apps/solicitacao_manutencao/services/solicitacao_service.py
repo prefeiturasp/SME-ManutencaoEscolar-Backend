@@ -197,6 +197,128 @@ class SolicitacaoManutencaoBaseService:
             arquivos.append(arquivo)
         return arquivos
 
+    def _sincronizar_servicos(
+        self,
+        solicitacao_id: int,
+        dados_servicos: list[dict[str, Any]],
+        usuario: Usuario,
+    ) -> list[dict[str, Any]]:
+        """Atualiza serviços existentes, cria novos e remove os não informados.
+
+        Args:
+            solicitacao_id: Identificador da solicitação.
+            dados_servicos: Serviços enviados na atualização.
+            usuario: Usuário responsável pela atualização.
+
+        Returns:
+            Serviços sincronizados na ordem recebida.
+        """
+        servicos_existentes = (
+            self.servico_repository.listar_servicos_por_solicitacao(
+                solicitacao_id
+            )
+        )
+        existentes_uuids = {
+            str(servico["uuid"]): servico for servico in servicos_existentes
+        }
+
+        uuids_informados = {
+            str(dados["uuid"]) for dados in dados_servicos if dados.get("uuid")
+        }
+
+        if uuids_informados - existentes_uuids.keys():
+            raise ValidationError(
+                {"servicos": "Serviço não encontrado na solicitação."}
+            )
+
+        # Remove serviços não informados
+        for servico_existente in servicos_existentes:
+            if str(servico_existente["uuid"]) not in uuids_informados:
+                self.servico_repository.remover(
+                    servico_existente["id"], usuario
+                )
+
+        servicos_sincronizados = []
+        for dados_servico in dados_servicos:
+            dados_arquivos = dados_servico.pop("arquivos", [])
+            uuid_servico = dados_servico.pop("uuid", None)
+            if uuid_servico:
+                servico_atual = existentes_uuids[str(uuid_servico)]
+                servico = self.servico_repository.atualizar(
+                    servico_atual, dados_servico
+                )
+            else:
+                servico = self.servico_repository.criar(
+                    dados_servico, solicitacao_id, usuario
+                )
+            servico["arquivos"] = self._sincronizar_arquivos(
+                servico["id"], dados_arquivos, usuario
+            )
+            servicos_sincronizados.append(servico)
+        return servicos_sincronizados
+
+    def _sincronizar_arquivos(
+        self,
+        servico_id: int,
+        dados: list[dict[str, Any]],
+        usuario: Usuario,
+    ) -> list[dict[str, Any]]:
+        """Mantém anexos informados e cria anexos novos.
+
+        Args:
+            servico_id: Identificador do serviço.
+            dados: Anexos enviados na atualização.
+            usuario: Usuário responsável.
+
+        Returns:
+            Anexos mantidos ou criados.
+        """
+        existentes = self.arquivo_repository.listar_anexos_por_servico(
+            servico_id
+        )
+        uuids_existentes = {
+            str(arquivo["uuid"]): arquivo for arquivo in existentes
+        }
+        uuids_informados = {
+            str(arquivo["uuid"]) for arquivo in dados if arquivo.get("uuid")
+        }
+        if uuids_informados - uuids_existentes.keys():
+            raise ValidationError(
+                {"arquivos": "Arquivo não encontrado no serviço."}
+            )
+
+        # remove se não estiver na lista de informados
+        self.arquivo_repository.excluir_nao_preservados(
+            servico_id=servico_id,
+            uuids_preservados=uuids_informados,
+        )
+
+        arquivos_preservados = [
+            arquivo
+            for arquivo in existentes
+            if str(arquivo["uuid"]) in uuids_informados
+        ]
+
+        # Cria novos registros se não houver uuid
+        for dados_arquivo in dados:
+            uuid_arquivo = dados_arquivo.get("uuid")
+            if uuid_arquivo is None:
+                arquivo = dados_arquivo["arquivo"]
+                dados_anexo = self.anexo_service.validar_e_preparar_anexo(
+                    arquivo=arquivo,
+                    id_usuario=usuario.id if usuario is not None else None,
+                )
+                dados_anexo.pop("usuario_id", None)
+
+                documento = self.arquivo_repository.criar(
+                    dados=dados_anexo,
+                    servico_id=servico_id,
+                    usuario=usuario,
+                )
+
+                arquivos_preservados.append(documento)
+        return arquivos_preservados
+
 
 class SolicitacaoManutencaoService:
     """Orquestra as operações gerais de solicitações de manutenção."""
