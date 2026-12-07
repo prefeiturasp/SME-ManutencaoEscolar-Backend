@@ -49,6 +49,22 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
             queryset.values(*self.campos_listagem),
         )
 
+    def foi_criada_pelo_usuario(
+        self, solicitacao_id: int, usuario: Usuario
+    ) -> bool:
+        """Verifica se a solicitação foi criada pelo usuário informado.
+
+        Args:
+            solicitacao_id: Identificador da solicitação.
+            usuario: Usuário a ser verificado.
+
+        Returns:
+            ``True`` se o usuário for o criador da solicitação.
+        """
+        return self.model.objects.filter(
+            pk=solicitacao_id, criado_por=usuario
+        ).exists()
+
     @transaction.atomic
     def registrar_analise(
         self,
