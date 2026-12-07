@@ -11,6 +11,7 @@ from apps.core.services.anexo_service import AnexoService
 from apps.escola.models import (
     DiretoriaRegional,
     HistoricoResponsavel,
+    ResponsavelUnidade,
     Unidadeeducacional,
 )
 from apps.solicitacao_manutencao.constants import (
@@ -18,6 +19,7 @@ from apps.solicitacao_manutencao.constants import (
     MSG_SOLICITACAO_APROVADA_DRE,
     MSG_SOLICITACAO_REPROVADA_DRE,
     MSG_SOLICITACAO_REVISAO_DRE,
+    MSG_UNIDADE_FORA_DA_DRE_DO_USUARIO,
     SituacaoSolicitacao,
 )
 from apps.solicitacao_manutencao.models import (
@@ -750,15 +752,22 @@ def test_dre_cria_solicitacao_para_ela_mesma_sem_enviar(
 def test_dre_cria_solicitacao_para_unidade_e_envia_para_gme_sme(
     unidade_educacional_emef: Unidadeeducacional,
     usuario_dre: Usuario,
+    responsavel_unidade: ResponsavelUnidade,
 ) -> None:
-    """Envia para a GME/SME a solicitação criada pela DRE para uma UE."""
+    """Cria pela DRE uma solicitação com solicitante UE e a envia."""
+    dados = _dados_solicitacao_dre(usuario_dre, unidade_educacional_emef)
+    dados["servidor_responsavel_ue"] = responsavel_unidade
+
     resultado = SolicitacaoManutencaoDreService().criar(
-        _dados_solicitacao_dre(usuario_dre, unidade_educacional_emef),
+        dados,
         usuario_dre,
         enviar=True,
     )
 
     solicitacao = SolicitacaoManutencao.objects.get(uuid=resultado["uuid"])
+    assert resultado["servidor_responsavel_ue"] == responsavel_unidade
+    assert solicitacao.solicitante == "ue"
+    assert solicitacao.servidor_responsavel_ue == responsavel_unidade
     assert solicitacao.unidade_educacional == unidade_educacional_emef
     assert solicitacao.diretoria_regional_id == (
         usuario_dre.diretoria_regional_id
@@ -784,6 +793,22 @@ def test_dre_lista_e_detalha_solicitacao_criada_para_ela_mesma(
     assert [item["codigo"] for item in listagem] == [resultado["codigo"]]
     assert detalhes is not None
     assert detalhes["unidade_educacional_id"] is None
+
+
+def test_dre_criacao_com_solicitante_ue_rejeita_unidade_de_outra_dre(
+    unidade_educacional_cemei: Unidadeeducacional,
+    usuario_dre: Usuario,
+) -> None:
+    """Não cria a solicitação da UE quando a unidade é de outra DRE."""
+    dados = _dados_solicitacao_dre(usuario_dre, unidade_educacional_cemei)
+
+    with pytest.raises(ValidationError) as erro:
+        SolicitacaoManutencaoDreService().criar(dados, usuario_dre)
+
+    assert erro.value.message_dict == {
+        "unidade_educacional": [MSG_UNIDADE_FORA_DA_DRE_DO_USUARIO]
+    }
+    assert SolicitacaoManutencao.objects.count() == 0
 
 
 def test_dre_criacao_rejeita_diretoria_regional_diferente_do_usuario(
