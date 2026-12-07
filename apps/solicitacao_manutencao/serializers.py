@@ -4,6 +4,7 @@ from typing import Any, cast
 
 from rest_framework import serializers
 
+from apps.escola.models import ResponsavelUnidade
 from apps.escola.models.diretoria_regional import DiretoriaRegional
 from apps.escola.models.unidade_educacional import Unidadeeducacional
 from apps.escola.serializers.unidade_educacional_serializers import (
@@ -197,14 +198,23 @@ class SolicitacaoManutencaoDreCriarSerializer(
     diretoria_regional = serializers.SlugRelatedField(
         slug_field="codigo",
         queryset=DiretoriaRegional.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+    servidor_responsavel_ue = serializers.SlugRelatedField(
+        slug_field="uuid",
+        queryset=ResponsavelUnidade.objects.all(),
+        required=False,
+        allow_null=True,
     )
 
     class Meta(SolicitacaoManutencaoCriarEditarSerializer.Meta):
-        """Inclui o código da diretoria regional nos campos de entrada."""
+        """Inclui os campos exclusivos da DRE nos campos de entrada."""
 
         fields = (
             *SolicitacaoManutencaoCriarEditarSerializer.Meta.fields,
             "diretoria_regional",
+            "servidor_responsavel_ue",
         )
 
 
