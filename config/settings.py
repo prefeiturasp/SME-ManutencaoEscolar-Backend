@@ -322,6 +322,20 @@ EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
 FRONTEND_URL = os.environ.get("FRONTEND_URL", "")
 
+# WEBHOOK DE NOTIFICAÇÕES
+# O backend publica eventos assinados (HMAC-SHA256) nesta URL, que é a do
+# próprio endpoint receptor, e o receptor cria as notificações internas.
+WEBHOOK_NOTIFICACOES_URL = os.environ.get(
+    "WEBHOOK_NOTIFICACOES_URL",
+    "http://localhost:8000/api/v1/webhooks/notificacoes/",
+)
+WEBHOOK_NOTIFICACOES_SECRET = (
+    os.environ.get("WEBHOOK_NOTIFICACOES_SECRET") or SECRET_KEY
+)
+WEBHOOK_NOTIFICACOES_TIMEOUT = int(
+    os.environ.get("WEBHOOK_NOTIFICACOES_TIMEOUT", 10)
+)
+
 EMAIL_USE_TLS = True
 EMAIL_USE_SSL = False
 DEFAULT_FROM_EMAIL = f"Manutenção Escolar <{EMAIL_HOST_USER}>"

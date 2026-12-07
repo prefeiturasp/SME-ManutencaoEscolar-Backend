@@ -30,6 +30,7 @@ class Notificacao(BaseModel):
     solicitacao_manutencao_uuid = models.UUIDField(null=True, blank=True)
     lida = models.BooleanField(default=False)
     lida_em = models.DateTimeField(null=True, blank=True)
+    evento_uuid = models.UUIDField(null=True, blank=True)
 
     class Meta:
         """Configura os metadados da notificação."""
@@ -37,6 +38,12 @@ class Notificacao(BaseModel):
         verbose_name = "Notificação"
         verbose_name_plural = "Notificações"
         ordering = ["-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["destinatario", "evento_uuid"],
+                name="notificacao_destinatario_evento_unico",
+            )
+        ]
         indexes = [
             models.Index(
                 fields=["destinatario", "lida"],
