@@ -15,6 +15,8 @@ from apps.solicitacao_manutencao.constants import (
     MSG_DECISAO_DRE_DEVE_SER_APROVADA,
     MSG_DECISAO_DRE_DEVE_SER_REPROVADA,
     MSG_DECISAO_DRE_DEVE_SER_REVISAO,
+    MSG_SERVIDOR_RESPONSAVEL_UE_OBRIGATORIO,
+    MSG_SERVIDOR_RESPONSAVEL_UE_SEM_UNIDADE,
     PerfisSolicitacao,
     SituacaoSolicitacao,
 )
@@ -216,6 +218,43 @@ class SolicitacaoManutencaoDreCriarSerializer(
             "diretoria_regional",
             "servidor_responsavel_ue",
         )
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """Valida o servidor responsável conforme a unidade informada.
+
+        O servidor responsável é obrigatório quando a unidade educacional é
+        informada e deve ser nulo quando ela não é informada.
+
+        Args:
+            attrs: Dados validados da solicitação.
+
+        Returns:
+            Os dados validados da solicitação.
+
+        Raises:
+            serializers.ValidationError: Quando a unidade educacional é
+                informada sem o servidor responsável da UE, ou quando o
+                servidor é informado sem a unidade educacional.
+        """
+        possui_unidade = bool(attrs.get("unidade_educacional"))
+        possui_servidor = bool(attrs.get("servidor_responsavel_ue"))
+        if possui_unidade and not possui_servidor:
+            raise serializers.ValidationError(
+                {
+                    "servidor_responsavel_ue": [
+                        MSG_SERVIDOR_RESPONSAVEL_UE_OBRIGATORIO
+                    ]
+                }
+            )
+        if possui_servidor and not possui_unidade:
+            raise serializers.ValidationError(
+                {
+                    "servidor_responsavel_ue": [
+                        MSG_SERVIDOR_RESPONSAVEL_UE_SEM_UNIDADE
+                    ]
+                }
+            )
+        return attrs
 
 
 class HistoricoSituacaoSolicitacaoSerializer(serializers.Serializer):

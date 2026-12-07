@@ -28,6 +28,8 @@ from apps.solicitacao_manutencao.constants import (
     MSG_DECISAO_DRE_DEVE_SER_REPROVADA,
     MSG_DECISAO_DRE_DEVE_SER_REVISAO,
     MSG_DRE_DIFERENTE_DO_USUARIO,
+    MSG_SERVIDOR_RESPONSAVEL_UE_OBRIGATORIO,
+    MSG_SERVIDOR_RESPONSAVEL_UE_SEM_UNIDADE,
     MSG_SOLICITACAO_APROVADA_DRE,
     MSG_SOLICITACAO_REPROVADA_DRE,
     MSG_SOLICITACAO_REVISAO_DRE,
@@ -1893,11 +1895,15 @@ def test_dre_criacao_com_solicitante_ue_rejeita_unidade_de_outra_dre(
     solicitacao_payload: dict[str, Any],
     usuario_dre: Usuario,
     unidade_educacional_cemei: Unidadeeducacional,
+    responsavel_unidade: ResponsavelUnidade,
 ) -> None:
     """Retorna 400 quando a unidade informada não pertence à DRE."""
     api_cliente.force_authenticate(user=usuario_dre)
     solicitacao_payload["diretoria_regional"] = (
         usuario_dre.diretoria_regional.codigo
+    )
+    solicitacao_payload["servidor_responsavel_ue"] = str(
+        responsavel_unidade.uuid
     )
     solicitacao_payload["unidade_educacional"] = str(
         unidade_educacional_cemei.uuid
@@ -1965,9 +1971,13 @@ def test_dre_cria_solicitacao_da_ue_sem_codigo_da_diretoria_regional(
     solicitacao_payload: dict[str, Any],
     usuario_dre: Usuario,
     unidade_educacional_emef: Unidadeeducacional,
+    responsavel_unidade: ResponsavelUnidade,
 ) -> None:
     """Cria pela DRE a solicitação da UE sem o código da diretoria regional."""
     api_cliente.force_authenticate(user=usuario_dre)
+    solicitacao_payload["servidor_responsavel_ue"] = str(
+        responsavel_unidade.uuid
+    )
 
     resposta = _postar_solicitacao(
         api_cliente, URL_SOLICITACAO_DRE, solicitacao_payload
@@ -1975,12 +1985,54 @@ def test_dre_cria_solicitacao_da_ue_sem_codigo_da_diretoria_regional(
 
     assert resposta.status_code == status.HTTP_201_CREATED, resposta.json()
     assert resposta.json()["diretoria_regional"] is None
-    assert resposta.json()["servidor_responsavel_ue"] is None
     solicitacao = SolicitacaoManutencao.objects.get(codigo="0000001")
     assert solicitacao.solicitante == "ue"
     assert solicitacao.unidade_educacional == unidade_educacional_emef
     assert solicitacao.diretoria_regional is None
-    assert solicitacao.servidor_responsavel_ue is None
+    assert solicitacao.servidor_responsavel_ue == responsavel_unidade
+
+
+def test_dre_criacao_com_unidade_exige_servidor_responsavel_ue(
+    api_cliente: APIClient,
+    solicitacao_payload: dict[str, Any],
+    usuario_dre: Usuario,
+) -> None:
+    """Retorna 400 quando a unidade é informada sem o servidor responsável."""
+    api_cliente.force_authenticate(user=usuario_dre)
+
+    resposta = _postar_solicitacao(
+        api_cliente, URL_SOLICITACAO_DRE, solicitacao_payload
+    )
+
+    assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+    assert resposta.json() == {
+        "servidor_responsavel_ue": [MSG_SERVIDOR_RESPONSAVEL_UE_OBRIGATORIO]
+    }
+    assert SolicitacaoManutencao.objects.count() == 0
+
+
+def test_dre_criacao_sem_unidade_rejeita_servidor_responsavel_ue(
+    api_cliente: APIClient,
+    solicitacao_payload: dict[str, Any],
+    usuario_dre: Usuario,
+    responsavel_unidade: ResponsavelUnidade,
+) -> None:
+    """Retorna 400 quando o servidor é informado sem a unidade."""
+    api_cliente.force_authenticate(user=usuario_dre)
+    solicitacao_payload.pop("unidade_educacional")
+    solicitacao_payload["servidor_responsavel_ue"] = str(
+        responsavel_unidade.uuid
+    )
+
+    resposta = _postar_solicitacao(
+        api_cliente, URL_SOLICITACAO_DRE, solicitacao_payload
+    )
+
+    assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+    assert resposta.json() == {
+        "servidor_responsavel_ue": [MSG_SERVIDOR_RESPONSAVEL_UE_SEM_UNIDADE]
+    }
+    assert SolicitacaoManutencao.objects.count() == 0
 
 
 def test_dre_criacao_rejeita_codigo_de_outra_diretoria_regional(
