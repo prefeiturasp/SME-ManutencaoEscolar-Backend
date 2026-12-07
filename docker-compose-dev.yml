@@ -281,6 +281,37 @@ services:
     networks:
       - backend_network
 
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: sme-manutencao-rabbitmq
+    environment:
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "-rabbit loopback_users []"
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - backend_network
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:7.17.24
+    container_name: sme-manutencao-logstash
+    volumes:
+      - ./logstash/pipeline:/usr/share/logstash/pipeline:ro
+    environment:
+      RABBITMQ_USER: guest
+      RABBITMQ_PASSWORD: guest
+      XPACK_MONITORING_ENABLED: "false"
+    depends_on:
+      - rabbitmq
+      - elasticsearch
+    networks:
+      - backend_network
+
 volumes:
   postgres_data:
   keydb_data:
