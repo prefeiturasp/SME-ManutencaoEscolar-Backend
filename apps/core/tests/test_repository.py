@@ -3,6 +3,7 @@ from unittest.mock import Mock, patch
 import httpx
 import pytest
 
+from apps.core.constants import EOL_SERVICE_NAME
 from apps.core.exceptions import FalhaAutenticacaoError, SmeIntegracaoError
 from apps.core.repository.autenticacao_eol_repository import ApiEOLRepository
 
@@ -144,8 +145,8 @@ class TestApiEOLRepository:
     @patch(
         "apps.core.repository.autenticacao_eol_repository.build_http_client"
     )
-    def test_post_com_timeout_padrao_de_10_segundos(self, mock_build_client):
-        """Deve configurar timeout de 10 segundos no cliente HTTP."""
+    def test_post_utiliza_configuracao_padrao_do_sdk(self, mock_build_client):
+        """Deve utilizar a configuração padrão de timeout definida pelo SDK."""
         client = mock_build_client.return_value.__enter__.return_value
         client.request.return_value = httpx.Response(200)
 
@@ -155,18 +156,18 @@ class TestApiEOLRepository:
             data=self.DATA,
         )
 
-        settings = mock_build_client.call_args.kwargs["settings"]
-
-        assert settings.timeout_enabled is True
-        assert settings.timeout_seconds == pytest.approx(10.0)
+        mock_build_client.assert_called_once_with(
+            EOL_SERVICE_NAME,
+            follow_redirects=True,
+        )
 
     @patch(
         "apps.core.repository.autenticacao_eol_repository.build_http_client"
     )
-    def test_usuario_existe_com_timeout_padrao_de_10_segundos(
+    def test_usuario_existe_utiliza_configuracao_padrao_do_sdk(
         self, mock_build_client
     ):
-        """Deve configurar timeout de 10 segundos na verificação de usuário."""
+        """Deve utilizar a configuração padrão de timeout definida pelo SDK."""
         client = mock_build_client.return_value.__enter__.return_value
         client.request.return_value = httpx.Response(200)
 
@@ -178,10 +179,10 @@ class TestApiEOLRepository:
             files=files,
         )
 
-        settings = mock_build_client.call_args.kwargs["settings"]
-
-        assert settings.timeout_enabled is True
-        assert settings.timeout_seconds == pytest.approx(10.0)
+        mock_build_client.assert_called_once_with(
+            EOL_SERVICE_NAME,
+            follow_redirects=True,
+        )
 
     @patch("sme_sidecar_sdk.http.client.HTTPClient.request")
     def test_post_erro_de_conexao(self, mock_post):

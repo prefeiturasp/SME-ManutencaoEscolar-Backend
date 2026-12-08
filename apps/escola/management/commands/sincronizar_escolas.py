@@ -25,6 +25,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from sme_sidecar_sdk import CircuitOpenError, build_http_client, get_logger
 
+from apps.core.sidecar.eol_client import get_eol_http_client
 from apps.escola.constants import ENDPOINT_OBTER_ESCOLA
 from apps.escola.exceptions import DadosEscolaError
 from apps.escola.models import (
@@ -333,10 +334,7 @@ class Command(BaseCommand):
         endpoint = f"/escolas/{codigo_escola}/subprefeituras"
 
         try:
-            with build_http_client(
-                "sme-api-eol",
-                base_url=base_url,
-            ) as client:
+            with get_eol_http_client() as client:
                 response = client.get(
                     endpoint,
                     headers=headers,

@@ -28,9 +28,10 @@ import httpx
 from django.core.management.base import BaseCommand, CommandError
 from django.db import models, transaction
 from django.db.models import QuerySet
-from sme_sidecar_sdk import CircuitOpenError, build_http_client, get_logger
+from sme_sidecar_sdk import CircuitOpenError, get_logger
 
 from apps.core.exceptions import EmailInvalidoError, TelefoneInvalidoError
+from apps.core.sidecar.eol_client import get_eol_http_client
 from apps.core.validacoes import validar_email, validar_telefone
 from apps.escola.constants import ENDPOINT_DADOS_ESCOLA
 from apps.escola.models.mixins import DadosContatoEnderecoMixin
@@ -258,10 +259,7 @@ class SincronizarDadosContatoEnderecoCommand(BaseCommand):
         )
 
         try:
-            with build_http_client(
-                "sme-api-eol",
-                base_url=base_url,
-            ) as client:
+            with get_eol_http_client() as client:
                 response = client.get(
                     endpoint,
                     headers=headers,

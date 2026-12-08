@@ -4,6 +4,8 @@ from django.apps import AppConfig
 from sme_sidecar_sdk import runtime
 from sme_sidecar_sdk.config import Settings
 
+from config.settings import SME_SERVICE_NAME, SME_SERVICE_VERSION
+
 
 class CoreConfig(AppConfig):
     default_auto_field = "django.db.models.BigAutoField"
@@ -13,7 +15,7 @@ class CoreConfig(AppConfig):
         """Inicializa os recursos compartilhados da SDK."""
         runtime.configure(
             Settings(
-                service_name="sme-manutencao-escolar",
-                service_version="1.1.0",
+                service_name=SME_SERVICE_NAME,
+                service_version=SME_SERVICE_VERSION,
             )
         )

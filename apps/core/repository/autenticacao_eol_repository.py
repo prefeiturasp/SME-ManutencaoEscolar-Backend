@@ -15,9 +15,9 @@ from sme_sidecar_sdk import (
     CircuitOpenError,
     build_http_client,
     get_logger,
-    get_settings,
 )
 
+from apps.core.constants import EOL_SERVICE_NAME
 from apps.core.exceptions import FalhaAutenticacaoError, SmeIntegracaoError
 
 logger = get_logger(__name__)
@@ -356,17 +356,9 @@ class ApiEOLRepository:
             SmeIntegracaoError: Quando ocorre uma falha de comunicação HTTP ou
                 quando o circuito de proteção da integração está aberto.
         """
-        settings = get_settings().model_copy(
-            update={
-                "timeout_enabled": True,
-                "timeout_seconds": 10.0,
-            }
-        )
-
         try:
             with build_http_client(
-                "sme-api-eol",
-                settings=settings,
+                EOL_SERVICE_NAME,
                 follow_redirects=True,
             ) as client:
                 return client.request(
