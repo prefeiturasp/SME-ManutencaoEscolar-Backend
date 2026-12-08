@@ -232,6 +232,12 @@ _SOLICITACAO_DETALHE_EXEMPLO: dict[str, Any] = {
             ],
         }
     ],
+    "criado_por_nome": "João Souza",
+    "criado_por_username": "7654321",
+    "atualizado_por_nome": "João Souza",
+    "atualizado_por_username": "7654321",
+    "criado_em": "2026-10-20T14:30:00-03:00",
+    "atualizado_em": "2026-10-20T14:31:00-03:00",
 }
 
 _SOLICITACAO_DETALHE_REVISAO_UE_EXEMPLO: dict[str, Any] = {
@@ -594,6 +600,48 @@ SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
                 value=_SOLICITACAO_EDICAO_EXEMPLO_SAIDA,
             ),
         ],
+    ),
+    dre_edita_solicitacao=extend_schema(
+        tags=[_TAG_SOLICITACAO],
+        summary="Edita uma solicitação de manutenção pela DRE",
+        description=(
+            "Atualiza integralmente, pelo perfil DRE, uma solicitação criada "
+            "pelo próprio usuário com situação `nao_enviado_gme_sme` ou "
+            "`necessidade_revisao_dre`, e sincroniza seus serviços e anexos. "
+            "Informe o UUID de cada serviço e anexo existente que deve ser "
+            "mantido ou atualizado; itens sem UUID serão criados e itens "
+            "omitidos serão removidos. Quando `enviar=true`, a solicitação é "
+            "enviada para análise da GME/SME (`aguardando_analise_gme_sme`) "
+            "e o envio é registrado no histórico de análises; caso "
+            "contrário, permanece como não enviada (`nao_enviado_gme_sme`)."
+        ),
+        operation_id="editarSolicitacaoManutencaoDre",
+        parameters=[
+            OpenApiParameter(
+                name="enviar",
+                type=bool,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "Indica se a solicitação deve ser enviada para análise "
+                    "da GME/SME. O valor padrão é `false`."
+                ),
+            )
+        ],
+        request=SolicitacaoManutencaoDreCriarSerializer,
+        responses={
+            200: SolicitacaoManutencaoDreCriarSerializer,
+            400: OpenApiResponse(description=_DADOS_INVALIDOS),
+            401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
+            403: OpenApiResponse(
+                description=(
+                    f"{_SOMENTE_PERFIL_DRE} Também retornado quando o "
+                    "usuário não é o criador da solicitação."
+                )
+            ),
+            404: OpenApiResponse(description=_SOLICITACAO_NAO_ENCONTRADA),
+            500: OpenApiResponse(description=_ERRO_SERVIDOR),
+        },
     ),
     aprovar_solicitacao_pela_dre=extend_schema(
         tags=[_TAG_SOLICITACAO],

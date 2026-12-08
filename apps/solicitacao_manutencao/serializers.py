@@ -195,7 +195,7 @@ class SolicitacaoManutencaoCriarEditarSerializer(serializers.ModelSerializer):
 class SolicitacaoManutencaoDreCriarSerializer(
     SolicitacaoManutencaoCriarEditarSerializer
 ):
-    """Valida e serializa a criação de uma solicitação pelo perfil DRE."""
+    """Valida e serializa a criação e edição de solicitação pela DRE."""
 
     diretoria_regional = serializers.SlugRelatedField(
         slug_field="codigo",
@@ -372,6 +372,17 @@ class SolicitacaoManutencaoDetalheSerializer(serializers.ModelSerializer):
     username = serializers.CharField(read_only=True)
     observacoes = serializers.CharField(read_only=True)
 
+    criado_por_nome = serializers.CharField(read_only=True, allow_null=True)
+    criado_por_username = serializers.CharField(
+        read_only=True, allow_null=True
+    )
+    atualizado_por_nome = serializers.CharField(
+        read_only=True, allow_null=True
+    )
+    atualizado_por_username = serializers.CharField(
+        read_only=True, allow_null=True
+    )
+
     def get_unidade_educacional(
         self, obj: dict[str, Any] | SolicitacaoManutencao
     ) -> dict[str, Any] | None:
@@ -429,4 +440,10 @@ class SolicitacaoManutencaoDetalheSerializer(serializers.ModelSerializer):
             "nome_usuario",
             "username",
             "observacoes",
+            "criado_por_nome",
+            "criado_por_username",
+            "atualizado_por_nome",
+            "atualizado_por_username",
+            "criado_em",
+            "atualizado_em",
         )

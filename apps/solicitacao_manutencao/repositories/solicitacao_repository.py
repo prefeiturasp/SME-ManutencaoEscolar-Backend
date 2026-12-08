@@ -1,7 +1,11 @@
 """Repositório base do domínio de solicitações de manutenção."""
 
+from collections.abc import Iterable
+from functools import partial
 from typing import Any, cast
+from uuid import UUID
 
+from django.db import transaction
 from django.db.models import F, QuerySet
 from django.db.models.functions import Coalesce
 
@@ -61,12 +65,20 @@ class SolicitacaoManutencaoBaseRepository:
             "id",
             "informacoes_adicionais",
             "unidade_educacional_id",
+            "criado_em",
+            "atualizado_em",
         )
         return cast(
             dict[str, Any] | None,
             self.listar_por_usuario(usuario)
             .filter(uuid=uuid)
-            .values(*campos)
+            .values(
+                *campos,
+                criado_por_nome=F("criado_por__nome"),
+                criado_por_username=F("criado_por__username"),
+                atualizado_por_nome=F("atualizado_por__nome"),
+                atualizado_por_username=F("atualizado_por__username"),
+            )
             .first(),
         )
 
@@ -293,6 +305,30 @@ class SolicitacaoManutencaoBaseRepository:
             **{**dados, "atualizado_por": usuario}
         )
 
+    def atualizar(
+        self,
+        solicitacao: dict[str, Any],
+        dados: dict[str, Any],
+        usuario: Usuario,
+    ) -> dict[str, Any]:
+        """Atualiza uma solicitação de manutenção.
+
+        Args:
+            solicitacao: Instância da solicitação a atualizar.
+            dados: Campos da solicitação já validados.
+            usuario: Usuário responsável pela atualização.
+
+        Returns:
+            Dados atualizados da solicitação.
+        """
+        self._atualizar_campos(solicitacao, dados, usuario)
+        dados_atualizados = self.model.objects.get(pk=solicitacao["id"])
+        if dados_atualizados.situacao != solicitacao.get("situacao"):
+            self.registrar_situacao(
+                solicitacao["id"], dados_atualizados.situacao, usuario
+            )
+        return self._serializar(dados_atualizados)
+
 
 class ServicoManutencaoBaseRepository:
     """Operações comuns aos repositórios de serviços de manutenção."""
@@ -364,6 +400,37 @@ class ServicoManutencaoBaseRepository:
             "criado_em": servico.criado_em,
         }
 
+    def atualizar(
+        self,
+        servico: dict[str, Any],
+        dados: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Atualiza um serviço e retorna seus dados serializados.
+
+        Args:
+            servico: Serviço serializado a atualizar.
+            dados: Campos atualizados.
+
+        Returns:
+            Serviço atualizado em formato de dicionário.
+        """
+        instancia = self.model.objects.get(pk=servico["id"])
+        for campo, valor in dados.items():
+            setattr(instancia, campo, valor)
+        instancia.full_clean()
+        instancia.save()
+        return self._serializar(instancia)
+
+    def remover(self, servico_id: int, usuario: Usuario) -> None:
+        """Remove logicamente um serviço de manutenção.
+
+        Args:
+            servico_id: ID do serviço a ser removido.
+            usuario: Usuário responsável pela remoção.
+        """
+        instancia = self.model.objects.get(pk=servico_id)
+        instancia.soft_delete(usuario=usuario)
+
 
 class ArquivoServicoManutencaoBaseRepository:
     """Operações comuns aos repositórios de arquivos de serviços."""
@@ -432,3 +499,26 @@ class ArquivoServicoManutencaoBaseRepository:
             "criado_por": arquivo.criado_por,
             "criado_em": arquivo.criado_em,
         }
+
+    @transaction.atomic
+    def excluir_nao_preservados(
+        self,
+        servico_id: int,
+        uuids_preservados: Iterable[str | UUID],
+    ) -> None:
+        """Exclui os registros e remove os arquivos após o commit.
+
+        Args:
+            servico_id: ID do serviço dono dos arquivos.
+            uuids_preservados: UUIDs dos arquivos que devem permanecer
+                ativos.
+
+        """
+        arquivos_nao_preservados = self.model.objects.filter(
+            servico_manutencao_id=servico_id
+        ).exclude(uuid__in=uuids_preservados)
+
+        for arquivo in arquivos_nao_preservados:
+            transaction.on_commit(partial(arquivo.arquivo.delete, save=False))
+
+        arquivos_nao_preservados.delete()

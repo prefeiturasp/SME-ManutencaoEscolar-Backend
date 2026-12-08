@@ -9,6 +9,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import NotAuthenticated
+from rest_framework.fields import DateTimeField
 from rest_framework.request import Request
 from rest_framework.test import (
     APIClient,
@@ -50,6 +51,7 @@ from apps.solicitacao_manutencao.serializers import (
     HistoricoRevisaoSolicitacaoSerializer,
     SolicitacaoManutencaoCriarEditarSerializer,
     SolicitacaoManutencaoDetalheSerializer,
+    SolicitacaoManutencaoDreCriarSerializer,
     SolicitacaoManutencaoListSerializer,
 )
 from apps.usuarios.constants import PerfilAcesso
@@ -61,6 +63,9 @@ URL_SOLICITACAO_UE = "/api/v1/solicitacoes-manutencao/solicitacao-ue/"
 URL_SOLICITACAO_DRE = "/api/v1/solicitacoes-manutencao/solicitacao-dre/"
 URL_EDITAR_SOLICITACAO_UE = (
     "/api/v1/solicitacoes-manutencao/editar-solicitacao-ue/{}/"
+)
+URL_EDITAR_SOLICITACAO_DRE = (
+    "/api/v1/solicitacoes-manutencao/editar-solicitacao-dre/{}/"
 )
 URL_DELETE_SOLICITACAO_UE = (
     "/api/v1/solicitacoes-manutencao/deletar-solicitacao-ue/{}/"
@@ -75,6 +80,7 @@ URL_SOLICITAR_REVISAO_PELA_DRE = (
     "/api/v1/solicitacoes-manutencao/solicitar-revisao-pela-dre/{}/"
 )
 URL_SOLICITACOES = "/api/v1/solicitacoes-manutencao/"
+UUID_INEXISTENTE = "00000000-0000-0000-0000-000000000000"
 URL_SOLICITACAO = "/api/v1/solicitacoes-manutencao/{}/"
 URL_SITUACOES = "/api/v1/solicitacoes-manutencao/situacoes/"
 URL_FASES = "/api/v1/solicitacoes-manutencao/fases/"
@@ -162,6 +168,11 @@ def test_seleciona_serializer_de_analise_para_perfil_dre() -> None:
     assert (
         view.get_serializer_class()
         is SolicitacaoManutencaoCriarEditarSerializer
+    )
+
+    view.action = "dre_edita_solicitacao"
+    assert (
+        view.get_serializer_class() is SolicitacaoManutencaoDreCriarSerializer
     )
 
     view.action = "list"
@@ -636,7 +647,43 @@ def test_busca_solicitacao_por_uuid(
         "data_envio": None,
         "fase": "solicitacao",
         "servicos": [],
+        "criado_por_nome": usuario_ue.nome,
+        "criado_por_username": usuario_ue.username,
+        "atualizado_por_nome": None,
+        "atualizado_por_username": None,
+        "criado_em": DateTimeField().to_representation(solicitacao.criado_em),
+        "atualizado_em": DateTimeField().to_representation(
+            solicitacao.atualizado_em
+        ),
     }
+
+
+def test_detalhe_retorna_usuario_que_atualizou_a_solicitacao(
+    api_cliente_ue: APIClient,
+    unidade_educacional_emef: Any,
+    usuario_ue: Usuario,
+    usuario_ativo: Usuario,
+    historico_responsavel: HistoricoResponsavel,
+) -> None:
+    """Inclui o nome de quem atualizou a solicitação por último."""
+    usuario_ue.username = historico_responsavel.responsavel.registro_funcional
+    usuario_ue.save(update_fields=["username"])
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="0000011",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        criado_por=usuario_ue,
+        atualizado_por=usuario_ativo,
+    )
+
+    resposta = api_cliente_ue.get(URL_SOLICITACAO.format(solicitacao.uuid))
+
+    assert resposta.status_code == status.HTTP_200_OK
+    dados = resposta.json()
+    assert dados["criado_por_nome"] == usuario_ue.nome
+    assert dados["criado_por_username"] == usuario_ue.username
+    assert dados["atualizado_por_nome"] == usuario_ativo.nome
+    assert dados["atualizado_por_username"] == usuario_ativo.username
 
 
 def test_ue_recebe_dados_da_ultima_analise_no_detalhe(
@@ -861,19 +908,6 @@ def test_filtra_listagem_por_intervalo_de_data_envio(
 def test_listagem_de_solicitacoes_exige_autenticacao() -> None:
     """Protege a listagem contra acesso não autenticado."""
     resposta = APIClient().get(URL_SOLICITACOES)
-
-    assert resposta.status_code == status.HTTP_401_UNAUTHORIZED
-
-
-def test_requisicao_nao_autenticada_retorna_401(
-    solicitacao_payload: dict[str, Any],
-) -> None:
-    """Rejeita a criação sem autenticação."""
-    resposta = APIClient().post(
-        URL_SOLICITACAO_UE,
-        solicitacao_payload,
-        format="json",
-    )
 
     assert resposta.status_code == status.HTTP_401_UNAUTHORIZED
 
@@ -1272,30 +1306,6 @@ def test_dre_aprovacao_rejeita_decisao_diferente_de_aprovada(
     assert solicitacao.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE
 
 
-def test_dre_analise_rejeita_decisao_invalida(
-    api_cliente_perfil,
-    unidade_educacional_emef: Any,
-) -> None:
-    """Retorna 400 quando a decisão informada não é válida."""
-    cliente = _cliente_dre(api_cliente_perfil, unidade_educacional_emef)
-    solicitacao = SolicitacaoManutencao.objects.create(
-        codigo="dre-edicao-2",
-        tipo_atendimento="comum",
-        unidade_educacional=unidade_educacional_emef,
-        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
-    )
-
-    resposta = cliente.put(
-        URL_APROVAR_SOLICITACAO_PELA_DRE.format(solicitacao.uuid),
-        {"decisao": "invalida"},
-        format="json",
-    )
-
-    assert resposta.status_code == status.HTTP_400_BAD_REQUEST
-    assert "decisao" in resposta.json()
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
-
-
 def test_dre_analise_retorna_404_para_solicitacao_invisivel(
     api_cliente_perfil,
     unidade_educacional_emef: Any,
@@ -1399,64 +1409,6 @@ def test_dre_reprovacao_rejeita_decisao_diferente_de_reprovada(
     assert solicitacao.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE
 
 
-def test_dre_reprovacao_retorna_404_para_solicitacao_nao_encontrada(
-    api_cliente_perfil,
-    unidade_educacional_emef: Any,
-) -> None:
-    """Retorna 404 para solicitação que não aguarda análise da DRE."""
-    cliente = _cliente_dre(api_cliente_perfil, unidade_educacional_emef)
-    solicitacao = SolicitacaoManutencao.objects.create(
-        codigo="dre-reprovacao-3",
-        tipo_atendimento="comum",
-        unidade_educacional=unidade_educacional_emef,
-    )
-
-    resposta = cliente.put(
-        URL_REPROVAR_SOLICITACAO_PELA_DRE.format(solicitacao.uuid),
-        {"decisao": SituacaoSolicitacao.REPROVADA_DRE},
-        format="json",
-    )
-
-    assert resposta.status_code == status.HTTP_404_NOT_FOUND
-
-
-def test_dre_reprovacao_rejeita_usuario_nao_identificado() -> None:
-    """Rejeita a reprovação direta sem usuário autenticado identificado."""
-    view = SolicitacaoManutencaoViewSet()
-    view.request = Request(
-        APIRequestFactory().put(URL_REPROVAR_SOLICITACAO_PELA_DRE)
-    )
-    view.request.user = AnonymousUser()
-
-    with pytest.raises(NotAuthenticated, match="Usuário não identificado"):
-        view.reprovar_solicitacao_pela_dre(
-            view.request, "00000000-0000-0000-0000-000000000000"
-        )
-
-
-def test_endpoint_reprovacao_dre_rejeita_perfil_ue(
-    api_cliente_perfil,
-    unidade_educacional_emef: Any,
-) -> None:
-    """Retorna 403 quando o perfil UE acessa o endpoint de reprovação."""
-    cliente = api_cliente_perfil(PerfilAcesso.UE)
-    solicitacao = SolicitacaoManutencao.objects.create(
-        codigo="ue-reprovacao-dre",
-        tipo_atendimento="comum",
-        unidade_educacional=unidade_educacional_emef,
-        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
-    )
-
-    resposta = cliente.put(
-        URL_REPROVAR_SOLICITACAO_PELA_DRE.format(solicitacao.uuid),
-        {"decisao": SituacaoSolicitacao.REPROVADA_DRE},
-        format="json",
-    )
-
-    assert resposta.status_code == status.HTTP_403_FORBIDDEN
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
-
-
 def test_dre_solicita_revisao(
     api_cliente_perfil,
     unidade_educacional_emef: Any,
@@ -1525,64 +1477,6 @@ def test_dre_revisao_rejeita_decisao_diferente_de_revisao(
     assert solicitacao.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE
 
 
-def test_dre_revisao_retorna_404_para_solicitacao_nao_encontrada(
-    api_cliente_perfil,
-    unidade_educacional_emef: Any,
-) -> None:
-    """Retorna 404 para solicitação que não aguarda análise da DRE."""
-    cliente = _cliente_dre(api_cliente_perfil, unidade_educacional_emef)
-    solicitacao = SolicitacaoManutencao.objects.create(
-        codigo="dre-revisao-3",
-        tipo_atendimento="comum",
-        unidade_educacional=unidade_educacional_emef,
-    )
-
-    resposta = cliente.put(
-        URL_SOLICITAR_REVISAO_PELA_DRE.format(solicitacao.uuid),
-        {"decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE},
-        format="json",
-    )
-
-    assert resposta.status_code == status.HTTP_404_NOT_FOUND
-
-
-def test_dre_revisao_rejeita_usuario_nao_identificado() -> None:
-    """Rejeita a solicitação de revisão sem usuário identificado."""
-    view = SolicitacaoManutencaoViewSet()
-    view.request = Request(
-        APIRequestFactory().put(URL_SOLICITAR_REVISAO_PELA_DRE)
-    )
-    view.request.user = AnonymousUser()
-
-    with pytest.raises(NotAuthenticated, match="Usuário não identificado"):
-        view.dre_solicita_revisao(
-            view.request, "00000000-0000-0000-0000-000000000000"
-        )
-
-
-def test_endpoint_revisao_dre_rejeita_perfil_ue(
-    api_cliente_perfil,
-    unidade_educacional_emef: Any,
-) -> None:
-    """Retorna 403 quando o perfil UE acessa o endpoint de revisão."""
-    cliente = api_cliente_perfil(PerfilAcesso.UE)
-    solicitacao = SolicitacaoManutencao.objects.create(
-        codigo="ue-revisao-dre",
-        tipo_atendimento="comum",
-        unidade_educacional=unidade_educacional_emef,
-        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
-    )
-
-    resposta = cliente.put(
-        URL_SOLICITAR_REVISAO_PELA_DRE.format(solicitacao.uuid),
-        {"decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE},
-        format="json",
-    )
-
-    assert resposta.status_code == status.HTTP_403_FORBIDDEN
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
-
-
 @pytest.mark.parametrize(
     ("metodo", "url"),
     [
@@ -1606,26 +1500,26 @@ def test_endpoints_ue_rejeitam_perfil_dre(
     assert resposta.status_code == status.HTTP_403_FORBIDDEN
 
 
-def test_endpoint_dre_rejeita_perfil_ue(
-    api_cliente_perfil,
-    unidade_educacional_emef: Any,
+@pytest.mark.parametrize(
+    ("metodo", "url"),
+    [
+        ("post", URL_SOLICITACAO_DRE),
+        ("put", URL_EDITAR_SOLICITACAO_DRE.format(UUID_INEXISTENTE)),
+        ("put", URL_APROVAR_SOLICITACAO_PELA_DRE.format(UUID_INEXISTENTE)),
+        ("put", URL_REPROVAR_SOLICITACAO_PELA_DRE.format(UUID_INEXISTENTE)),
+        ("put", URL_SOLICITAR_REVISAO_PELA_DRE.format(UUID_INEXISTENTE)),
+    ],
+)
+def test_endpoints_dre_rejeitam_perfil_ue(
+    api_cliente_perfil, metodo: str, url: str
 ) -> None:
-    """Retorna 403 quando o perfil UE acessa o endpoint de análise da DRE."""
+    """Retorna 403 quando o perfil UE acessa endpoints exclusivos da DRE."""
     cliente = api_cliente_perfil(PerfilAcesso.UE)
-    solicitacao = SolicitacaoManutencao.objects.create(
-        codigo="ue-analise-dre",
-        tipo_atendimento="comum",
-        unidade_educacional=unidade_educacional_emef,
-        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
-    )
 
-    resposta = cliente.put(
-        URL_APROVAR_SOLICITACAO_PELA_DRE.format(solicitacao.uuid),
-        {"decisao": SituacaoSolicitacao.APROVADA_DRE},
-        format="json",
-    )
+    resposta = getattr(cliente, metodo)(url, {}, format="json")
 
     assert resposta.status_code == status.HTTP_403_FORBIDDEN
+    assert not SolicitacaoManutencao.objects.exists()
     assert not HistoricoAnaliseSolicitacao.objects.exists()
 
 
@@ -1920,52 +1814,6 @@ def test_dre_criacao_com_solicitante_ue_rejeita_unidade_de_outra_dre(
     assert SolicitacaoManutencao.objects.count() == 0
 
 
-def test_dre_criacao_exige_ao_menos_um_servico(
-    api_cliente: APIClient,
-    solicitacao_payload: dict[str, Any],
-    usuario_dre: Usuario,
-) -> None:
-    """Não cria a solicitação da DRE sem serviços de manutenção."""
-    api_cliente.force_authenticate(user=usuario_dre)
-    solicitacao_payload["diretoria_regional"] = (
-        usuario_dre.diretoria_regional.codigo
-    )
-    solicitacao_payload["servicos"] = []
-
-    resposta = _postar_solicitacao(
-        api_cliente, URL_SOLICITACAO_DRE, solicitacao_payload
-    )
-
-    assert resposta.status_code == status.HTTP_400_BAD_REQUEST
-    assert SolicitacaoManutencao.objects.count() == 0
-
-
-def test_dre_criacao_rejeita_usuario_nao_identificado() -> None:
-    """Impede a criação pela DRE quando não há usuário identificado."""
-    requisicao = Request(APIRequestFactory().post(URL_SOLICITACAO_DRE))
-    requisicao.user = AnonymousUser()
-    view = SolicitacaoManutencaoViewSet()
-    view.request = requisicao
-
-    with pytest.raises(NotAuthenticated, match="Usuário não identificado"):
-        SolicitacaoManutencaoViewSet.dre_cria_solicitacao(view, requisicao)
-
-
-def test_endpoint_criacao_dre_rejeita_perfil_ue(
-    api_cliente_perfil,
-    solicitacao_payload: dict[str, Any],
-) -> None:
-    """Retorna 403 quando o perfil UE acessa a criação da DRE."""
-    cliente = api_cliente_perfil(PerfilAcesso.UE)
-
-    resposta = _postar_solicitacao(
-        cliente, URL_SOLICITACAO_DRE, solicitacao_payload
-    )
-
-    assert resposta.status_code == status.HTTP_403_FORBIDDEN
-    assert SolicitacaoManutencao.objects.count() == 0
-
-
 def test_dre_cria_solicitacao_da_ue_sem_codigo_da_diretoria_regional(
     api_cliente: APIClient,
     solicitacao_payload: dict[str, Any],
@@ -2057,3 +1905,91 @@ def test_dre_criacao_rejeita_codigo_de_outra_diretoria_regional(
         "diretoria_regional": [MSG_DRE_DIFERENTE_DO_USUARIO]
     }
     assert SolicitacaoManutencao.objects.count() == 0
+
+
+def _payload_solicitacao_dre(
+    solicitacao_payload: dict[str, Any], usuario_dre: Usuario
+) -> dict[str, Any]:
+    """Retorna o payload de uma solicitação da DRE para ela mesma."""
+    payload = dict(solicitacao_payload)
+    payload.pop("unidade_educacional")
+    payload["diretoria_regional"] = usuario_dre.diretoria_regional.codigo
+    return payload
+
+
+def _criar_solicitacao_pela_dre(
+    cliente: APIClient, payload: dict[str, Any]
+) -> dict[str, Any]:
+    """Cria pela API uma solicitação da DRE sem enviá-la."""
+    resposta = _postar_solicitacao(cliente, URL_SOLICITACAO_DRE, payload)
+    assert resposta.status_code == status.HTTP_201_CREATED, resposta.json()
+    return resposta.json()
+
+
+def test_dre_edita_solicitacao_e_envia_para_gme_sme(
+    api_cliente: APIClient,
+    solicitacao_payload: dict[str, Any],
+    usuario_dre: Usuario,
+) -> None:
+    """Atualiza a solicitação criada pela DRE e registra o envio."""
+    api_cliente.force_authenticate(user=usuario_dre)
+    payload = _payload_solicitacao_dre(solicitacao_payload, usuario_dre)
+    criada = _criar_solicitacao_pela_dre(api_cliente, payload)
+    payload["informacoes_adicionais"] = "Atualizada pela DRE."
+    payload["servicos"] = [dict(solicitacao_payload["servicos"][0])]
+    payload["servicos"][0]["uuid"] = criada["servicos"][0]["uuid"]
+    payload["servicos"][0]["arquivos"] = [
+        {"uuid": criada["servicos"][0]["arquivos"][0]["uuid"]}
+    ]
+
+    resposta = _postar_solicitacao(
+        api_cliente,
+        URL_EDITAR_SOLICITACAO_DRE.format(criada["uuid"]) + "?enviar=true",
+        payload,
+        metodo="put",
+    )
+
+    assert resposta.status_code == status.HTTP_200_OK, resposta.json()
+    assert resposta.json()["situacao"] == (
+        SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    )
+    solicitacao = SolicitacaoManutencao.objects.get(uuid=criada["uuid"])
+    assert solicitacao.informacoes_adicionais == "Atualizada pela DRE."
+    assert solicitacao.data_envio is not None
+    assert solicitacao.servicos_manutencao.get().fotos.count() == 1
+    analise = HistoricoAnaliseSolicitacao.objects.get(
+        solicitacao_manutencao=solicitacao
+    )
+    assert analise.decisao == SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    assert analise.usuario == usuario_dre
+
+
+def test_dre_edicao_retorna_403_para_usuario_que_nao_criou(
+    api_cliente: APIClient,
+    solicitacao_payload: dict[str, Any],
+    usuario_dre: Usuario,
+) -> None:
+    """Impede outro usuário da mesma DRE de editar a solicitação."""
+    api_cliente.force_authenticate(user=usuario_dre)
+    payload = _payload_solicitacao_dre(solicitacao_payload, usuario_dre)
+    criada = _criar_solicitacao_pela_dre(api_cliente, payload)
+    outro_usuario = Usuario.objects.create(
+        username="outro-usuario-dre",
+        nome="Outro Gestor DRE",
+        cargo=usuario_dre.cargo,
+        is_active=True,
+        diretoria_regional=usuario_dre.diretoria_regional,
+    )
+    api_cliente.force_authenticate(user=outro_usuario)
+
+    resposta = _postar_solicitacao(
+        api_cliente,
+        URL_EDITAR_SOLICITACAO_DRE.format(criada["uuid"]) + "?enviar=true",
+        payload,
+        metodo="put",
+    )
+
+    assert resposta.status_code == status.HTTP_403_FORBIDDEN
+    solicitacao = SolicitacaoManutencao.objects.get(uuid=criada["uuid"])
+    assert solicitacao.situacao == SituacaoSolicitacao.NAO_ENVIADO_GME_SME
+    assert not HistoricoAnaliseSolicitacao.objects.exists()

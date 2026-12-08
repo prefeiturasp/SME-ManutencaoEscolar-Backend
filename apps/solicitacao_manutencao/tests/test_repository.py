@@ -149,6 +149,12 @@ def test_consulta_solicitacoes_detalhadas_com_dicionarios(
         "solicitante": "ue",
         "data_envio": None,
         "fase": "solicitacao",
+        "criado_por_nome": usuario_ue.nome,
+        "criado_por_username": usuario_ue.username,
+        "atualizado_por_nome": None,
+        "atualizado_por_username": None,
+        "criado_em": solicitacao.criado_em,
+        "atualizado_em": solicitacao.atualizado_em,
     }
 
 
