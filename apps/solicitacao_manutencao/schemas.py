@@ -232,6 +232,12 @@ _SOLICITACAO_DETALHE_EXEMPLO: dict[str, Any] = {
             ],
         }
     ],
+    "criado_por_nome": "João Souza",
+    "criado_por_username": "7654321",
+    "atualizado_por_nome": "João Souza",
+    "atualizado_por_username": "7654321",
+    "criado_em": "2026-10-20T14:30:00-03:00",
+    "atualizado_em": "2026-10-20T14:31:00-03:00",
 }
 
 _SOLICITACAO_DETALHE_REVISAO_UE_EXEMPLO: dict[str, Any] = {

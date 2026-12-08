@@ -9,6 +9,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import NotAuthenticated
+from rest_framework.fields import DateTimeField
 from rest_framework.request import Request
 from rest_framework.test import (
     APIClient,
@@ -646,7 +647,43 @@ def test_busca_solicitacao_por_uuid(
         "data_envio": None,
         "fase": "solicitacao",
         "servicos": [],
+        "criado_por_nome": usuario_ue.nome,
+        "criado_por_username": usuario_ue.username,
+        "atualizado_por_nome": None,
+        "atualizado_por_username": None,
+        "criado_em": DateTimeField().to_representation(solicitacao.criado_em),
+        "atualizado_em": DateTimeField().to_representation(
+            solicitacao.atualizado_em
+        ),
     }
+
+
+def test_detalhe_retorna_usuario_que_atualizou_a_solicitacao(
+    api_cliente_ue: APIClient,
+    unidade_educacional_emef: Any,
+    usuario_ue: Usuario,
+    usuario_ativo: Usuario,
+    historico_responsavel: HistoricoResponsavel,
+) -> None:
+    """Inclui o nome de quem atualizou a solicitação por último."""
+    usuario_ue.username = historico_responsavel.responsavel.registro_funcional
+    usuario_ue.save(update_fields=["username"])
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="0000011",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        criado_por=usuario_ue,
+        atualizado_por=usuario_ativo,
+    )
+
+    resposta = api_cliente_ue.get(URL_SOLICITACAO.format(solicitacao.uuid))
+
+    assert resposta.status_code == status.HTTP_200_OK
+    dados = resposta.json()
+    assert dados["criado_por_nome"] == usuario_ue.nome
+    assert dados["criado_por_username"] == usuario_ue.username
+    assert dados["atualizado_por_nome"] == usuario_ativo.nome
+    assert dados["atualizado_por_username"] == usuario_ativo.username
 
 
 def test_ue_recebe_dados_da_ultima_analise_no_detalhe(

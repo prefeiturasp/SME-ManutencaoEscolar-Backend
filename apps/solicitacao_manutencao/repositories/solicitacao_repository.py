@@ -65,12 +65,20 @@ class SolicitacaoManutencaoBaseRepository:
             "id",
             "informacoes_adicionais",
             "unidade_educacional_id",
+            "criado_em",
+            "atualizado_em",
         )
         return cast(
             dict[str, Any] | None,
             self.listar_por_usuario(usuario)
             .filter(uuid=uuid)
-            .values(*campos)
+            .values(
+                *campos,
+                criado_por_nome=F("criado_por__nome"),
+                criado_por_username=F("criado_por__username"),
+                atualizado_por_nome=F("atualizado_por__nome"),
+                atualizado_por_username=F("atualizado_por__username"),
+            )
             .first(),
         )
 
