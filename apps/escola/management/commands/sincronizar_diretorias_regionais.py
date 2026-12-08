@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import httpx
 from django.core.management.base import BaseCommand, CommandError
-from sme_sidecar_sdk import CircuitOpenError, build_http_client, get_logger
+from sme_sidecar_sdk import CircuitOpenError, get_logger
 
+from apps.core.sidecar.eol_client import get_eol_http_client
 from apps.escola.models import DiretoriaRegional as Dre
 from config.settings import SME_API_EOL_TOKEN, SME_API_EOL_URL
 
@@ -34,10 +35,7 @@ class Command(BaseCommand):
         }
 
         try:
-            with build_http_client(
-                "sme-api-eol",
-                base_url=base_url,
-            ) as client:
+            with get_eol_http_client() as client:
                 response = client.get(
                     "/abrangencia/nome-abreviacao-dres",
                     headers=headers,

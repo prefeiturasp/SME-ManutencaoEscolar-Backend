@@ -3,21 +3,37 @@ COMPOSE_FILE = docker-compose-dev.yml
 DC = docker compose -f $(COMPOSE_FILE)
 EXEC = $(DC) exec $(CONTAINER)
 
-.PHONY: help makemigrations migrate createsuperuser shell startapp test coverage lint format typecheck precommit docs bash
+.PHONY: help up up-dev up-observabilidade down-observabilidade logs-observabilidade status-observabilidade restart-observabilidade down build build-sem-cache logs restart makemigrations migrate shell create-app test coverage lint format typecheck docs gerar-docs bash terminal clean
 
 help: ## Mostra esta mensagem de ajuda com os comandos disponíveis
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-24s\033[0m %s\n", $$1, $$2}'
 
 # ==========================================
 # Comandos do Docker
 # ==========================================
-up: ## Inicializa os containers em segundo plano (background)
+up: ## Inicializa todos os serviços, incluindo a stack de observabilidade, em segundo plano
 	$(DC) up -d
 
-up-dev: ## Sobe apenas backend e postgres (útil para desenvolvimento rápido)
+up-dev: ## Sobe backend, postgres, MinIO e inicialização dos buckets
 	$(DC) up backend postgres minio minio-init
 
-down: ## Para e remove todos os containers, redes e volumes locais
+up-observabilidade: ## Sobe backend, dependências e toda a stack de observabilidade
+	$(DC) up -d backend postgres minio minio-init elasticsearch kibana apm-server rabbitmq logstash
+
+down-observabilidade: ## Para e remove somente os containers de observabilidade, preservando os volumes
+	$(DC) stop elasticsearch kibana apm-server rabbitmq logstash
+	$(DC) rm -f elasticsearch kibana apm-server rabbitmq logstash
+
+logs-observabilidade: ## Acompanha os logs da stack de observabilidade
+	$(DC) logs -f elasticsearch kibana apm-server rabbitmq logstash
+
+status-observabilidade: ## Exibe o status da stack de observabilidade
+	$(DC) ps elasticsearch kibana apm-server rabbitmq logstash
+
+restart-observabilidade: ## Reinicia os serviços de observabilidade
+	$(DC) restart elasticsearch kibana apm-server rabbitmq logstash
+
+down: ## Para e remove todos os containers, redes e volumes locais (sem apagar volumes nomeados)
 	$(DC) down
 
 build: ## Reconstrói as imagens do Docker (necessário após alterar pacotes/requirements)
@@ -29,10 +45,10 @@ build-sem-cache: ## Reconstrói as imagens do Docker (necessário após alterar 
 logs: ## Visualiza os logs dos containers em tempo real
 	$(DC) logs -f
 
-restart: ## Reinicia todos os serviços do docker-compose
+restart: ## Reinicia todos os serviços do ambiente principal
 	$(DC) restart
 
-status: ## Exibe o status atual de execução dos containers
+status: ## Exibe o status atual de execução dos serviços do ambiente principal
 	$(DC) ps
 
 # ==========================================

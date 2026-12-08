@@ -29,10 +29,11 @@ from typing import Any
 import httpx
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
-from sme_sidecar_sdk import CircuitOpenError, build_http_client, get_logger
+from sme_sidecar_sdk import CircuitOpenError, get_logger
 
 from apps.core.constants import ENDPOINT_DADOS_PARA_COMAPRE
 from apps.core.exceptions import TelefoneInvalidoError
+from apps.core.sidecar.eol_client import get_eol_http_client
 from apps.core.validacoes import validar_telefone
 from apps.escola.constants import (
     ENDPOINT_OBTER_FUNCIONARIOS_POR_CARGO,
@@ -309,10 +310,7 @@ class Command(BaseCommand):
         )
 
         try:
-            with build_http_client(
-                "sme-api-eol",
-                base_url=base_url,
-            ) as client:
+            with get_eol_http_client() as client:
                 response = client.get(
                     endpoint,
                     headers=headers,
@@ -512,10 +510,7 @@ class Command(BaseCommand):
         )
 
         try:
-            with build_http_client(
-                "sme-api-eol",
-                base_url=base_url,
-            ) as client:
+            with get_eol_http_client() as client:
                 response = client.get(
                     endpoint,
                     headers=headers,

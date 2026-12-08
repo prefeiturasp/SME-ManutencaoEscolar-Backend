@@ -1,12 +1,14 @@
 """Testes dos serviços de solicitações de manutenção."""
 
 from typing import Any
+from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 
+from apps.core.exceptions import AnexoArquivoError
 from apps.core.services.anexo_service import AnexoService
 from apps.escola.models import (
     DiretoriaRegional,
@@ -827,3 +829,144 @@ def test_dre_criacao_rejeita_diretoria_regional_diferente_do_usuario(
         "diretoria_regional": [MSG_DRE_DIFERENTE_DO_USUARIO]
     }
     assert SolicitacaoManutencao.objects.count() == 0
+
+
+def test_deletar_registra_e_propaga_erro_inesperado(
+    usuario_ativo: Usuario,
+) -> None:
+    """Registra no log e propaga falhas inesperadas ao excluir."""
+    repository = Mock()
+    repository.deletar.side_effect = RuntimeError("falha no banco")
+    service = SolicitacaoManutencaoUeService(repository=repository)
+    solicitacao = {
+        "id": 123,
+        "codigo": "0000123",
+        "situacao": SituacaoSolicitacao.NAO_ENVIADO_DRE,
+    }
+
+    with pytest.raises(RuntimeError, match="falha no banco"):
+        service.deletar(solicitacao, usuario_ativo)
+
+    repository.deletar.assert_called_once_with(123, usuario_ativo)
+
+
+def test_criar_propaga_erro_inesperado(
+    usuario_ativo: Usuario,
+) -> None:
+    """Propaga falhas inesperadas durante a criação."""
+    service = SolicitacaoManutencaoUeService()
+    service.repository.obter_ultimo_codigo = Mock(return_value={"codigo": "1"})
+    service.repository.criar = Mock(
+        side_effect=RuntimeError("erro inesperado")
+    )
+
+    with pytest.raises(RuntimeError, match="erro inesperado"):
+        service.criar(
+            {
+                "tipo_atendimento": "comum",
+                "servicos": [],
+            },
+            usuario_ativo,
+        )
+
+
+def test_atualizar_propaga_erro_inesperado(
+    usuario_ativo: Usuario,
+) -> None:
+    """Propaga falhas inesperadas durante a atualização."""
+    service = SolicitacaoManutencaoUeService()
+    service.repository.atualizar = Mock(
+        side_effect=RuntimeError("erro ao atualizar")
+    )
+
+    with pytest.raises(RuntimeError, match="erro ao atualizar"):
+        service.atualizar(
+            {
+                "id": 456,
+                "codigo": "0000456",
+                "situacao": SituacaoSolicitacao.NAO_ENVIADO_DRE,
+            },
+            {"informacoes_adicionais": "alteração"},
+            usuario_ativo,
+        )
+
+
+def test_registrar_analise_propaga_erro_inesperado(
+    usuario_ativo: Usuario,
+) -> None:
+    """Propaga falhas inesperadas ao registrar uma análise da DRE."""
+    dre_repository = Mock()
+    dre_repository.registrar_analise.side_effect = RuntimeError(
+        "erro ao analisar"
+    )
+    service = SolicitacaoManutencaoUeService(dre_repository=dre_repository)
+
+    with pytest.raises(RuntimeError, match="erro ao analisar"):
+        service._registrar_analise_pela_dre(
+            {"id": 1, "codigo": "0000001"},
+            {"observacoes": "análise"},
+            usuario_ativo,
+            "Análise {codigo}",
+        )
+
+
+def test_consultar_detalhes_propaga_erro_inesperado() -> None:
+    """Propaga falhas inesperadas ao consultar detalhes da solicitação."""
+    repository = Mock()
+    repository.get_detalhes_solicitacao.side_effect = RuntimeError(
+        "falha na consulta"
+    )
+    service = SolicitacaoManutencaoService(repository=repository)
+
+    with pytest.raises(RuntimeError, match="falha na consulta"):
+        service.get_detalhes_solicitacao(None, "uuid-inexistente")
+
+    repository.get_detalhes_solicitacao.assert_called_once_with(
+        None, "uuid-inexistente"
+    )
+
+
+def test_criar_propaga_erro_de_anexo(
+    usuario_ativo: Usuario,
+) -> None:
+    """Não encapsula erros de validação de anexos durante a criação."""
+    service = SolicitacaoManutencaoUeService()
+    service.anexo_service.validar_e_preparar_anexo = Mock(
+        side_effect=AnexoArquivoError("Arquivo inválido", "anexo inválido")
+    )
+    arquivo = SimpleUploadedFile("arquivo.jpg", b"conteudo", "image/jpeg")
+
+    with pytest.raises(AnexoArquivoError, match="anexo inválido"):
+        service.criar(
+            {
+                "tipo_atendimento": "comum",
+                "servicos": [
+                    {
+                        "servico_especifico": "Reparo",
+                        "local_reparo": "Sala",
+                        "descricao": "Descrição",
+                        "arquivos": [{"arquivo": arquivo}],
+                    }
+                ],
+            },
+            usuario_ativo,
+        )
+
+
+def test_registrar_analise_propaga_erro_de_anexo(
+    usuario_ativo: Usuario,
+) -> None:
+    """Não encapsula erros de anexo ao registrar análise da DRE."""
+    dre_repository = Mock()
+    dre_repository.registrar_analise.side_effect = AnexoArquivoError(
+        "Arquivo inválido", "anexo inválido"
+    )
+    service = SolicitacaoManutencaoUeService(dre_repository=dre_repository)
+
+    with pytest.raises(AnexoArquivoError, match="anexo inválido"):
+        service._registrar_analise_pela_dre(
+            {"id": 1, "codigo": "0000001"},
+            {"observacoes": "análise"},
+            usuario_ativo,
+            "Análise {codigo}",
+        )
