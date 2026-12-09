@@ -1964,12 +1964,12 @@ def test_dre_edita_solicitacao_e_envia_para_gme_sme(
     assert analise.usuario == usuario_dre
 
 
-def test_dre_edicao_retorna_403_para_usuario_que_nao_criou(
+def test_dre_edicao_permite_outro_usuario_da_mesma_dre(
     api_cliente: APIClient,
     solicitacao_payload: dict[str, Any],
     usuario_dre: Usuario,
 ) -> None:
-    """Impede outro usuário da mesma DRE de editar a solicitação."""
+    """Permite que outro usuário da mesma DRE edite a solicitação."""
     api_cliente.force_authenticate(user=usuario_dre)
     payload = _payload_solicitacao_dre(solicitacao_payload, usuario_dre)
     criada = _criar_solicitacao_pela_dre(api_cliente, payload)
@@ -1989,7 +1989,9 @@ def test_dre_edicao_retorna_403_para_usuario_que_nao_criou(
         metodo="put",
     )
 
-    assert resposta.status_code == status.HTTP_403_FORBIDDEN
+    assert resposta.status_code == status.HTTP_200_OK
     solicitacao = SolicitacaoManutencao.objects.get(uuid=criada["uuid"])
-    assert solicitacao.situacao == SituacaoSolicitacao.NAO_ENVIADO_GME_SME
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert solicitacao.situacao == (
+        SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    )
+    assert HistoricoAnaliseSolicitacao.objects.count() == 1

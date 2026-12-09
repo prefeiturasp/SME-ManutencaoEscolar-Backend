@@ -16,7 +16,7 @@ from apps.escola.models import (
 )
 from apps.solicitacao_manutencao.constants import (
     MSG_DRE_DIFERENTE_DO_USUARIO,
-    MSG_EDICAO_PERMITIDA_APENAS_AO_CRIADOR,
+    MSG_EDICAO_PERMITIDA_APENAS_A_MESMA_DRE,
     MSG_SOLICITACAO_APROVADA_DRE,
     MSG_SOLICITACAO_REPROVADA_DRE,
     MSG_SOLICITACAO_REVISAO_DRE,
@@ -963,18 +963,93 @@ def test_dre_edicao_altera_solicitante_para_dre_e_remove_unidade(
     assert atualizada.servidor_responsavel_ue is None
 
 
-def test_dre_edicao_rejeita_usuario_que_nao_criou_a_solicitacao(
+def test_dre_edicao_permite_outro_usuario_da_mesma_dre(
     usuario_dre: Usuario,
 ) -> None:
-    """Impede que outro usuário da DRE edite a solicitação."""
+    """Permite que outro usuário da mesma DRE edite a solicitação."""
     solicitacao = _criar_solicitacao_dre(usuario_dre)
     outro_usuario = _outro_usuario_dre(usuario_dre)
+    dados = _dados_solicitacao_dre(outro_usuario)
+    dados["informacoes_adicionais"] = "Editada por outro usuário da DRE."
+
+    SolicitacaoManutencaoDreService().atualizar(
+        solicitacao, dados, outro_usuario
+    )
+
+    atualizada = SolicitacaoManutencao.objects.get(pk=solicitacao["id"])
+    assert atualizada.informacoes_adicionais == (
+        "Editada por outro usuário da DRE."
+    )
+
+
+def test_dre_edicao_permite_solicitacao_da_dre_pela_unidade_educacional(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_dre: Usuario,
+) -> None:
+    """Permite editar quando a DRE vem da unidade educacional."""
+    criada = SolicitacaoManutencao.objects.create(
+        codigo="SOL-DRE-UE",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        situacao=SituacaoSolicitacao.NAO_ENVIADO_GME_SME,
+        criado_por=_outro_usuario_dre(usuario_dre),
+    )
+    solicitacao = {"id": criada.id, "situacao": criada.situacao}
+
+    SolicitacaoManutencaoDreService().atualizar(
+        solicitacao, _dados_solicitacao_dre(usuario_dre), usuario_dre
+    )
+
+    atualizada = SolicitacaoManutencao.objects.get(pk=criada.id)
+    assert atualizada.diretoria_regional == usuario_dre.diretoria_regional
+
+
+def test_dre_edicao_rejeita_usuario_de_outra_dre(
+    usuario_dre: Usuario,
+) -> None:
+    """Impede que um usuário de outra DRE edite a solicitação."""
+    solicitacao = _criar_solicitacao_dre(usuario_dre)
+    usuario_outra_dre = Usuario.objects.create(
+        username="usuario-outra-dre",
+        nome="Gestor Outra DRE",
+        cargo=usuario_dre.cargo,
+        is_active=True,
+        diretoria_regional=DiretoriaRegional.objects.create(
+            codigo="DRE98", nome="Outra DRE", abreviacao="OUT"
+        ),
+    )
 
     with pytest.raises(
-        PermissionDenied, match=MSG_EDICAO_PERMITIDA_APENAS_AO_CRIADOR
+        PermissionDenied, match=MSG_EDICAO_PERMITIDA_APENAS_A_MESMA_DRE
     ):
         SolicitacaoManutencaoDreService().atualizar(
-            solicitacao, _dados_solicitacao_dre(outro_usuario), outro_usuario
+            solicitacao,
+            _dados_solicitacao_dre(usuario_outra_dre),
+            usuario_outra_dre,
+        )
+
+    assert not HistoricoAnaliseSolicitacao.objects.exists()
+
+
+def test_dre_edicao_rejeita_solicitacao_nao_criada_por_usuario_dre(
+    usuario_dre: Usuario,
+    usuario_ue: Usuario,
+) -> None:
+    """Impede editar a solicitação criada por usuário de outro perfil."""
+    criada = SolicitacaoManutencao.objects.create(
+        codigo="SOL-UE-DRE",
+        tipo_atendimento="comum",
+        diretoria_regional=usuario_dre.diretoria_regional,
+        situacao=SituacaoSolicitacao.NAO_ENVIADO_GME_SME,
+        criado_por=usuario_ue,
+    )
+    solicitacao = {"id": criada.id, "situacao": criada.situacao}
+
+    with pytest.raises(
+        PermissionDenied, match=MSG_EDICAO_PERMITIDA_APENAS_A_MESMA_DRE
+    ):
+        SolicitacaoManutencaoDreService().atualizar(
+            solicitacao, _dados_solicitacao_dre(usuario_dre), usuario_dre
         )
 
     assert not HistoricoAnaliseSolicitacao.objects.exists()
