@@ -66,6 +66,12 @@ def _dados_envio(diretoria_id: int, usuario_id: int) -> dict[str, Any]:
     }
 
 
+def _envelope_envio(diretoria_id: int, usuario_id: int) -> dict[str, Any]:
+    return _envelope(
+        "solicitacao.enviada_para_dre", _dados_envio(diretoria_id, usuario_id)
+    )
+
+
 def _post(
     cliente: Client,
     envelope: dict[str, Any],
@@ -196,37 +202,33 @@ def test_task_nao_repete_quando_o_receptor_rejeita_com_4xx(
 # --- publicação -----------------------------------------------------------
 
 
+@pytest.mark.parametrize(
+    ("evento", "nome"),
+    [
+        (
+            EventoWebhook.SOLICITACAO_APROVADA_PELA_DRE,
+            "solicitacao.aprovada_pela_dre",
+        ),
+        (
+            EventoWebhook.SOLICITACAO_REPROVADA_PELA_DRE,
+            "solicitacao.reprovada_pela_dre",
+        ),
+    ],
+)
 def test_publicar_agenda_o_envio_do_evento(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, evento: EventoWebhook, nome: str
 ) -> None:
     """Agenda a task com o envelope e devolve o ID do evento."""
     delay = MagicMock()
     monkeypatch.setattr(enviar_webhook_notificacao_task, "delay", delay)
 
-    evento_id = WebhookNotificacaoService.publicar(
-        EventoWebhook.SOLICITACAO_APROVADA_PELA_DRE, {"codigo": "1"}
-    )
+    evento_id = WebhookNotificacaoService.publicar(evento, {"codigo": "1"})
 
     envelope = delay.call_args.args[0]
     assert envelope["id"] == evento_id
-    assert envelope["evento"] == "solicitacao.aprovada_pela_dre"
+    assert envelope["evento"] == nome
     assert envelope["dados"] == {"codigo": "1"}
     assert envelope["criado_em"]
-
-
-def test_publicar_agenda_o_evento_de_reprovacao(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Agenda a task com o envelope do evento de reprovação."""
-    delay = MagicMock()
-    monkeypatch.setattr(enviar_webhook_notificacao_task, "delay", delay)
-
-    WebhookNotificacaoService.publicar(
-        EventoWebhook.SOLICITACAO_REPROVADA_PELA_DRE, {"codigo": "1"}
-    )
-
-    envelope = delay.call_args.args[0]
-    assert envelope["evento"] == "solicitacao.reprovada_pela_dre"
 
 
 def test_processar_encaminha_a_reprovacao_ao_servico_de_notificacoes() -> None:
@@ -261,9 +263,8 @@ def test_endpoint_cria_notificacao_para_os_usuarios_dre(
     usuario_dre: Usuario, usuario_ue: Usuario
 ) -> None:
     """Valida a assinatura, processa o evento e responde 202."""
-    envelope = _envelope(
-        "solicitacao.enviada_para_dre",
-        _dados_envio(usuario_dre.diretoria_regional_id, usuario_ue.id),
+    envelope = _envelope_envio(
+        usuario_dre.diretoria_regional_id, usuario_ue.id
     )
 
     resposta = _post(Client(), envelope)
@@ -280,9 +281,8 @@ def test_endpoint_nao_duplica_a_reentrega_do_evento(
     usuario_dre: Usuario, usuario_ue: Usuario
 ) -> None:
     """Reentregas do mesmo evento não criam outra notificação."""
-    envelope = _envelope(
-        "solicitacao.enviada_para_dre",
-        _dados_envio(usuario_dre.diretoria_regional_id, usuario_ue.id),
+    envelope = _envelope_envio(
+        usuario_dre.diretoria_regional_id, usuario_ue.id
     )
 
     assert _post(Client(), envelope).status_code == 202
@@ -305,9 +305,8 @@ def test_endpoint_rejeita_assinatura_invalida(
     usuario_dre: Usuario, ajuste: dict[str, str]
 ) -> None:
     """Responde 401 e não cria notificações sem assinatura válida."""
-    envelope = _envelope(
-        "solicitacao.enviada_para_dre",
-        _dados_envio(usuario_dre.diretoria_regional_id, usuario_dre.id),
+    envelope = _envelope_envio(
+        usuario_dre.diretoria_regional_id, usuario_dre.id
     )
 
     resposta = _post(Client(), envelope, **ajuste)
@@ -346,7 +345,24 @@ def test_endpoint_rejeita_evento_invalido(envelope: dict[str, Any]) -> None:
 
 
 @pytest.mark.django_db
-def test_aprovacao_pela_dre_notifica_o_usuario_ue_pelo_webhook(
+@pytest.mark.parametrize(
+    ("acao", "decisao", "evento", "situacao"),
+    [
+        (
+            "aprovar",
+            SituacaoSolicitacao.APROVADA_DRE,
+            "solicitacao.aprovada_pela_dre",
+            "Aprovada (DRE)",
+        ),
+        (
+            "reprovar",
+            SituacaoSolicitacao.REPROVADA_DRE,
+            "solicitacao.reprovada_pela_dre",
+            "Reprovada (DRE)",
+        ),
+    ],
+)
+def test_analise_da_dre_notifica_o_usuario_ue_pelo_webhook(
     monkeypatch: pytest.MonkeyPatch,
     unidade_educacional_emef: Unidadeeducacional,
     cargo_perfil_diretor: CargoEOL,
@@ -354,8 +370,12 @@ def test_aprovacao_pela_dre_notifica_o_usuario_ue_pelo_webhook(
     usuario_dre: Usuario,
     django_capture_on_commit_callbacks: Callable[..., Any],
     webhook_http: list[dict[str, Any]],
+    acao: str,
+    decisao: str,
+    evento: str,
+    situacao: str,
 ) -> None:
-    """A aprovação publica o evento e o receptor cria a notificação da UE."""
+    """A análise publica o evento e o receptor cria a notificação da UE."""
     responsavel = ResponsavelUnidade.objects.create(
         registro_funcional=usuario_ue.username, nome=usuario_ue.nome
     )
@@ -392,103 +412,24 @@ def test_aprovacao_pela_dre_notifica_o_usuario_ue_pelo_webhook(
     monkeypatch.setattr(requests, "post", _encaminhar)
 
     with django_capture_on_commit_callbacks(execute=True):
-        SolicitacaoManutencaoUeService().aprovar(
+        getattr(SolicitacaoManutencaoUeService(), acao)(
             {
                 "id": solicitacao.id,
                 "codigo": solicitacao.codigo,
                 "situacao": solicitacao.situacao,
             },
-            {
-                "decisao": SituacaoSolicitacao.APROVADA_DRE,
-                "observacoes": "Ok.",
-            },
+            {"decisao": decisao, "observacoes": "Ok."},
             usuario_dre,
         )
 
     eventos = [
         json.loads(chamada["data"])["evento"] for chamada in webhook_http
     ]
-    assert eventos == ["solicitacao.aprovada_pela_dre"]
+    assert eventos == [evento]
     notificacao = Notificacao.objects.get(destinatario=usuario_ue)
     assert notificacao.titulo == (
         f"Usuário {usuario_dre.nome} RF {usuario_dre.registro_funcional} "
-        "alterou a manutenção n° 0000009 para a situação "
-        '"Aprovada (DRE)".'
-    )
-    assert str(notificacao.solicitacao_manutencao_uuid) == str(
-        solicitacao.uuid
-    )
-
-
-@pytest.mark.django_db
-def test_reprovacao_pela_dre_notifica_o_usuario_ue_pelo_webhook(
-    monkeypatch: pytest.MonkeyPatch,
-    unidade_educacional_emef: Unidadeeducacional,
-    cargo_perfil_diretor: CargoEOL,
-    usuario_ue: Usuario,
-    usuario_dre: Usuario,
-    django_capture_on_commit_callbacks: Callable[..., Any],
-    webhook_http: list[dict[str, Any]],
-) -> None:
-    """A reprovação publica o evento e o receptor cria a notificação da UE."""
-    responsavel = ResponsavelUnidade.objects.create(
-        registro_funcional=usuario_ue.username, nome=usuario_ue.nome
-    )
-    HistoricoResponsavel.objects.create(
-        responsavel=responsavel,
-        unidade_educacional=unidade_educacional_emef,
-        cargo=cargo_perfil_diretor,
-        ativo=True,
-    )
-    solicitacao = SolicitacaoManutencao.objects.create(
-        codigo="0000009",
-        tipo_atendimento="urgente",
-        unidade_educacional=unidade_educacional_emef,
-        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
-        data_envio=timezone.now(),
-        criado_por=usuario_ue,
-    )
-    cliente = Client()
-
-    def _encaminhar(url: str, **kwargs: Any) -> requests.Response:
-        webhook_http.append({"url": url, **kwargs})
-        cabecalhos = kwargs["headers"]
-        resposta = cliente.post(
-            URL,
-            data=kwargs["data"],
-            content_type="application/json",
-            HTTP_X_WEBHOOK_TIMESTAMP=cabecalhos[CABECALHO_TIMESTAMP],
-            HTTP_X_WEBHOOK_SIGNATURE=cabecalhos[CABECALHO_ASSINATURA],
-        )
-        retorno = requests.Response()
-        retorno.status_code = resposta.status_code
-        return retorno
-
-    monkeypatch.setattr(requests, "post", _encaminhar)
-
-    with django_capture_on_commit_callbacks(execute=True):
-        SolicitacaoManutencaoUeService().reprovar(
-            {
-                "id": solicitacao.id,
-                "codigo": solicitacao.codigo,
-                "situacao": solicitacao.situacao,
-            },
-            {
-                "decisao": SituacaoSolicitacao.REPROVADA_DRE,
-                "observacoes": "Ok.",
-            },
-            usuario_dre,
-        )
-
-    eventos = [
-        json.loads(chamada["data"])["evento"] for chamada in webhook_http
-    ]
-    assert eventos == ["solicitacao.reprovada_pela_dre"]
-    notificacao = Notificacao.objects.get(destinatario=usuario_ue)
-    assert notificacao.titulo == (
-        f"Usuário {usuario_dre.nome} RF {usuario_dre.registro_funcional} "
-        "alterou a manutenção n° 0000009 para a situação "
-        '"Reprovada (DRE)".'
+        f'alterou a manutenção n° 0000009 para a situação "{situacao}".'
     )
     assert str(notificacao.solicitacao_manutencao_uuid) == str(
         solicitacao.uuid
