@@ -136,6 +136,8 @@ def test_lista_e_detalha_solicitacoes_para_usuario_dre(
     assert [item["codigo"] for item in resultado] == ["dre-service"]
     assert detalhes is not None
     assert detalhes["uuid"] == solicitacao.uuid
+    assert detalhes["servidor_responsavel_ue_id"] is None
+    assert detalhes["unidade_educacional_id"] == unidade_educacional_emef.id
     assert "nome_usuario" not in detalhes
     assert "username" not in detalhes
     assert "observacoes" not in detalhes
@@ -178,6 +180,29 @@ def test_detalha_solicitacao_com_ultima_analise_para_usuario_ue(
     assert detalhes["nome_usuario"] == usuario_ativo.nome
     assert detalhes["username"] == usuario_ativo.username
     assert detalhes["observacoes"] == "Última análise."
+
+
+def test_detalha_solicitacao_com_servidor_responsavel_ue_para_usuario_sme(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ativo: Usuario,
+    responsavel_unidade: ResponsavelUnidade,
+) -> None:
+    """Inclui o servidor responsável da UE para o perfil SME."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="sme-service",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        servidor_responsavel_ue=responsavel_unidade,
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
+        criado_por=usuario_ativo,
+    )
+
+    detalhes = SolicitacaoManutencaoService().get_detalhes_solicitacao(
+        usuario_ativo, str(solicitacao.uuid)
+    )
+
+    assert detalhes is not None
+    assert detalhes["servidor_responsavel_ue_id"] == responsavel_unidade.id
 
 
 def test_detalha_solicitacao_sem_analise_para_ue_fora_de_revisao(
