@@ -214,6 +214,36 @@ def test_publicar_agenda_o_envio_do_evento(
     assert envelope["criado_em"]
 
 
+def test_publicar_agenda_o_evento_de_reprovacao(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Agenda a task com o envelope do evento de reprovação."""
+    delay = MagicMock()
+    monkeypatch.setattr(enviar_webhook_notificacao_task, "delay", delay)
+
+    WebhookNotificacaoService.publicar(
+        EventoWebhook.SOLICITACAO_REPROVADA_PELA_DRE, {"codigo": "1"}
+    )
+
+    envelope = delay.call_args.args[0]
+    assert envelope["evento"] == "solicitacao.reprovada_pela_dre"
+
+
+def test_processar_encaminha_a_reprovacao_ao_servico_de_notificacoes() -> None:
+    """Delega o evento de reprovação para o serviço de notificações."""
+    notificacoes = MagicMock()
+    notificacoes.notificar_reprovacao_dre.return_value = [object(), object()]
+
+    total = WebhookNotificacaoService(notificacoes).processar(
+        EVENTO_ID, "solicitacao.reprovada_pela_dre", {"codigo": "1"}
+    )
+
+    assert total == 2
+    notificacoes.notificar_reprovacao_dre.assert_called_once_with(
+        EVENTO_ID, {"codigo": "1"}
+    )
+
+
 def test_processar_rejeita_evento_desconhecido() -> None:
     """Levanta erro para um evento que não possui tratamento."""
     with pytest.raises(ValueError, match="desconhecido"):
@@ -384,6 +414,81 @@ def test_aprovacao_pela_dre_notifica_o_usuario_ue_pelo_webhook(
         f"Usuário {usuario_dre.nome} RF {usuario_dre.registro_funcional} "
         "alterou a manutenção n° 0000009 para a situação "
         '"Aprovada (DRE)".'
+    )
+    assert str(notificacao.solicitacao_manutencao_uuid) == str(
+        solicitacao.uuid
+    )
+
+
+@pytest.mark.django_db
+def test_reprovacao_pela_dre_notifica_o_usuario_ue_pelo_webhook(
+    monkeypatch: pytest.MonkeyPatch,
+    unidade_educacional_emef: Unidadeeducacional,
+    cargo_perfil_diretor: CargoEOL,
+    usuario_ue: Usuario,
+    usuario_dre: Usuario,
+    django_capture_on_commit_callbacks: Callable[..., Any],
+    webhook_http: list[dict[str, Any]],
+) -> None:
+    """A reprovação publica o evento e o receptor cria a notificação da UE."""
+    responsavel = ResponsavelUnidade.objects.create(
+        registro_funcional=usuario_ue.username, nome=usuario_ue.nome
+    )
+    HistoricoResponsavel.objects.create(
+        responsavel=responsavel,
+        unidade_educacional=unidade_educacional_emef,
+        cargo=cargo_perfil_diretor,
+        ativo=True,
+    )
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="0000009",
+        tipo_atendimento="urgente",
+        unidade_educacional=unidade_educacional_emef,
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
+        data_envio=timezone.now(),
+        criado_por=usuario_ue,
+    )
+    cliente = Client()
+
+    def _encaminhar(url: str, **kwargs: Any) -> requests.Response:
+        webhook_http.append({"url": url, **kwargs})
+        cabecalhos = kwargs["headers"]
+        resposta = cliente.post(
+            URL,
+            data=kwargs["data"],
+            content_type="application/json",
+            HTTP_X_WEBHOOK_TIMESTAMP=cabecalhos[CABECALHO_TIMESTAMP],
+            HTTP_X_WEBHOOK_SIGNATURE=cabecalhos[CABECALHO_ASSINATURA],
+        )
+        retorno = requests.Response()
+        retorno.status_code = resposta.status_code
+        return retorno
+
+    monkeypatch.setattr(requests, "post", _encaminhar)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        SolicitacaoManutencaoUeService().reprovar(
+            {
+                "id": solicitacao.id,
+                "codigo": solicitacao.codigo,
+                "situacao": solicitacao.situacao,
+            },
+            {
+                "decisao": SituacaoSolicitacao.REPROVADA_DRE,
+                "observacoes": "Ok.",
+            },
+            usuario_dre,
+        )
+
+    eventos = [
+        json.loads(chamada["data"])["evento"] for chamada in webhook_http
+    ]
+    assert eventos == ["solicitacao.reprovada_pela_dre"]
+    notificacao = Notificacao.objects.get(destinatario=usuario_ue)
+    assert notificacao.titulo == (
+        f"Usuário {usuario_dre.nome} RF {usuario_dre.registro_funcional} "
+        "alterou a manutenção n° 0000009 para a situação "
+        '"Reprovada (DRE)".'
     )
     assert str(notificacao.solicitacao_manutencao_uuid) == str(
         solicitacao.uuid

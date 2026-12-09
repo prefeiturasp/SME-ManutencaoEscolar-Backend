@@ -21,6 +21,12 @@ CAMPOS_POR_EVENTO = {
         "unidade_educacional_id",
         *CAMPOS_USUARIO,
     ),
+    EventoWebhook.SOLICITACAO_REPROVADA_PELA_DRE: (
+        "solicitacao_uuid",
+        "codigo",
+        "unidade_educacional_id",
+        *CAMPOS_USUARIO,
+    ),
 }
 
 

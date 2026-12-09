@@ -20,7 +20,8 @@ MSG_ASSINATURA_INVALIDA = "Assinatura do webhook inválida."
 
 def _cabecalho(request: Request, nome: str) -> str:
     """Retorna o valor de um cabeçalho ``X-Webhook-*`` da requisição."""
-    return request.META.get(f"HTTP_{nome.upper().replace('-', '_')}", "")
+    valor: str = request.META.get(f"HTTP_{nome.upper().replace('-', '_')}", "")
+    return valor
 
 
 @extend_schema(exclude=True)

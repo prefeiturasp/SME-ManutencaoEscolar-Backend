@@ -80,7 +80,11 @@ class NotificacaoSolicitacaoService:
             analise: Dados da análise registrada pela DRE.
             aprovador: Usuário DRE responsável pela aprovação.
         """
-        self._publicar_aprovacao_dre(solicitacao_id, aprovador)
+        self._publicar_analise_dre(
+            EventoWebhook.SOLICITACAO_APROVADA_PELA_DRE,
+            solicitacao_id,
+            aprovador,
+        )
         self._notificar_analise_dre(
             solicitacao_id,
             analise,
@@ -107,6 +111,11 @@ class NotificacaoSolicitacaoService:
             analise: Dados da análise registrada pela DRE.
             reprovador: Usuário DRE responsável pela reprovação.
         """
+        self._publicar_analise_dre(
+            EventoWebhook.SOLICITACAO_REPROVADA_PELA_DRE,
+            solicitacao_id,
+            reprovador,
+        )
         self._notificar_analise_dre(
             solicitacao_id,
             analise,
@@ -116,17 +125,21 @@ class NotificacaoSolicitacaoService:
             descricao="reprovação",
         )
 
-    def _publicar_aprovacao_dre(
-        self, solicitacao_id: int, aprovador: Usuario
+    def _publicar_analise_dre(
+        self,
+        evento: EventoWebhook,
+        solicitacao_id: int,
+        responsavel: Usuario,
     ) -> None:
-        """Publica o evento de aprovação para a notificação interna da UE.
+        """Publica o evento da análise da DRE para a notificação da UE.
 
         Uma falha na publicação é registrada e não impede o envio dos
-        e-mails nem interrompe o fluxo de quem aprovou.
+        e-mails nem interrompe o fluxo de quem analisou.
 
         Args:
-            solicitacao_id: Identificador da solicitação aprovada.
-            aprovador: Usuário DRE responsável pela aprovação.
+            evento: Evento da análise (aprovação ou reprovação).
+            solicitacao_id: Identificador da solicitação analisada.
+            responsavel: Usuário DRE responsável pela análise.
         """
         dados = self.solicitacao_repository.obter_dados_notificacao(
             solicitacao_id
@@ -135,14 +148,14 @@ class NotificacaoSolicitacaoService:
             return
         try:
             self.webhook_service.publicar(
-                EventoWebhook.SOLICITACAO_APROVADA_PELA_DRE,
+                evento,
                 {
                     "solicitacao_uuid": str(dados["uuid"]),
                     "codigo": dados["codigo"],
                     "unidade_educacional_id": dados["unidade_educacional_id"],
-                    "usuario_id": aprovador.id,
-                    "usuario_nome": aprovador.nome,
-                    "usuario_rf": aprovador.registro_funcional or "",
+                    "usuario_id": responsavel.id,
+                    "usuario_nome": responsavel.nome,
+                    "usuario_rf": responsavel.registro_funcional or "",
                 },
             )
         except Exception:
