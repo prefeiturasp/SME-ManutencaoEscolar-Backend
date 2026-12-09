@@ -6,6 +6,7 @@ from typing import Any, cast
 from django.db import transaction
 from django.db.models import QuerySet
 
+from apps.solicitacao_manutencao.constants import SituacaoSolicitacao
 from apps.solicitacao_manutencao.models import (
     SolicitacaoManutencao,
 )
@@ -49,6 +50,31 @@ class SolicitacaoManutencaoUeRepository(SolicitacaoManutencaoBaseRepository):
             QuerySet[SolicitacaoManutencao, dict[str, Any]],
             queryset.values(*self.campos_listagem),
         )
+
+    def get_detalhes_solicitacao(
+        self, usuario: Usuario | None, uuid: str
+    ) -> dict[str, Any] | None:
+        """Busca os detalhes de uma solicitação visível à UE.
+
+        Quando a solicitação está em revisão pela UE, inclui os dados da
+        análise mais recente (``nome_usuario``, ``username`` e
+        ``observacoes``).
+
+        Args:
+            usuario: Usuário responsável pela solicitação.
+            uuid: UUID da solicitação.
+
+        Returns:
+            Dicionário com os detalhes ou ``None`` se não for encontrada.
+        """
+        solicitacao = super().get_detalhes_solicitacao(usuario, uuid)
+        if (
+            solicitacao is not None
+            and solicitacao["situacao"]
+            == SituacaoSolicitacao.NECESSIDADE_REVISAO_UE
+        ):
+            solicitacao.update(self.obter_ultima_analise(solicitacao["id"]))
+        return solicitacao
 
     @transaction.atomic
     def deletar(self, solicitacao_id: int, usuario: Usuario) -> None:
