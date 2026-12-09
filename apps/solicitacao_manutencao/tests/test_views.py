@@ -50,7 +50,8 @@ from apps.solicitacao_manutencao.serializers import (
     HistoricoReprovacaoSolicitacaoSerializer,
     HistoricoRevisaoSolicitacaoSerializer,
     SolicitacaoManutencaoCriarEditarSerializer,
-    SolicitacaoManutencaoDetalheSerializer,
+    SolicitacaoManutencaoDetalheDreSmeSerializer,
+    SolicitacaoManutencaoDetalheUeSerializer,
     SolicitacaoManutencaoDreCriarSerializer,
     SolicitacaoManutencaoListSerializer,
 )
@@ -136,7 +137,7 @@ def test_seleciona_serializer_conforme_acao(usuario_ue: Usuario) -> None:
 
     view.action = "retrieve"
     assert (
-        view.get_serializer_class() is SolicitacaoManutencaoDetalheSerializer
+        view.get_serializer_class() is SolicitacaoManutencaoDetalheUeSerializer
     )
 
 
@@ -180,7 +181,8 @@ def test_seleciona_serializer_de_analise_para_perfil_dre() -> None:
 
     view.action = "retrieve"
     assert (
-        view.get_serializer_class() is SolicitacaoManutencaoDetalheSerializer
+        view.get_serializer_class()
+        is SolicitacaoManutencaoDetalheDreSmeSerializer
     )
 
 
@@ -643,12 +645,15 @@ def test_busca_solicitacao_por_uuid(
                 }
             ],
         },
+        "diretoria_regional": None,
+        "servidor_responsavel_ue": None,
         "situacao": "aguardando_analise_dre",
         "data_envio": None,
         "fase": "solicitacao",
         "servicos": [],
         "criado_por_nome": usuario_ue.nome,
         "criado_por_username": usuario_ue.username,
+        "criado_por_perfil": usuario_ue.perfil,
         "atualizado_por_nome": None,
         "atualizado_por_username": None,
         "criado_em": DateTimeField().to_representation(solicitacao.criado_em),
@@ -682,8 +687,16 @@ def test_detalhe_retorna_usuario_que_atualizou_a_solicitacao(
     dados = resposta.json()
     assert dados["criado_por_nome"] == usuario_ue.nome
     assert dados["criado_por_username"] == usuario_ue.username
+    assert dados["criado_por_perfil"] == PerfilAcesso.UE
     assert dados["atualizado_por_nome"] == usuario_ativo.nome
     assert dados["atualizado_por_username"] == usuario_ativo.username
+    assert "servidor_responsavel_ue" not in dados
+    assert dados["unidade_educacional"]["uuid"] == str(
+        unidade_educacional_emef.uuid
+    )
+    assert "id" not in dados["unidade_educacional"]
+    assert "status" not in dados["unidade_educacional"]
+    assert "responsaveis" not in dados["unidade_educacional"]
 
 
 def test_ue_recebe_dados_da_ultima_analise_no_detalhe(
@@ -1782,6 +1795,17 @@ def test_dre_cria_solicitacao_para_ela_mesma_sem_unidade(
 
     assert detalhe.status_code == status.HTTP_200_OK
     assert detalhe.json()["unidade_educacional"] is None
+    diretoria = usuario_dre.diretoria_regional
+    assert detalhe.json()["diretoria_regional"] == {
+        "id": diretoria.id,
+        "codigo": diretoria.codigo,
+        "nome": diretoria.nome,
+        "abreviacao": diretoria.abreviacao,
+        "nome_curto": diretoria.nome_curto,
+        "dados": None,
+        "lote": None,
+    }
+    assert detalhe.json()["servidor_responsavel_ue"] is None
 
 
 def test_dre_criacao_com_solicitante_ue_rejeita_unidade_de_outra_dre(
@@ -1838,6 +1862,15 @@ def test_dre_cria_solicitacao_da_ue_sem_codigo_da_diretoria_regional(
     assert solicitacao.unidade_educacional == unidade_educacional_emef
     assert solicitacao.diretoria_regional is None
     assert solicitacao.servidor_responsavel_ue == responsavel_unidade
+
+    detalhe = api_cliente.get(URL_SOLICITACAO.format(solicitacao.uuid))
+
+    assert detalhe.status_code == status.HTTP_200_OK
+    assert detalhe.json()["diretoria_regional"] is None
+    assert detalhe.json()["servidor_responsavel_ue"] == {
+        "uuid": str(responsavel_unidade.uuid),
+        "nome": responsavel_unidade.nome,
+    }
 
 
 def test_dre_criacao_com_unidade_exige_servidor_responsavel_ue(

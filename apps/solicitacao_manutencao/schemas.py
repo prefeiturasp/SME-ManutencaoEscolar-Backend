@@ -7,6 +7,7 @@ from drf_spectacular.utils import (
     OpenApiExample,
     OpenApiParameter,
     OpenApiResponse,
+    PolymorphicProxySerializer,
     extend_schema,
     extend_schema_view,
     inline_serializer,
@@ -19,7 +20,8 @@ from apps.solicitacao_manutencao.serializers import (
     HistoricoRevisaoSolicitacaoSerializer,
     HistoricoSituacaoSolicitacaoSerializer,
     SolicitacaoManutencaoCriarEditarSerializer,
-    SolicitacaoManutencaoDetalheSerializer,
+    SolicitacaoManutencaoDetalheDreSmeSerializer,
+    SolicitacaoManutencaoDetalheUeSerializer,
     SolicitacaoManutencaoDreCriarSerializer,
     SolicitacaoManutencaoListSerializer,
 )
@@ -51,8 +53,8 @@ _SOLICITACOES_LISTAGEM_RESPONSE = forced_singular_serializer(
 )
 
 
-class SolicitacaoManutencaoDetalheRespostaSerializer(
-    SolicitacaoManutencaoDetalheSerializer
+class SolicitacaoManutencaoDetalheUeRespostaSerializer(
+    SolicitacaoManutencaoDetalheUeSerializer
 ):
     """Documenta a resposta de detalhes com os campos opcionais da análise.
 
@@ -64,6 +66,16 @@ class SolicitacaoManutencaoDetalheRespostaSerializer(
     nome_usuario = serializers.CharField(required=False, allow_null=True)
     username = serializers.CharField(required=False, allow_null=True)
     observacoes = serializers.CharField(required=False, allow_null=True)
+
+
+_SOLICITACAO_DETALHE_RESPONSE = PolymorphicProxySerializer(
+    component_name="SolicitacaoManutencaoDetalhe",
+    serializers=[
+        SolicitacaoManutencaoDetalheUeRespostaSerializer,
+        SolicitacaoManutencaoDetalheDreSmeSerializer,
+    ],
+    resource_type_field_name=None,
+)
 
 
 _CHOICE_SERIALIZER = inline_serializer(
@@ -240,8 +252,23 @@ _SOLICITACAO_DETALHE_EXEMPLO: dict[str, Any] = {
     "atualizado_em": "2026-10-20T14:31:00-03:00",
 }
 
+_SOLICITACAO_DETALHE_UE_EXEMPLO: dict[str, Any] = {
+    **{
+        campo: valor
+        for campo, valor in _SOLICITACAO_DETALHE_EXEMPLO.items()
+        if campo != "servidor_responsavel_ue"
+    },
+    "unidade_educacional": {
+        campo: valor
+        for campo, valor in _SOLICITACAO_DETALHE_EXEMPLO[
+            "unidade_educacional"
+        ].items()
+        if campo not in ("id", "status", "responsaveis")
+    },
+}
+
 _SOLICITACAO_DETALHE_REVISAO_UE_EXEMPLO: dict[str, Any] = {
-    **_SOLICITACAO_DETALHE_EXEMPLO,
+    **_SOLICITACAO_DETALHE_UE_EXEMPLO,
     "situacao": "necessidade_revisao_ue",
     "nome_usuario": "Maria da Silva",
     "username": "1234567",
@@ -436,21 +463,30 @@ SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
             "perfil UE, quando a situação for `necessidade_revisao_ue`, "
             "inclui os dados da análise mais recente: `nome_usuario`, "
             "`username` e `observacoes`. Nos demais casos, esses campos "
-            "não são retornados."
+            "não são retornados. Para o perfil UE, `unidade_educacional` "
+            "não inclui `id`, `status` e `responsaveis`. O campo "
+            "`servidor_responsavel_ue` é retornado apenas para os perfis "
+            "DRE e SME."
         ),
         operation_id="buscarSolicitacaoManutencao",
         responses={
-            200: SolicitacaoManutencaoDetalheRespostaSerializer,
+            200: _SOLICITACAO_DETALHE_RESPONSE,
             401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
             404: OpenApiResponse(description=_SOLICITACAO_NAO_ENCONTRADA),
             500: OpenApiResponse(description=_ERRO_SERVIDOR),
         },
         examples=[
             OpenApiExample(
-                name="Detalhes da solicitação",
+                name="Detalhes da solicitação para DRE e SME",
                 response_only=True,
                 status_codes=["200"],
                 value=_SOLICITACAO_DETALHE_EXEMPLO,
+            ),
+            OpenApiExample(
+                name="Detalhes da solicitação para UE",
+                response_only=True,
+                status_codes=["200"],
+                value=_SOLICITACAO_DETALHE_UE_EXEMPLO,
             ),
             OpenApiExample(
                 name="Detalhes da solicitação em revisão pela UE",
