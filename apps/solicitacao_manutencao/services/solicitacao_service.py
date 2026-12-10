@@ -403,8 +403,8 @@ class SolicitacaoManutencaoService:
     ) -> dict[str, Any] | None:
         """Retorna os detalhes de uma solicitação visível ao usuário.
 
-        Para usuários do perfil UE, inclui os dados da análise mais recente
-        (``nome_usuario``, ``username`` e ``observacoes``).
+        Os dados retornados são definidos pelo repositório do perfil do
+        usuário.
 
         Args:
             usuario: Usuário responsável pela solicitação.
@@ -414,20 +414,9 @@ class SolicitacaoManutencaoService:
             Dicionário com os detalhes ou ``None`` se não for encontrada.
         """
         try:
-            solicitacao = self._repository_por_usuario(
+            return self._repository_por_usuario(
                 usuario
             ).get_detalhes_solicitacao(usuario, uuid)
-            if (
-                solicitacao is not None
-                and usuario is not None
-                and usuario.perfil == PerfilAcesso.UE
-                and solicitacao["situacao"]
-                == SituacaoSolicitacao.NECESSIDADE_REVISAO_UE
-            ):
-                solicitacao.update(
-                    self.repository.obter_ultima_analise(solicitacao["id"])
-                )
-            return solicitacao
         except Exception:
             logger.exception(
                 f"Falha ao consultar os detalhes da solicitação {uuid} "

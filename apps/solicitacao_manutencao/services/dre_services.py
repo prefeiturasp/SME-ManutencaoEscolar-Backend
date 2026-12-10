@@ -8,7 +8,7 @@ from django.db import transaction
 from apps.core.services.anexo_service import AnexoService
 from apps.solicitacao_manutencao.constants import (
     MSG_DRE_DIFERENTE_DO_USUARIO,
-    MSG_EDICAO_PERMITIDA_APENAS_AO_CRIADOR,
+    MSG_EDICAO_PERMITIDA_APENAS_A_MESMA_DRE,
     MSG_UNIDADE_FORA_DA_DRE_DO_USUARIO,
     PerfisSolicitacao,
     SituacaoSolicitacao,
@@ -102,7 +102,7 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
         usuario: Usuario,
         enviar: bool = False,
     ) -> dict[str, Any]:
-        """Atualiza uma solicitação criada pelo próprio usuário DRE.
+        """Atualiza uma solicitação criada por um usuário da mesma DRE.
 
         Sincroniza os serviços e anexos por UUID. Quando enviada para a
         GME/SME, registra o envio no histórico de análises.
@@ -117,14 +117,15 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
             Dados atualizados da solicitação com seus serviços.
 
         Raises:
-            PermissionDenied: Se o usuário não for o criador da solicitação.
+            PermissionDenied: Se a solicitação não tiver sido criada por um
+                usuário DRE da mesma diretoria regional do usuário.
             ValidationError: Se a situação não permitir edição ou se a
                 validação do contexto do solicitante (DRE ou UE) falhar.
         """
-        if not self.repository.foi_criada_pelo_usuario(
+        if not self.repository.pode_ser_editada_pelo_usuario(
             solicitacao["id"], usuario
         ):
-            raise PermissionDenied(MSG_EDICAO_PERMITIDA_APENAS_AO_CRIADOR)
+            raise PermissionDenied(MSG_EDICAO_PERMITIDA_APENAS_A_MESMA_DRE)
         validar_situacao_editavel(
             solicitacao,
             [

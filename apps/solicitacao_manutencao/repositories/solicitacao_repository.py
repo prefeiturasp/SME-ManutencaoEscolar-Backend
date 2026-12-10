@@ -32,6 +32,16 @@ class SolicitacaoManutencaoBaseRepository:
         "data_envio",
         "fase",
     )
+    campos_detalhes = (
+        *campos_listagem,
+        "id",
+        "informacoes_adicionais",
+        "unidade_educacional_id",
+        "diretoria_regional_id",
+        "servidor_responsavel_ue_id",
+        "criado_em",
+        "atualizado_em",
+    )
 
     def listar_por_usuario(
         self, usuario: Usuario | None
@@ -61,21 +71,15 @@ class SolicitacaoManutencaoBaseRepository:
         Returns:
             Dicionário com os detalhes ou ``None`` se não for encontrada.
         """
-        campos = self.campos_listagem + (
-            "id",
-            "informacoes_adicionais",
-            "unidade_educacional_id",
-            "criado_em",
-            "atualizado_em",
-        )
         return cast(
             dict[str, Any] | None,
             self.listar_por_usuario(usuario)
             .filter(uuid=uuid)
             .values(
-                *campos,
+                *self.campos_detalhes,
                 criado_por_nome=F("criado_por__nome"),
                 criado_por_username=F("criado_por__username"),
+                criado_por_perfil=F("criado_por__cargo__perfil"),
                 atualizado_por_nome=F("atualizado_por__nome"),
                 atualizado_por_username=F("atualizado_por__username"),
             )

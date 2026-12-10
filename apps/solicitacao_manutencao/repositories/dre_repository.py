@@ -13,6 +13,7 @@ from apps.solicitacao_manutencao.models import (
 from apps.solicitacao_manutencao.repositories.solicitacao_repository import (
     SolicitacaoManutencaoBaseRepository,
 )
+from apps.usuarios.constants import PerfilAcesso
 from apps.usuarios.models import Usuario
 
 
@@ -49,20 +50,34 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
             queryset.values(*self.campos_listagem),
         )
 
-    def foi_criada_pelo_usuario(
+    def pode_ser_editada_pelo_usuario(
         self, solicitacao_id: int, usuario: Usuario
     ) -> bool:
-        """Verifica se a solicitação foi criada pelo usuário informado.
+        """Verifica se o usuário DRE pode editar a solicitação.
+
+        A solicitação deve ter sido criada por um usuário DRE e pertencer à
+        mesma diretoria regional do usuário informado, diretamente ou por
+        meio da unidade educacional.
 
         Args:
             solicitacao_id: Identificador da solicitação.
             usuario: Usuário a ser verificado.
 
         Returns:
-            ``True`` se o usuário for o criador da solicitação.
+            ``True`` se a solicitação foi criada por um usuário DRE e
+            pertence à DRE do usuário.
         """
+        if usuario.diretoria_regional_id is None:
+            return False
         return self.model.objects.filter(
-            pk=solicitacao_id, criado_por=usuario
+            Q(diretoria_regional_id=usuario.diretoria_regional_id)
+            | Q(
+                unidade_educacional__diretoria_regional_id=(
+                    usuario.diretoria_regional_id
+                )
+            ),
+            pk=solicitacao_id,
+            criado_por__cargo__perfil=PerfilAcesso.DRE,
         ).exists()
 
     @transaction.atomic
