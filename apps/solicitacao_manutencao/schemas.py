@@ -256,11 +256,7 @@ _SOLICITACAO_DETALHE_EXEMPLO: dict[str, Any] = {
 }
 
 _SOLICITACAO_DETALHE_UE_EXEMPLO: dict[str, Any] = {
-    **{
-        campo: valor
-        for campo, valor in _SOLICITACAO_DETALHE_EXEMPLO.items()
-        if campo != "servidor_responsavel_ue"
-    },
+    **_SOLICITACAO_DETALHE_EXEMPLO,
     "unidade_educacional": {
         campo: valor
         for campo, valor in _SOLICITACAO_DETALHE_EXEMPLO[
@@ -467,9 +463,7 @@ SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
             "inclui os dados da análise mais recente: `nome_usuario`, "
             "`username` e `observacoes`. Nos demais casos, esses campos "
             "não são retornados. Para o perfil UE, `unidade_educacional` "
-            "não inclui `id`, `status` e `responsaveis`. O campo "
-            "`servidor_responsavel_ue` é retornado apenas para os perfis "
-            "DRE e SME."
+            "não inclui `id`, `status` e `responsaveis`."
         ),
         operation_id="buscarSolicitacaoManutencao",
         responses={

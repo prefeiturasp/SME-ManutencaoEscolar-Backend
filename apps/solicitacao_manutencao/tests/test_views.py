@@ -690,13 +690,41 @@ def test_detalhe_retorna_usuario_que_atualizou_a_solicitacao(
     assert dados["criado_por_perfil"] == PerfilAcesso.UE
     assert dados["atualizado_por_nome"] == usuario_ativo.nome
     assert dados["atualizado_por_username"] == usuario_ativo.username
-    assert "servidor_responsavel_ue" not in dados
+    assert dados["servidor_responsavel_ue"] is None
     assert dados["unidade_educacional"]["uuid"] == str(
         unidade_educacional_emef.uuid
     )
     assert "id" not in dados["unidade_educacional"]
     assert "status" not in dados["unidade_educacional"]
     assert "responsaveis" not in dados["unidade_educacional"]
+
+
+def test_detalhe_ue_retorna_servidor_responsavel_ue(
+    api_cliente_ue: APIClient,
+    unidade_educacional_emef: Any,
+    usuario_ue: Usuario,
+    usuario_dre: Usuario,
+    historico_responsavel: HistoricoResponsavel,
+    responsavel_unidade: ResponsavelUnidade,
+) -> None:
+    """Inclui o servidor responsável da UE nos detalhes para o perfil UE."""
+    usuario_ue.username = historico_responsavel.responsavel.registro_funcional
+    usuario_ue.save(update_fields=["username"])
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="0000012",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        servidor_responsavel_ue=responsavel_unidade,
+        criado_por=usuario_dre,
+    )
+
+    resposta = api_cliente_ue.get(URL_SOLICITACAO.format(solicitacao.uuid))
+
+    assert resposta.status_code == status.HTTP_200_OK
+    assert resposta.json()["servidor_responsavel_ue"] == {
+        "uuid": str(responsavel_unidade.uuid),
+        "nome": responsavel_unidade.nome,
+    }
 
 
 def test_ue_recebe_dados_da_ultima_analise_no_detalhe(
