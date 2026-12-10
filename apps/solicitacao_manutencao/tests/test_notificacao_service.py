@@ -1063,11 +1063,12 @@ def test_reprovacao_pela_dre_nao_notifica_usuarios_gme(
 
 def test_envio_para_gme_nao_envia_para_solicitacao_inexistente(
     usuario_gme: Usuario,
+    gestor_dre: Usuario,
     celery_sincrono: None,
 ) -> None:
     """Não envia e-mail quando a solicitação não é encontrada."""
     NotificacaoSolicitacaoService().notificar_envio_para_gme(
-        0, {"data_alteracao": timezone.now()}
+        0, {"data_alteracao": timezone.now()}, gestor_dre
     )
 
     assert mail.outbox == []
@@ -1075,11 +1076,14 @@ def test_envio_para_gme_nao_envia_para_solicitacao_inexistente(
 
 def test_envio_para_gme_sem_usuarios_nao_envia_e_mail(
     solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
     celery_sincrono: None,
 ) -> None:
     """Não envia e-mail quando não há usuários GME/SME com e-mail."""
     NotificacaoSolicitacaoService().notificar_envio_para_gme(
-        solicitacao_aguardando_dre.id, {"data_alteracao": timezone.now()}
+        solicitacao_aguardando_dre.id,
+        {"data_alteracao": timezone.now()},
+        gestor_dre,
     )
 
     assert mail.outbox == []
@@ -1087,6 +1091,7 @@ def test_envio_para_gme_sem_usuarios_nao_envia_e_mail(
 
 def test_falha_no_envio_para_gme_e_registrada_sem_interromper(
     solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
     usuario_gme: Usuario,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1098,7 +1103,9 @@ def test_falha_no_envio_para_gme_e_registrada_sem_interromper(
     )
 
     service.notificar_envio_para_gme(
-        solicitacao_aguardando_dre.id, {"data_alteracao": timezone.now()}
+        solicitacao_aguardando_dre.id,
+        {"data_alteracao": timezone.now()},
+        gestor_dre,
     )
 
     logger.exception.assert_called_once_with(
@@ -1107,6 +1114,28 @@ def test_falha_no_envio_para_gme_e_registrada_sem_interromper(
         "0000009",
         "carla.gme@sme.com",
     )
+
+
+def test_envio_para_gme_publica_o_evento_antes_do_e_mail(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+) -> None:
+    """Publica o evento mesmo quando não há usuários GME/SME com e-mail."""
+    webhook = MagicMock()
+    service = NotificacaoSolicitacaoService(webhook_service=webhook)
+
+    service.notificar_envio_para_gme(
+        solicitacao_aguardando_dre.id,
+        {"data_alteracao": timezone.now()},
+        gestor_dre,
+    )
+
+    webhook.publicar.assert_called_once()
+    evento, dados = webhook.publicar.call_args.args
+    assert evento == EventoWebhook.SOLICITACAO_ENVIADA_PARA_GME
+    assert dados["solicitacao_uuid"] == str(solicitacao_aguardando_dre.uuid)
+    assert dados["usuario_id"] == gestor_dre.id
+    assert dados["usuario_rf"] == gestor_dre.registro_funcional
 
 
 def test_template_de_envio_para_gme_omite_rf_quando_nao_informado() -> None:

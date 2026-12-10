@@ -351,9 +351,15 @@ class NotificacaoSolicitacaoService:
                 )
 
     def notificar_envio_para_gme(
-        self, solicitacao_id: int, analise: dict[str, Any]
+        self,
+        solicitacao_id: int,
+        analise: dict[str, Any],
+        remetente: Usuario,
     ) -> None:
         """Avisa os usuários GME/SME sobre uma solicitação enviada à análise.
+
+        Publica o evento da notificação interna e envia o e-mail. Uma falha
+        na publicação é registrada e não impede o envio dos e-mails.
 
         Cada usuário GME/SME ativo com e-mail cadastrado recebe uma mensagem
         própria. Uma falha no envio para um usuário é registrada e não impede
@@ -362,7 +368,13 @@ class NotificacaoSolicitacaoService:
         Args:
             solicitacao_id: Identificador da solicitação enviada à GME/SME.
             analise: Dados da análise registrada pela DRE.
+            remetente: Usuário DRE que enviou a solicitação à GME/SME.
         """
+        self._publicar_analise_dre(
+            EventoWebhook.SOLICITACAO_ENVIADA_PARA_GME,
+            solicitacao_id,
+            remetente,
+        )
         dados = self.solicitacao_repository.obter_dados_notificacao(
             solicitacao_id
         )

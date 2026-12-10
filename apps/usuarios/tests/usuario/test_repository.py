@@ -329,6 +329,27 @@ class TestUsuarioRepository:
 
         assert ids == [usuarios["1000031"].id]
 
+    def test_listar_ids_usuarios_gme_sme_nao_exige_email(
+        self,
+        cargo_perfil_sme: CargoEOL,
+        cargo_perfil_diretor: CargoEOL,
+    ) -> None:
+        """Lista os IDs dos usuários GME/SME ativos, com ou sem e-mail."""
+        sem_email = Usuario.objects.create(
+            username="3100001", cargo=cargo_perfil_sme, email=""
+        )
+        com_email = Usuario.objects.create(
+            username="3100002", cargo=cargo_perfil_sme, email="a@sme.com"
+        )
+        Usuario.objects.create(
+            username="3100003", cargo=cargo_perfil_sme, is_active=False
+        )
+        Usuario.objects.create(username="3100004", cargo=cargo_perfil_diretor)
+
+        ids = UsuarioRepository.listar_ids_usuarios_gme_sme()
+
+        assert sorted(ids) == sorted([sem_email.id, com_email.id])
+
     def test_listar_usuarios_gme_sme_retorna_apenas_ativos_com_email(
         self,
         cargo_perfil_sme: CargoEOL,

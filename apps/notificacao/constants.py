@@ -22,6 +22,14 @@ MSG_SOLICITACAO_REPROVADA_PELA_DRE = (
 MSG_ACESSAR_SOLICITACAO_PARA_ANALISE = (
     "Acesse AQUI a solicitação para análise."
 )
+MSG_SOLICITACAO_ENVIADA_PARA_GME = (
+    "Usuário {nome} RF {rf} enviou para análise a solicitação de "
+    "manutenção n° {codigo}."
+)
+MSG_SOLICITACAO_ENVIADA_PARA_SUA_ANALISE = (
+    "Usuário {nome} RF {rf} enviou para sua análise a solicitação de "
+    "manutenção n° {codigo}."
+)
 MSG_SOLICITACAO_DEVOLVIDA_PARA_REVISAO = (
     "Usuário {nome} RF {rf} alterou a solicitação de manutenção n° {codigo} "
     'para "Necessidade de revisão (UE)".'
@@ -45,6 +53,10 @@ class EventoWebhook(models.TextChoices):
     SOLICITACAO_REPROVADA_PELA_DRE = (
         "solicitacao.reprovada_pela_dre",
         "Solicitação reprovada pela DRE",
+    )
+    SOLICITACAO_ENVIADA_PARA_GME = (
+        "solicitacao.enviada_para_gme_sme",
+        "Solicitação enviada para a GME/SME",
     )
     SOLICITACAO_DEVOLVIDA_PARA_REVISAO = (
         "solicitacao.devolvida_para_revisao",

@@ -297,6 +297,21 @@ class UsuarioRepository:
         )
 
     @staticmethod
+    def listar_ids_usuarios_gme_sme() -> list[int]:
+        """Lista os IDs dos usuários GME/SME ativos.
+
+        Diferente de ``listar_usuarios_gme_sme``, não exige e-mail cadastrado.
+
+        Returns:
+            IDs dos usuários ativos com perfil GME/SME.
+        """
+        return list(
+            Usuario.objects.filter(
+                is_active=True, cargo__perfil=PerfilAcesso.SME
+            ).values_list("id", flat=True)
+        )
+
+    @staticmethod
     def listar_usuarios_gme_sme() -> list[dict[str, Any]]:
         """Lista os usuários GME/SME ativos com e-mail cadastrado.
 
