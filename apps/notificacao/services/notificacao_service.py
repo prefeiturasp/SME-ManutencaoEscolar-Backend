@@ -13,6 +13,8 @@ from apps.notificacao.constants import (
     MSG_SOLICITACAO_APROVADA_PELA_DRE,
     MSG_SOLICITACAO_DEVOLVIDA_PARA_REVISAO,
     MSG_SOLICITACAO_ENVIADA_PARA_ANALISE,
+    MSG_SOLICITACAO_ENVIADA_PARA_GME,
+    MSG_SOLICITACAO_ENVIADA_PARA_SUA_ANALISE,
     MSG_SOLICITACAO_REPROVADA_PELA_DRE,
     CategoriaNotificacao,
     TipoNotificacao,
@@ -238,6 +240,37 @@ class NotificacaoService:
         )
         return self._criar_para(
             destinatarios, evento_id, dados, titulo, f"{titulo} {complemento}"
+        )
+
+    def notificar_envio_para_gme_sme(
+        self, evento_id: UUID, dados: dict[str, Any]
+    ) -> list[Notificacao]:
+        """Avisa os usuários GME/SME sobre uma solicitação enviada pela DRE.
+
+        Todo usuário GME/SME ativo recebe a notificação, mesmo sem e-mail
+        cadastrado.
+
+        Args:
+            evento_id: Identificador do evento que originou a notificação.
+            dados: Dados do evento: ``solicitacao_uuid``, ``codigo`` e o
+                usuário DRE (``usuario_id``, ``usuario_nome`` e
+                ``usuario_rf``) que enviou a solicitação.
+
+        Returns:
+            As notificações criadas.
+        """
+        campos = {
+            "nome": dados["usuario_nome"],
+            "rf": dados["usuario_rf"],
+            "codigo": dados["codigo"],
+        }
+        mensagem = MSG_SOLICITACAO_ENVIADA_PARA_SUA_ANALISE.format(**campos)
+        return self._criar_para(
+            self.usuario_repository.listar_ids_usuarios_gme_sme(),
+            evento_id,
+            dados,
+            MSG_SOLICITACAO_ENVIADA_PARA_GME.format(**campos),
+            f"{mensagem} {MSG_ACESSAR_SOLICITACAO_PARA_ANALISE}",
         )
 
     def _criar_para(

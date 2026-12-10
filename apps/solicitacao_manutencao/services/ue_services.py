@@ -256,7 +256,7 @@ class SolicitacaoManutencaoUeService(SolicitacaoManutencaoBaseService):
         )
         transaction.on_commit(
             lambda: self.notificacao_service.notificar_envio_para_gme(
-                solicitacao["id"], resultado["analise"]
+                solicitacao["id"], resultado["analise"], usuario
             )
         )
         return resultado

@@ -217,6 +217,10 @@ def test_task_nao_repete_quando_o_receptor_rejeita_com_4xx(
             EventoWebhook.SOLICITACAO_DEVOLVIDA_PARA_REVISAO,
             "solicitacao.devolvida_para_revisao",
         ),
+        (
+            EventoWebhook.SOLICITACAO_ENVIADA_PARA_GME,
+            "solicitacao.enviada_para_gme_sme",
+        ),
     ],
 )
 def test_publicar_agenda_o_envio_do_evento(
@@ -245,6 +249,7 @@ def test_publicar_agenda_o_envio_do_evento(
             "solicitacao.devolvida_para_revisao",
             "notificar_devolucao_para_revisao",
         ),
+        ("solicitacao.enviada_para_gme_sme", "notificar_envio_para_gme_sme"),
     ],
 )
 def test_processar_encaminha_o_evento_ao_servico_de_notificacoes(
@@ -364,28 +369,34 @@ def test_endpoint_rejeita_evento_invalido(envelope: dict[str, Any]) -> None:
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    ("acao", "decisao", "evento", "trecho"),
+    ("acao", "decisao", "eventos", "trecho", "avisa_gme"),
     [
         (
             "aprovar",
             SituacaoSolicitacao.APROVADA_DRE,
-            "solicitacao.aprovada_pela_dre",
+            [
+                "solicitacao.aprovada_pela_dre",
+                "solicitacao.enviada_para_gme_sme",
+            ],
             "alterou a manutenção n° 0000009 para a situação "
             '"Aprovada (DRE)".',
+            True,
         ),
         (
             "reprovar",
             SituacaoSolicitacao.REPROVADA_DRE,
-            "solicitacao.reprovada_pela_dre",
+            ["solicitacao.reprovada_pela_dre"],
             "alterou a manutenção n° 0000009 para a situação "
             '"Reprovada (DRE)".',
+            False,
         ),
         (
             "solicitar_revisao",
             SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
-            "solicitacao.devolvida_para_revisao",
+            ["solicitacao.devolvida_para_revisao"],
             "alterou a solicitação de manutenção n° 0000009 para "
             '"Necessidade de revisão (UE)".',
+            False,
         ),
     ],
 )
@@ -393,16 +404,24 @@ def test_analise_da_dre_notifica_o_usuario_ue_pelo_webhook(
     monkeypatch: pytest.MonkeyPatch,
     unidade_educacional_emef: Unidadeeducacional,
     cargo_perfil_diretor: CargoEOL,
+    cargo_perfil_sme: CargoEOL,
     usuario_ue: Usuario,
     usuario_dre: Usuario,
     django_capture_on_commit_callbacks: Callable[..., Any],
     webhook_http: list[dict[str, Any]],
     acao: str,
     decisao: str,
-    evento: str,
+    eventos: list[str],
     trecho: str,
+    avisa_gme: bool,
 ) -> None:
-    """A análise publica o evento e o receptor cria a notificação da UE."""
+    """A análise publica os eventos e o receptor cria as notificações."""
+    usuario_sme = Usuario.objects.create(
+        username="5550001",
+        registro_funcional="5550001",
+        nome="Carla GME",
+        cargo=cargo_perfil_sme,
+    )
     responsavel = ResponsavelUnidade.objects.create(
         registro_funcional=usuario_ue.username, nome=usuario_ue.nome
     )
@@ -449,10 +468,10 @@ def test_analise_da_dre_notifica_o_usuario_ue_pelo_webhook(
             usuario_dre,
         )
 
-    eventos = [
+    publicados = [
         json.loads(chamada["data"])["evento"] for chamada in webhook_http
     ]
-    assert eventos == [evento]
+    assert publicados == eventos
     notificacao = Notificacao.objects.get(destinatario=usuario_ue)
     assert notificacao.titulo == (
         f"Usuário {usuario_dre.nome} RF {usuario_dre.registro_funcional} "
@@ -461,3 +480,10 @@ def test_analise_da_dre_notifica_o_usuario_ue_pelo_webhook(
     assert str(notificacao.solicitacao_manutencao_uuid) == str(
         solicitacao.uuid
     )
+    notificacoes_sme = Notificacao.objects.filter(destinatario=usuario_sme)
+    assert notificacoes_sme.exists() is avisa_gme
+    if avisa_gme:
+        assert notificacoes_sme.get().titulo == (
+            f"Usuário {usuario_dre.nome} RF {usuario_dre.registro_funcional} "
+            "enviou para análise a solicitação de manutenção n° 0000009."
+        )

@@ -188,6 +188,64 @@ def test_analise_da_dre_sem_usuarios_ue_nao_cria_notificacao(
     assert getattr(service, metodo)(EVENTO_ID, dados) == []
 
 
+def test_envio_para_gme_notifica_os_usuarios_sme_ativos(
+    usuario_dre: Usuario,
+    cargo_perfil_sme: CargoEOL,
+    cargo_perfil_diretor: CargoEOL,
+) -> None:
+    """Notifica todo usuário GME/SME ativo, mesmo sem e-mail."""
+    gme = Usuario.objects.create(
+        username="5550001", nome="Carla GME", cargo=cargo_perfil_sme
+    )
+    Usuario.objects.create(
+        username="5550002",
+        nome="Inativo",
+        cargo=cargo_perfil_sme,
+        is_active=False,
+    )
+    Usuario.objects.create(
+        username="5550003", nome="Diretor", cargo=cargo_perfil_diretor
+    )
+    dados = {
+        "solicitacao_uuid": SOLICITACAO_UUID,
+        "codigo": "0000007",
+        "usuario_id": usuario_dre.id,
+        "usuario_nome": usuario_dre.nome,
+        "usuario_rf": "7654321",
+    }
+
+    criadas = service.notificar_envio_para_gme_sme(EVENTO_ID, dados)
+
+    assert [n.destinatario_id for n in criadas] == [gme.id]
+    notificacao = Notificacao.objects.get(destinatario=gme)
+    assert notificacao.titulo == (
+        f"Usuário {usuario_dre.nome} RF 7654321 enviou para análise a "
+        "solicitação de manutenção n° 0000007."
+    )
+    assert notificacao.mensagem == (
+        f"Usuário {usuario_dre.nome} RF 7654321 enviou para sua análise a "
+        "solicitação de manutenção n° 0000007. "
+        "Acesse AQUI a solicitação para análise."
+    )
+    assert notificacao.tipo == "solicitacao_manutencao"
+    assert notificacao.categoria == "aviso"
+    assert str(notificacao.solicitacao_manutencao_uuid) == SOLICITACAO_UUID
+    assert notificacao.criado_por_id == usuario_dre.id
+
+
+def test_envio_para_gme_sem_usuarios_sme_nao_cria_notificacao() -> None:
+    """Não cria nada quando não há usuários GME/SME ativos."""
+    dados = {
+        "solicitacao_uuid": SOLICITACAO_UUID,
+        "codigo": "0000007",
+        "usuario_id": None,
+        "usuario_nome": "Ana",
+        "usuario_rf": "1",
+    }
+
+    assert service.notificar_envio_para_gme_sme(EVENTO_ID, dados) == []
+
+
 def test_reprocessar_o_mesmo_evento_nao_duplica_notificacoes(
     usuario_dre: Usuario,
     usuario_ue: Usuario,

@@ -84,6 +84,9 @@ class WebhookNotificacaoService:
             EventoWebhook.SOLICITACAO_DEVOLVIDA_PARA_REVISAO: (
                 servico.notificar_devolucao_para_revisao
             ),
+            EventoWebhook.SOLICITACAO_ENVIADA_PARA_GME: (
+                servico.notificar_envio_para_gme_sme
+            ),
         }
         if evento not in tratamentos:
             raise ValueError(f"Evento desconhecido: {evento}")
