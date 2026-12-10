@@ -125,6 +125,24 @@ class NotificacaoSolicitacaoService:
             descricao="reprovação",
         )
 
+    def notificar_solicitacao_revisao(
+        self, solicitacao_id: int, revisor: Usuario
+    ) -> None:
+        """Avisa os usuários da UE que a DRE devolveu a solicitação.
+
+        Publica o evento da notificação interna. Uma falha na publicação é
+        registrada e não interrompe o fluxo de quem solicitou a revisão.
+
+        Args:
+            solicitacao_id: Identificador da solicitação devolvida.
+            revisor: Usuário DRE que solicitou a revisão.
+        """
+        self._publicar_analise_dre(
+            EventoWebhook.SOLICITACAO_DEVOLVIDA_PARA_REVISAO,
+            solicitacao_id,
+            revisor,
+        )
+
     def _publicar_analise_dre(
         self,
         evento: EventoWebhook,

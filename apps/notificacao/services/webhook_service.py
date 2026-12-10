@@ -1,12 +1,14 @@
 """Publicação e processamento dos eventos do webhook de notificações."""
 
 import logging
+from collections.abc import Callable
 from typing import Any
 from uuid import UUID, uuid4
 
 from django.utils import timezone
 
 from apps.notificacao.constants import EventoWebhook
+from apps.notificacao.models import Notificacao
 from apps.notificacao.services.notificacao_service import NotificacaoService
 from apps.notificacao.tasks import enviar_webhook_notificacao_task
 
@@ -66,18 +68,24 @@ class WebhookNotificacaoService:
         Returns:
             Quantidade de notificações que o evento originou.
         """
-        if evento == EventoWebhook.SOLICITACAO_ENVIADA_PARA_DRE:
-            criadas = self.notificacao_service.notificar_envio_para_dre(
-                evento_id, dados
-            )
-        elif evento == EventoWebhook.SOLICITACAO_APROVADA_PELA_DRE:
-            criadas = self.notificacao_service.notificar_aprovacao_dre(
-                evento_id, dados
-            )
-        elif evento == EventoWebhook.SOLICITACAO_REPROVADA_PELA_DRE:
-            criadas = self.notificacao_service.notificar_reprovacao_dre(
-                evento_id, dados
-            )
-        else:
+        servico = self.notificacao_service
+        tratamentos: dict[
+            str, Callable[[UUID, dict[str, Any]], list[Notificacao]]
+        ] = {
+            EventoWebhook.SOLICITACAO_ENVIADA_PARA_DRE: (
+                servico.notificar_envio_para_dre
+            ),
+            EventoWebhook.SOLICITACAO_APROVADA_PELA_DRE: (
+                servico.notificar_aprovacao_dre
+            ),
+            EventoWebhook.SOLICITACAO_REPROVADA_PELA_DRE: (
+                servico.notificar_reprovacao_dre
+            ),
+            EventoWebhook.SOLICITACAO_DEVOLVIDA_PARA_REVISAO: (
+                servico.notificar_devolucao_para_revisao
+            ),
+        }
+        if evento not in tratamentos:
             raise ValueError(f"Evento desconhecido: {evento}")
+        criadas = tratamentos[evento](evento_id, dados)
         return len(criadas)
