@@ -8,6 +8,10 @@ Quando('acesso a tela Serviços', function () {
   cy.acessar_servicos() 
 })
 
+Quando('removo serviço de teste remanescente', function () {
+  cy.remover_servico_teste_remanescente()
+})
+
 Quando('crio cadastro de serviço {string}', function () {
   cy.criar_servico()   
 })
