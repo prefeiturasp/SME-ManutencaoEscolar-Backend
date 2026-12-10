@@ -32,7 +32,8 @@ from apps.solicitacao_manutencao.serializers import (
     HistoricoRevisaoSolicitacaoSerializer,
     HistoricoSituacaoSolicitacaoSerializer,
     SolicitacaoManutencaoCriarEditarSerializer,
-    SolicitacaoManutencaoDetalheSerializer,
+    SolicitacaoManutencaoDetalheDreSmeSerializer,
+    SolicitacaoManutencaoDetalheUeSerializer,
     SolicitacaoManutencaoDreCriarSerializer,
     SolicitacaoManutencaoListSerializer,
 )
@@ -45,6 +46,7 @@ from apps.solicitacao_manutencao.services.solicitacao_service import (
 from apps.solicitacao_manutencao.services.ue_services import (
     SolicitacaoManutencaoUeService,
 )
+from apps.usuarios.constants import PerfilAcesso
 from apps.usuarios.models import Usuario
 from apps.usuarios.permissions import (
     PermissaoPerfilDRE,
@@ -68,7 +70,6 @@ class SolicitacaoManutencaoViewSet(ListModelMixin, GenericViewSet):
     lookup_field = "uuid"
     serializer_classes: dict[str, type[BaseSerializer]] = {
         "list": SolicitacaoManutencaoListSerializer,
-        "retrieve": SolicitacaoManutencaoDetalheSerializer,
         "aprovar_solicitacao_pela_dre": HistoricoAnaliseSolicitacaoSerializer,
         "reprovar_solicitacao_pela_dre": (
             HistoricoReprovacaoSolicitacaoSerializer
@@ -86,7 +87,17 @@ class SolicitacaoManutencaoViewSet(ListModelMixin, GenericViewSet):
         self.dre_service = SolicitacaoManutencaoDreService()
 
     def get_serializer_class(self) -> type[BaseSerializer]:
-        """Retorna o serializer apropriado para a ação atual."""
+        """Retorna o serializer apropriado para a ação atual.
+
+        Nos detalhes, o serializer é escolhido conforme o perfil do usuário.
+        """
+        if self.action == "retrieve":
+            usuario = self._usuario_logado()
+            perfil = usuario.perfil if usuario is not None else None
+            if perfil in (PerfilAcesso.DRE, PerfilAcesso.SME):
+                return SolicitacaoManutencaoDetalheDreSmeSerializer
+            return SolicitacaoManutencaoDetalheUeSerializer
+
         return self.serializer_classes.get(
             self.action, SolicitacaoManutencaoCriarEditarSerializer
         )

@@ -26,8 +26,8 @@ MSG_DRE_DIFERENTE_DO_USUARIO = (
 MSG_UNIDADE_FORA_DA_DRE_DO_USUARIO = (
     "A unidade educacional informada não pertence à DRE do usuário."
 )
-MSG_EDICAO_PERMITIDA_APENAS_AO_CRIADOR = (
-    "Apenas o usuário que criou a solicitação pode editá-la."
+MSG_EDICAO_PERMITIDA_APENAS_A_MESMA_DRE = (
+    "Apenas usuários da DRE que criou a solicitação podem editá-la."
 )
 MSG_SERVIDOR_RESPONSAVEL_UE_OBRIGATORIO = (
     "Informe o servidor responsável da unidade educacional."

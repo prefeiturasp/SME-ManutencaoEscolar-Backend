@@ -7,7 +7,11 @@ from rest_framework import serializers
 from apps.escola.models import ResponsavelUnidade
 from apps.escola.models.diretoria_regional import DiretoriaRegional
 from apps.escola.models.unidade_educacional import Unidadeeducacional
+from apps.escola.serializers.diretoria_regional_serializers import (
+    DiretoriaRegionalComDadosSerializer,
+)
 from apps.escola.serializers.unidade_educacional_serializers import (
+    UnidadeEducacionalResumoSerializer,
     UnidadeEducacionalSerializer,
 )
 from apps.servico.models import Servico
@@ -358,20 +362,30 @@ class ServicoManutencaoDetalhesSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class ServidorResponsavelUeSerializer(serializers.ModelSerializer):
+    """Serializa o servidor responsável da UE vinculado à solicitação."""
+
+    class Meta:
+        """Configura os campos exibidos do servidor responsável."""
+
+        model = ResponsavelUnidade
+        fields = ("uuid", "nome")
+
+
 class SolicitacaoManutencaoDetalheSerializer(serializers.ModelSerializer):
-    """Serializa os dados completos de uma solicitação de manutenção."""
+    """Serializa os dados de uma solicitação comuns a todos os perfis."""
+
+    # Serializer usado para a unidade educacional; definido por perfil.
+    serializer_unidade_educacional: type[serializers.ModelSerializer] = (
+        UnidadeEducacionalSerializer
+    )
 
     unidade_educacional = serializers.SerializerMethodField()
+    diretoria_regional = serializers.SerializerMethodField()
     servicos = serializers.SerializerMethodField()
     solicitante = serializers.CharField(
         source="get_solicitante_display", read_only=True
     )
-
-    # Presentes apenas para o perfil UE; omitidos quando ausentes nos dados.
-    nome_usuario = serializers.CharField(read_only=True)
-    username = serializers.CharField(read_only=True)
-    observacoes = serializers.CharField(read_only=True)
-
     criado_por_nome = serializers.CharField(read_only=True, allow_null=True)
     criado_por_username = serializers.CharField(
         read_only=True, allow_null=True
@@ -382,6 +396,7 @@ class SolicitacaoManutencaoDetalheSerializer(serializers.ModelSerializer):
     atualizado_por_username = serializers.CharField(
         read_only=True, allow_null=True
     )
+    criado_por_perfil = serializers.CharField(read_only=True, allow_null=True)
 
     def get_unidade_educacional(
         self, obj: dict[str, Any] | SolicitacaoManutencao
@@ -405,7 +420,30 @@ class SolicitacaoManutencaoDetalheSerializer(serializers.ModelSerializer):
             .prefetch_related("diretoria_regional__vinculo_lote__lote")
             .get(pk=unidade_id)
         )
-        return UnidadeEducacionalSerializer(unidade).data
+        return cast(
+            dict[str, Any], self.serializer_unidade_educacional(unidade).data
+        )
+
+    def get_diretoria_regional(
+        self, obj: dict[str, Any] | SolicitacaoManutencao
+    ) -> dict[str, Any] | None:
+        """Serializa a diretoria regional associada à solicitação.
+
+        Retorna ``None`` quando a solicitação não possui diretoria regional.
+        """
+        diretoria_id = (
+            obj["diretoria_regional_id"]
+            if isinstance(obj, dict)
+            else obj.diretoria_regional_id
+        )
+        if diretoria_id is None:
+            return None
+        diretoria = DiretoriaRegional.objects.select_related("dados").get(
+            pk=diretoria_id
+        )
+        return cast(
+            dict[str, Any], DiretoriaRegionalComDadosSerializer(diretoria).data
+        )
 
     def get_servicos(
         self, obj: dict[str, Any] | SolicitacaoManutencao
@@ -426,24 +464,84 @@ class SolicitacaoManutencaoDetalheSerializer(serializers.ModelSerializer):
         """Configura os campos exibidos da solicitação."""
 
         model = SolicitacaoManutencao
-        fields = (
+        fields: tuple[str, ...] = (
             "uuid",
             "codigo",
             "tipo_atendimento",
             "informacoes_adicionais",
             "unidade_educacional",
+            "diretoria_regional",
             "situacao",
             "data_envio",
             "fase",
             "servicos",
             "solicitante",
-            "nome_usuario",
-            "username",
-            "observacoes",
             "criado_por_nome",
             "criado_por_username",
+            "criado_por_perfil",
             "atualizado_por_nome",
             "atualizado_por_username",
             "criado_em",
             "atualizado_em",
+        )
+
+
+class SolicitacaoManutencaoDetalheUeSerializer(
+    SolicitacaoManutencaoDetalheSerializer
+):
+    """Serializa os detalhes de uma solicitação para o perfil UE.
+
+    A unidade educacional é retornada sem identificador, status e
+    responsáveis.
+    """
+
+    serializer_unidade_educacional = UnidadeEducacionalResumoSerializer
+
+    nome_usuario = serializers.CharField(read_only=True)
+    username = serializers.CharField(read_only=True)
+    observacoes = serializers.CharField(read_only=True)
+
+    class Meta(SolicitacaoManutencaoDetalheSerializer.Meta):
+        """Inclui os dados da análise mais recente."""
+
+        fields = (
+            *SolicitacaoManutencaoDetalheSerializer.Meta.fields,
+            "nome_usuario",
+            "username",
+            "observacoes",
+        )
+
+
+class SolicitacaoManutencaoDetalheDreSmeSerializer(
+    SolicitacaoManutencaoDetalheSerializer
+):
+    """Serializa os detalhes de uma solicitação para os perfis DRE e SME."""
+
+    servidor_responsavel_ue = serializers.SerializerMethodField()
+
+    def get_servidor_responsavel_ue(
+        self, obj: dict[str, Any] | SolicitacaoManutencao
+    ) -> dict[str, Any] | None:
+        """Serializa o servidor responsável da UE associado à solicitação.
+
+        Retorna ``None`` quando a solicitação não possui servidor responsável.
+        """
+        responsavel_id = (
+            obj["servidor_responsavel_ue_id"]
+            if isinstance(obj, dict)
+            else obj.servidor_responsavel_ue_id
+        )
+        if responsavel_id is None:
+            return None
+        responsavel = ResponsavelUnidade.objects.get(pk=responsavel_id)
+        return cast(
+            dict[str, Any], ServidorResponsavelUeSerializer(responsavel).data
+        )
+
+    class Meta(SolicitacaoManutencaoDetalheSerializer.Meta):
+        """Inclui o servidor responsável da UE."""
+
+        fields = (
+            *SolicitacaoManutencaoDetalheSerializer.Meta.fields,
+            "servidor_responsavel_ue",
         )

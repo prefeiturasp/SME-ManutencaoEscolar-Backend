@@ -16,7 +16,7 @@ from apps.escola.models import (
 )
 from apps.solicitacao_manutencao.constants import (
     MSG_DRE_DIFERENTE_DO_USUARIO,
-    MSG_EDICAO_PERMITIDA_APENAS_AO_CRIADOR,
+    MSG_EDICAO_PERMITIDA_APENAS_A_MESMA_DRE,
     MSG_SOLICITACAO_APROVADA_DRE,
     MSG_SOLICITACAO_REPROVADA_DRE,
     MSG_SOLICITACAO_REVISAO_DRE,
@@ -136,6 +136,8 @@ def test_lista_e_detalha_solicitacoes_para_usuario_dre(
     assert [item["codigo"] for item in resultado] == ["dre-service"]
     assert detalhes is not None
     assert detalhes["uuid"] == solicitacao.uuid
+    assert detalhes["servidor_responsavel_ue_id"] is None
+    assert detalhes["unidade_educacional_id"] == unidade_educacional_emef.id
     assert "nome_usuario" not in detalhes
     assert "username" not in detalhes
     assert "observacoes" not in detalhes
@@ -178,6 +180,29 @@ def test_detalha_solicitacao_com_ultima_analise_para_usuario_ue(
     assert detalhes["nome_usuario"] == usuario_ativo.nome
     assert detalhes["username"] == usuario_ativo.username
     assert detalhes["observacoes"] == "Última análise."
+
+
+def test_detalha_solicitacao_com_servidor_responsavel_ue_para_usuario_sme(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ativo: Usuario,
+    responsavel_unidade: ResponsavelUnidade,
+) -> None:
+    """Inclui o servidor responsável da UE para o perfil SME."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="sme-service",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        servidor_responsavel_ue=responsavel_unidade,
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
+        criado_por=usuario_ativo,
+    )
+
+    detalhes = SolicitacaoManutencaoService().get_detalhes_solicitacao(
+        usuario_ativo, str(solicitacao.uuid)
+    )
+
+    assert detalhes is not None
+    assert detalhes["servidor_responsavel_ue_id"] == responsavel_unidade.id
 
 
 def test_detalha_solicitacao_sem_analise_para_ue_fora_de_revisao(
@@ -963,18 +988,93 @@ def test_dre_edicao_altera_solicitante_para_dre_e_remove_unidade(
     assert atualizada.servidor_responsavel_ue is None
 
 
-def test_dre_edicao_rejeita_usuario_que_nao_criou_a_solicitacao(
+def test_dre_edicao_permite_outro_usuario_da_mesma_dre(
     usuario_dre: Usuario,
 ) -> None:
-    """Impede que outro usuário da DRE edite a solicitação."""
+    """Permite que outro usuário da mesma DRE edite a solicitação."""
     solicitacao = _criar_solicitacao_dre(usuario_dre)
     outro_usuario = _outro_usuario_dre(usuario_dre)
+    dados = _dados_solicitacao_dre(outro_usuario)
+    dados["informacoes_adicionais"] = "Editada por outro usuário da DRE."
+
+    SolicitacaoManutencaoDreService().atualizar(
+        solicitacao, dados, outro_usuario
+    )
+
+    atualizada = SolicitacaoManutencao.objects.get(pk=solicitacao["id"])
+    assert atualizada.informacoes_adicionais == (
+        "Editada por outro usuário da DRE."
+    )
+
+
+def test_dre_edicao_permite_solicitacao_da_dre_pela_unidade_educacional(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_dre: Usuario,
+) -> None:
+    """Permite editar quando a DRE vem da unidade educacional."""
+    criada = SolicitacaoManutencao.objects.create(
+        codigo="SOL-DRE-UE",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        situacao=SituacaoSolicitacao.NAO_ENVIADO_GME_SME,
+        criado_por=_outro_usuario_dre(usuario_dre),
+    )
+    solicitacao = {"id": criada.id, "situacao": criada.situacao}
+
+    SolicitacaoManutencaoDreService().atualizar(
+        solicitacao, _dados_solicitacao_dre(usuario_dre), usuario_dre
+    )
+
+    atualizada = SolicitacaoManutencao.objects.get(pk=criada.id)
+    assert atualizada.diretoria_regional == usuario_dre.diretoria_regional
+
+
+def test_dre_edicao_rejeita_usuario_de_outra_dre(
+    usuario_dre: Usuario,
+) -> None:
+    """Impede que um usuário de outra DRE edite a solicitação."""
+    solicitacao = _criar_solicitacao_dre(usuario_dre)
+    usuario_outra_dre = Usuario.objects.create(
+        username="usuario-outra-dre",
+        nome="Gestor Outra DRE",
+        cargo=usuario_dre.cargo,
+        is_active=True,
+        diretoria_regional=DiretoriaRegional.objects.create(
+            codigo="DRE98", nome="Outra DRE", abreviacao="OUT"
+        ),
+    )
 
     with pytest.raises(
-        PermissionDenied, match=MSG_EDICAO_PERMITIDA_APENAS_AO_CRIADOR
+        PermissionDenied, match=MSG_EDICAO_PERMITIDA_APENAS_A_MESMA_DRE
     ):
         SolicitacaoManutencaoDreService().atualizar(
-            solicitacao, _dados_solicitacao_dre(outro_usuario), outro_usuario
+            solicitacao,
+            _dados_solicitacao_dre(usuario_outra_dre),
+            usuario_outra_dre,
+        )
+
+    assert not HistoricoAnaliseSolicitacao.objects.exists()
+
+
+def test_dre_edicao_rejeita_solicitacao_nao_criada_por_usuario_dre(
+    usuario_dre: Usuario,
+    usuario_ue: Usuario,
+) -> None:
+    """Impede editar a solicitação criada por usuário de outro perfil."""
+    criada = SolicitacaoManutencao.objects.create(
+        codigo="SOL-UE-DRE",
+        tipo_atendimento="comum",
+        diretoria_regional=usuario_dre.diretoria_regional,
+        situacao=SituacaoSolicitacao.NAO_ENVIADO_GME_SME,
+        criado_por=usuario_ue,
+    )
+    solicitacao = {"id": criada.id, "situacao": criada.situacao}
+
+    with pytest.raises(
+        PermissionDenied, match=MSG_EDICAO_PERMITIDA_APENAS_A_MESMA_DRE
+    ):
+        SolicitacaoManutencaoDreService().atualizar(
+            solicitacao, _dados_solicitacao_dre(usuario_dre), usuario_dre
         )
 
     assert not HistoricoAnaliseSolicitacao.objects.exists()
@@ -1107,3 +1207,63 @@ def test_analise_dre_propaga_erro_de_validacao_da_persistencia(
     solicitacao.refresh_from_db()
     assert solicitacao.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE
     assert not HistoricoAnaliseSolicitacao.objects.exists()
+
+
+def test_sincronizar_arquivos_formato_webp(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ativo: Usuario,
+) -> None:
+    """Mantém os anexos existentes e inclui os novos na lista final."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="1000001",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        criado_por=usuario_ativo,
+    )
+    servico = ServicoManutencaoUeRepository().criar(
+        {
+            "servico_especifico": "Reparo hidráulico",
+            "local_reparo": "Cozinha",
+            "descricao": "Vazamento na pia",
+        },
+        solicitacao.id,
+        usuario_ativo,
+    )
+    arquivo_existente = ArquivoServicoManutencaoUeRepository().criar(
+        {
+            "nome_original": "existente.webp",
+            "arquivo": SimpleUploadedFile(
+                "existente.jpg",
+                b"arquivo existente",
+                content_type="image/webp",
+            ),
+            "tipo": "imagem",
+            "tipo_mime": "image/webp",
+            "tamanho_bytes": 17,
+        },
+        servico["id"],
+        usuario_ativo,
+    )
+
+    novo_arquivo = SimpleUploadedFile(
+        "novo.webp",
+        b"arquivo novo",
+        content_type="image/webp",
+    )
+
+    resultado = SolicitacaoManutencaoUeService()._sincronizar_arquivos(
+        servico_id=servico["id"],
+        dados=[
+            {"uuid": arquivo_existente["uuid"]},
+            {"arquivo": novo_arquivo},
+        ],
+        usuario=usuario_ativo,
+    )
+
+    assert [str(item["uuid"]) for item in resultado] == [
+        str(arquivo_existente["uuid"]),
+        str(resultado[-1]["uuid"]),
+    ]
+    assert len(resultado) == 2
+    assert resultado[0]["nome_original"] == "existente.webp"
+    assert resultado[1]["nome_original"] == "novo.webp"

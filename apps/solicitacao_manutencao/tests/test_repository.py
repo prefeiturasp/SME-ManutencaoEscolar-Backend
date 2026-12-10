@@ -145,12 +145,15 @@ def test_consulta_solicitacoes_detalhadas_com_dicionarios(
         "tipo_atendimento": "urgente",
         "informacoes_adicionais": "Reparo prioritário.",
         "unidade_educacional_id": unidade_educacional_emef.id,
+        "diretoria_regional_id": None,
+        "servidor_responsavel_ue_id": None,
         "situacao": "nao_enviado_dre",
         "solicitante": "ue",
         "data_envio": None,
         "fase": "solicitacao",
         "criado_por_nome": usuario_ue.nome,
         "criado_por_username": usuario_ue.username,
+        "criado_por_perfil": usuario_ue.perfil,
         "atualizado_por_nome": None,
         "atualizado_por_username": None,
         "criado_em": solicitacao.criado_em,
@@ -873,3 +876,61 @@ def test_sme_sem_usuario_nao_lista_solicitacoes(
     resultados = SolicitacaoManutencaoSmeRepository().listar_por_usuario(None)
 
     assert not resultados.exists()
+
+
+def test_dre_pode_editar_solicitacao_criada_por_dre_da_mesma_diretoria(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_dre: Usuario,
+) -> None:
+    """Permite editar solicitação criada por usuário DRE da mesma DRE."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="0000101",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        criado_por=usuario_dre,
+    )
+
+    assert SolicitacaoManutencaoDreRepository().pode_ser_editada_pelo_usuario(
+        solicitacao.id, usuario_dre
+    )
+
+
+def test_dre_nao_pode_editar_solicitacao_criada_pela_ue(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_dre: Usuario,
+    usuario_ue: Usuario,
+) -> None:
+    """Impede a DRE de editar solicitação criada por usuário UE."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="0000102",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        criado_por=usuario_ue,
+    )
+
+    assert not (
+        SolicitacaoManutencaoDreRepository().pode_ser_editada_pelo_usuario(
+            solicitacao.id, usuario_dre
+        )
+    )
+
+
+def test_usuario_sem_diretoria_regional_nao_pode_editar_solicitacao(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_dre: Usuario,
+) -> None:
+    """Impede a edição quando o usuário não possui diretoria regional."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="0000103",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        criado_por=usuario_dre,
+    )
+    usuario_dre.diretoria_regional = None
+    usuario_dre.save(update_fields=["diretoria_regional"])
+
+    assert not (
+        SolicitacaoManutencaoDreRepository().pode_ser_editada_pelo_usuario(
+            solicitacao.id, usuario_dre
+        )
+    )
