@@ -8,8 +8,10 @@ from django.db.models import QuerySet
 from apps.notificacao.constants import (
     MSG_ACESSAR_SOLICITACAO,
     MSG_ACESSAR_SOLICITACAO_PARA_ANALISE,
+    MSG_ACESSAR_SOLICITACAO_PARA_REVISAO,
     MSG_CONFERIR_SOLICITACAO,
     MSG_SOLICITACAO_APROVADA_PELA_DRE,
+    MSG_SOLICITACAO_DEVOLVIDA_PARA_REVISAO,
     MSG_SOLICITACAO_ENVIADA_PARA_ANALISE,
     MSG_SOLICITACAO_REPROVADA_PELA_DRE,
     CategoriaNotificacao,
@@ -151,20 +153,11 @@ class NotificacaoService:
         Returns:
             As notificações criadas.
         """
-        destinatarios = self.usuario_repository.listar_ids_usuarios_ue(
-            dados["unidade_educacional_id"]
-        )
-        titulo = MSG_SOLICITACAO_APROVADA_PELA_DRE.format(
-            nome=dados["usuario_nome"],
-            rf=dados["usuario_rf"],
-            codigo=dados["codigo"],
-        )
-        return self._criar_para(
-            destinatarios,
+        return self._notificar_ue(
             evento_id,
             dados,
-            titulo,
-            f"{titulo} {MSG_ACESSAR_SOLICITACAO}",
+            MSG_SOLICITACAO_APROVADA_PELA_DRE,
+            MSG_ACESSAR_SOLICITACAO,
         )
 
     def notificar_reprovacao_dre(
@@ -184,20 +177,67 @@ class NotificacaoService:
         Returns:
             As notificações criadas.
         """
+        return self._notificar_ue(
+            evento_id,
+            dados,
+            MSG_SOLICITACAO_REPROVADA_PELA_DRE,
+            MSG_ACESSAR_SOLICITACAO_PARA_ANALISE,
+        )
+
+    def notificar_devolucao_para_revisao(
+        self, evento_id: UUID, dados: dict[str, Any]
+    ) -> list[Notificacao]:
+        """Avisa os usuários da UE que a DRE devolveu a solicitação.
+
+        Todo usuário UE ativo vinculado à unidade da solicitação recebe a
+        notificação, mesmo sem e-mail cadastrado.
+
+        Args:
+            evento_id: Identificador do evento que originou a notificação.
+            dados: Dados do evento: ``solicitacao_uuid``, ``codigo``,
+                ``unidade_educacional_id`` e o usuário DRE (``usuario_id``,
+                ``usuario_nome`` e ``usuario_rf``) que pediu a revisão.
+
+        Returns:
+            As notificações criadas.
+        """
+        return self._notificar_ue(
+            evento_id,
+            dados,
+            MSG_SOLICITACAO_DEVOLVIDA_PARA_REVISAO,
+            MSG_ACESSAR_SOLICITACAO_PARA_REVISAO,
+        )
+
+    def _notificar_ue(
+        self,
+        evento_id: UUID,
+        dados: dict[str, Any],
+        modelo_titulo: str,
+        complemento: str,
+    ) -> list[Notificacao]:
+        """Notifica os usuários UE da unidade sobre uma análise da DRE.
+
+        Args:
+            evento_id: Identificador do evento que originou a notificação.
+            dados: Dados do evento da análise.
+            modelo_titulo: Título com os marcadores ``{nome}``, ``{rf}`` e
+                ``{codigo}``.
+            complemento: Texto com o link AQUI, que segue o título na
+                mensagem.
+
+        Returns:
+            As notificações criadas.
+        """
         destinatarios = self.usuario_repository.listar_ids_usuarios_ue(
             dados["unidade_educacional_id"]
         )
-        titulo = MSG_SOLICITACAO_REPROVADA_PELA_DRE.format(
+        titulo = modelo_titulo.format(
             nome=dados["usuario_nome"],
             rf=dados["usuario_rf"],
             codigo=dados["codigo"],
         )
         return self._criar_para(
-            destinatarios,
-            evento_id,
-            dados,
-            titulo,
-            f"{titulo} {MSG_ACESSAR_SOLICITACAO_PARA_ANALISE}",
+            destinatarios, evento_id, dados, titulo, f"{titulo} {complemento}"
         )
 
     def _criar_para(

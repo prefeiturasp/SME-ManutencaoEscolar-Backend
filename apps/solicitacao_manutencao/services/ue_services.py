@@ -295,6 +295,7 @@ class SolicitacaoManutencaoUeService(SolicitacaoManutencaoBaseService):
         )
         return resultado
 
+    @transaction.atomic
     def solicitar_revisao(
         self,
         solicitacao: dict[str, Any],
@@ -302,6 +303,9 @@ class SolicitacaoManutencaoUeService(SolicitacaoManutencaoBaseService):
         usuario: Usuario,
     ) -> dict[str, Any]:
         """Solicita revisão de uma solicitação pela DRE.
+
+        Após a confirmação da transação, publica a notificação interna para
+        os usuários UE da unidade da solicitação.
 
         Args:
             solicitacao: Solicitação a ser revisada.
@@ -312,12 +316,18 @@ class SolicitacaoManutencaoUeService(SolicitacaoManutencaoBaseService):
             Dicionário com os dados da análise registrada (`analise`) e a
             mensagem de confirmação da solicitação de revisão (`mensagem`).
         """
-        return self._registrar_analise_pela_dre(
+        resultado = self._registrar_analise_pela_dre(
             solicitacao,
             {**dados, "situacao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE},
             usuario,
             MSG_SOLICITACAO_REVISAO_DRE,
         )
+        transaction.on_commit(
+            lambda: self.notificacao_service.notificar_solicitacao_revisao(
+                solicitacao["id"], usuario
+            )
+        )
+        return resultado
 
     def _registrar_analise_pela_dre(
         self,

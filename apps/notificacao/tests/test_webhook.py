@@ -213,6 +213,10 @@ def test_task_nao_repete_quando_o_receptor_rejeita_com_4xx(
             EventoWebhook.SOLICITACAO_REPROVADA_PELA_DRE,
             "solicitacao.reprovada_pela_dre",
         ),
+        (
+            EventoWebhook.SOLICITACAO_DEVOLVIDA_PARA_REVISAO,
+            "solicitacao.devolvida_para_revisao",
+        ),
     ],
 )
 def test_publicar_agenda_o_envio_do_evento(
@@ -231,17 +235,31 @@ def test_publicar_agenda_o_envio_do_evento(
     assert envelope["criado_em"]
 
 
-def test_processar_encaminha_a_reprovacao_ao_servico_de_notificacoes() -> None:
-    """Delega o evento de reprovação para o serviço de notificações."""
+@pytest.mark.parametrize(
+    ("evento", "metodo"),
+    [
+        ("solicitacao.enviada_para_dre", "notificar_envio_para_dre"),
+        ("solicitacao.aprovada_pela_dre", "notificar_aprovacao_dre"),
+        ("solicitacao.reprovada_pela_dre", "notificar_reprovacao_dre"),
+        (
+            "solicitacao.devolvida_para_revisao",
+            "notificar_devolucao_para_revisao",
+        ),
+    ],
+)
+def test_processar_encaminha_o_evento_ao_servico_de_notificacoes(
+    evento: str, metodo: str
+) -> None:
+    """Delega cada evento para o método correspondente do serviço."""
     notificacoes = MagicMock()
-    notificacoes.notificar_reprovacao_dre.return_value = [object(), object()]
+    getattr(notificacoes, metodo).return_value = [object(), object()]
 
     total = WebhookNotificacaoService(notificacoes).processar(
-        EVENTO_ID, "solicitacao.reprovada_pela_dre", {"codigo": "1"}
+        EVENTO_ID, evento, {"codigo": "1"}
     )
 
     assert total == 2
-    notificacoes.notificar_reprovacao_dre.assert_called_once_with(
+    getattr(notificacoes, metodo).assert_called_once_with(
         EVENTO_ID, {"codigo": "1"}
     )
 
@@ -346,19 +364,28 @@ def test_endpoint_rejeita_evento_invalido(envelope: dict[str, Any]) -> None:
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    ("acao", "decisao", "evento", "situacao"),
+    ("acao", "decisao", "evento", "trecho"),
     [
         (
             "aprovar",
             SituacaoSolicitacao.APROVADA_DRE,
             "solicitacao.aprovada_pela_dre",
-            "Aprovada (DRE)",
+            "alterou a manutenção n° 0000009 para a situação "
+            '"Aprovada (DRE)".',
         ),
         (
             "reprovar",
             SituacaoSolicitacao.REPROVADA_DRE,
             "solicitacao.reprovada_pela_dre",
-            "Reprovada (DRE)",
+            "alterou a manutenção n° 0000009 para a situação "
+            '"Reprovada (DRE)".',
+        ),
+        (
+            "solicitar_revisao",
+            SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
+            "solicitacao.devolvida_para_revisao",
+            "alterou a solicitação de manutenção n° 0000009 para "
+            '"Necessidade de revisão (UE)".',
         ),
     ],
 )
@@ -373,7 +400,7 @@ def test_analise_da_dre_notifica_o_usuario_ue_pelo_webhook(
     acao: str,
     decisao: str,
     evento: str,
-    situacao: str,
+    trecho: str,
 ) -> None:
     """A análise publica o evento e o receptor cria a notificação da UE."""
     responsavel = ResponsavelUnidade.objects.create(
@@ -429,7 +456,7 @@ def test_analise_da_dre_notifica_o_usuario_ue_pelo_webhook(
     notificacao = Notificacao.objects.get(destinatario=usuario_ue)
     assert notificacao.titulo == (
         f"Usuário {usuario_dre.nome} RF {usuario_dre.registro_funcional} "
-        f'alterou a manutenção n° 0000009 para a situação "{situacao}".'
+        f"{trecho}"
     )
     assert str(notificacao.solicitacao_manutencao_uuid) == str(
         solicitacao.uuid
