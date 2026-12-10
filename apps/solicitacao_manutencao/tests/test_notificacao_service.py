@@ -415,6 +415,64 @@ def test_falha_ao_publicar_a_aprovacao_nao_impede_o_e_mail(
     email_service.enviar.assert_called_once()
 
 
+def test_reprovacao_publica_o_evento_para_a_notificacao_da_ue(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    email_service: MagicMock,
+) -> None:
+    """Publica o evento de reprovação com os dados da solicitação."""
+    webhook = MagicMock()
+    service = NotificacaoSolicitacaoService(
+        email_service=email_service, webhook_service=webhook
+    )
+
+    service.notificar_reprovacao_dre(
+        solicitacao_aguardando_dre.id,
+        {"data_alteracao": timezone.now(), "observacoes": "Sem verba."},
+        gestor_dre,
+    )
+
+    webhook.publicar.assert_called_once_with(
+        EventoWebhook.SOLICITACAO_REPROVADA_PELA_DRE,
+        {
+            "solicitacao_uuid": str(solicitacao_aguardando_dre.uuid),
+            "codigo": "0000009",
+            "unidade_educacional_id": (
+                solicitacao_aguardando_dre.unidade_educacional_id
+            ),
+            "usuario_id": gestor_dre.id,
+            "usuario_nome": gestor_dre.nome,
+            "usuario_rf": gestor_dre.registro_funcional,
+        },
+    )
+
+
+def test_falha_ao_publicar_a_reprovacao_nao_impede_o_e_mail(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    usuario_ue: Usuario,
+    email_service: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Registra o erro de publicação e ainda envia o e-mail aos usuários."""
+    logger = MagicMock()
+    monkeypatch.setattr(notificacao_service, "logger", logger)
+    webhook = MagicMock()
+    webhook.publicar.side_effect = RuntimeError("broker fora")
+    service = NotificacaoSolicitacaoService(
+        email_service=email_service, webhook_service=webhook
+    )
+
+    service.notificar_reprovacao_dre(
+        solicitacao_aguardando_dre.id,
+        {"data_alteracao": timezone.now(), "observacoes": None},
+        gestor_dre,
+    )
+
+    logger.exception.assert_called_once()
+    email_service.enviar.assert_called_once()
+
+
 TEMPLATE_APROVACAO = "solicitacao_manutencao/solicitacao_aprovada_dre.html"
 
 

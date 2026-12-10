@@ -7,9 +7,11 @@ from django.db.models import QuerySet
 
 from apps.notificacao.constants import (
     MSG_ACESSAR_SOLICITACAO,
+    MSG_ACESSAR_SOLICITACAO_PARA_ANALISE,
     MSG_CONFERIR_SOLICITACAO,
     MSG_SOLICITACAO_APROVADA_PELA_DRE,
     MSG_SOLICITACAO_ENVIADA_PARA_ANALISE,
+    MSG_SOLICITACAO_REPROVADA_PELA_DRE,
     CategoriaNotificacao,
     TipoNotificacao,
 )
@@ -163,6 +165,39 @@ class NotificacaoService:
             dados,
             titulo,
             f"{titulo} {MSG_ACESSAR_SOLICITACAO}",
+        )
+
+    def notificar_reprovacao_dre(
+        self, evento_id: UUID, dados: dict[str, Any]
+    ) -> list[Notificacao]:
+        """Avisa os usuários da UE que a DRE reprovou a solicitação.
+
+        Todo usuário UE ativo vinculado à unidade da solicitação recebe a
+        notificação, mesmo sem e-mail cadastrado.
+
+        Args:
+            evento_id: Identificador do evento que originou a notificação.
+            dados: Dados do evento: ``solicitacao_uuid``, ``codigo``,
+                ``unidade_educacional_id`` e o usuário DRE (``usuario_id``,
+                ``usuario_nome`` e ``usuario_rf``) que reprovou.
+
+        Returns:
+            As notificações criadas.
+        """
+        destinatarios = self.usuario_repository.listar_ids_usuarios_ue(
+            dados["unidade_educacional_id"]
+        )
+        titulo = MSG_SOLICITACAO_REPROVADA_PELA_DRE.format(
+            nome=dados["usuario_nome"],
+            rf=dados["usuario_rf"],
+            codigo=dados["codigo"],
+        )
+        return self._criar_para(
+            destinatarios,
+            evento_id,
+            dados,
+            titulo,
+            f"{titulo} {MSG_ACESSAR_SOLICITACAO_PARA_ANALISE}",
         )
 
     def _criar_para(

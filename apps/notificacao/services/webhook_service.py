@@ -74,6 +74,10 @@ class WebhookNotificacaoService:
             criadas = self.notificacao_service.notificar_aprovacao_dre(
                 evento_id, dados
             )
+        elif evento == EventoWebhook.SOLICITACAO_REPROVADA_PELA_DRE:
+            criadas = self.notificacao_service.notificar_reprovacao_dre(
+                evento_id, dados
+            )
         else:
             raise ValueError(f"Evento desconhecido: {evento}")
         return len(criadas)

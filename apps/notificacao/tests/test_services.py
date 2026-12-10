@@ -162,6 +162,57 @@ def test_aprovacao_sem_usuarios_ue_nao_cria_notificacao(
     )
 
 
+def test_reprovacao_notifica_os_usuarios_ue_da_unidade(
+    usuario_dre: Usuario,
+    usuario_ue: Usuario,
+    unidade_educacional_emef: Unidadeeducacional,
+    cargo_perfil_diretor: CargoEOL,
+) -> None:
+    """Notifica o usuário UE vinculado à unidade, mesmo sem e-mail."""
+    usuario_ue.email = ""
+    usuario_ue.save(update_fields=["email"])
+    responsavel = ResponsavelUnidade.objects.create(
+        registro_funcional=usuario_ue.username, nome=usuario_ue.nome
+    )
+    HistoricoResponsavel.objects.create(
+        responsavel=responsavel,
+        unidade_educacional=unidade_educacional_emef,
+        cargo=cargo_perfil_diretor,
+        ativo=True,
+    )
+
+    criadas = service.notificar_reprovacao_dre(
+        EVENTO_ID, _dados_aprovacao(unidade_educacional_emef, usuario_dre)
+    )
+
+    assert [n.destinatario_id for n in criadas] == [usuario_ue.id]
+    notificacao = Notificacao.objects.get(destinatario=usuario_ue)
+    titulo = (
+        f"Usuário {usuario_dre.nome} RF 7654321 alterou a manutenção n° "
+        '0000007 para a situação "Reprovada (DRE)".'
+    )
+    assert notificacao.titulo == titulo
+    assert notificacao.mensagem == (
+        f"{titulo} Acesse AQUI a solicitação para análise."
+    )
+    assert notificacao.tipo == "solicitacao_manutencao"
+    assert notificacao.categoria == "aviso"
+    assert str(notificacao.solicitacao_manutencao_uuid) == SOLICITACAO_UUID
+    assert notificacao.criado_por_id == usuario_dre.id
+
+
+def test_reprovacao_sem_usuarios_ue_nao_cria_notificacao(
+    usuario_dre: Usuario, unidade_educacional_emef: Unidadeeducacional
+) -> None:
+    """Não cria nada quando a unidade não tem usuários UE vinculados."""
+    assert (
+        service.notificar_reprovacao_dre(
+            EVENTO_ID, _dados_aprovacao(unidade_educacional_emef, usuario_dre)
+        )
+        == []
+    )
+
+
 def test_reprocessar_o_mesmo_evento_nao_duplica_notificacoes(
     usuario_dre: Usuario,
     usuario_ue: Usuario,

@@ -327,7 +327,7 @@ FRONTEND_URL = os.environ.get("FRONTEND_URL", "")
 # próprio endpoint receptor, e o receptor cria as notificações internas.
 WEBHOOK_NOTIFICACOES_URL = os.environ.get(
     "WEBHOOK_NOTIFICACOES_URL",
-    "http://localhost:8000/api/v1/webhooks/notificacoes/",
+    f"{FRONTEND_URL}/api/v1/webhooks/notificacoes/",
 )
 WEBHOOK_NOTIFICACOES_SECRET = (
     os.environ.get("WEBHOOK_NOTIFICACOES_SECRET") or SECRET_KEY
