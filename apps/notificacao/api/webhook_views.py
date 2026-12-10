@@ -1,13 +1,13 @@
 """Endpoint receptor do webhook de notificações."""
 
 from django.conf import settings
-from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.notificacao.schemas import WEBHOOK_NOTIFICACOES_SCHEMA
 from apps.notificacao.serializers import EventoWebhookSerializer
 from apps.notificacao.services.webhook_service import (
     WebhookNotificacaoService,
@@ -24,7 +24,7 @@ def _cabecalho(request: Request, nome: str) -> str:
     return valor
 
 
-@extend_schema(exclude=True)
+@WEBHOOK_NOTIFICACOES_SCHEMA
 class WebhookNotificacaoView(APIView):
     """Recebe os eventos do webhook e cria as notificações internas.
 
