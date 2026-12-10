@@ -1107,3 +1107,63 @@ def test_analise_dre_propaga_erro_de_validacao_da_persistencia(
     solicitacao.refresh_from_db()
     assert solicitacao.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE
     assert not HistoricoAnaliseSolicitacao.objects.exists()
+
+
+def test_sincronizar_arquivos_formato_webp(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ativo: Usuario,
+) -> None:
+    """Mantém os anexos existentes e inclui os novos na lista final."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="1000001",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        criado_por=usuario_ativo,
+    )
+    servico = ServicoManutencaoUeRepository().criar(
+        {
+            "servico_especifico": "Reparo hidráulico",
+            "local_reparo": "Cozinha",
+            "descricao": "Vazamento na pia",
+        },
+        solicitacao.id,
+        usuario_ativo,
+    )
+    arquivo_existente = ArquivoServicoManutencaoUeRepository().criar(
+        {
+            "nome_original": "existente.webp",
+            "arquivo": SimpleUploadedFile(
+                "existente.jpg",
+                b"arquivo existente",
+                content_type="image/webp",
+            ),
+            "tipo": "imagem",
+            "tipo_mime": "image/webp",
+            "tamanho_bytes": 17,
+        },
+        servico["id"],
+        usuario_ativo,
+    )
+
+    novo_arquivo = SimpleUploadedFile(
+        "novo.webp",
+        b"arquivo novo",
+        content_type="image/webp",
+    )
+
+    resultado = SolicitacaoManutencaoUeService()._sincronizar_arquivos(
+        servico_id=servico["id"],
+        dados=[
+            {"uuid": arquivo_existente["uuid"]},
+            {"arquivo": novo_arquivo},
+        ],
+        usuario=usuario_ativo,
+    )
+
+    assert [str(item["uuid"]) for item in resultado] == [
+        str(arquivo_existente["uuid"]),
+        str(resultado[-1]["uuid"]),
+    ]
+    assert len(resultado) == 2
+    assert resultado[0]["nome_original"] == "existente.webp"
+    assert resultado[1]["nome_original"] == "novo.webp"
