@@ -8,9 +8,8 @@ Funcionalidade: Cadastro de serviço
 
   Esquema do Cenário: Validar: <caso>
     E acesso a tela Serviços
-    Quando removo serviço de teste remanescente
-    E crio cadastro de serviço "<status>"
-    Então o sistema salva o serviço
+    Quando crio cadastro de serviço com nome único "<status>"
+    Então o sistema salva o serviço e removo o serviço criado
 
     Exemplos:
       | status | caso                           |

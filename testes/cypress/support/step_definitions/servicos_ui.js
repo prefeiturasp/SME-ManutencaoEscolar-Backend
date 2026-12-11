@@ -12,6 +12,23 @@ Quando('removo serviço de teste remanescente', function () {
   cy.remover_servico_teste_remanescente()
 })
 
+Quando('existe um serviço de teste cadastrado', function () {
+  cy.garantir_servico_teste_existente()
+})
+
+Quando('existe um serviço descartável cadastrado', function () {
+  cy.criar_servico_descartavel()
+})
+
+Quando('crio cadastro de serviço com nome único {string}', function () {
+  cy.criar_servico_unico()
+})
+
+Então('o sistema salva o serviço e removo o serviço criado', function () {
+  cy.validar_cadastro_servico()
+  cy.remover_servico_cadastrado()
+})
+
 Quando('crio cadastro de serviço {string}', function () {
   cy.criar_servico()   
 })

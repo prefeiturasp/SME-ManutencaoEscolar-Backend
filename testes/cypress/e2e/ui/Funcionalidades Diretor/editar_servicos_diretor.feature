@@ -8,6 +8,7 @@ Funcionalidade: Edição de serviço
 
   Esquema do Cenário: Validar: <caso>
     E acesso a tela Serviços
+    E existe um serviço de teste cadastrado
     Quando edito o cadastro de serviço "<status>"
     Então o sistema salva a edição do serviço
 

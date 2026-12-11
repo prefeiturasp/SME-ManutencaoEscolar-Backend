@@ -8,6 +8,10 @@ Quando('acesso a tela Cargos', function () {
   cy.acessar_cargos() 
 })
 
+Quando('não existe cargo residual de execuções anteriores', function () {
+  cy.limpar_cargo_residual()
+})
+
 Quando('crio cadastro de cargo {string}', function () {
   cy.criar_cargo()   
 })
