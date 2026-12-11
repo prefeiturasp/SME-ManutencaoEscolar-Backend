@@ -18,6 +18,7 @@ class Servicos_Localizadores {
   // editar
   btn_buscar_servico = () => 'button[class*="max-w-[165px]"]'
   btn_editar_servico = () => 'button[aria-label="Editar Teste automação"]'
+  btn_editar_servico_por_nome = (nome) => `button[aria-label="Editar ${nome}"]`
   btn_cancelar_detalhes_servico = () => 'a[href="/servicos"]'
 
   // excluir

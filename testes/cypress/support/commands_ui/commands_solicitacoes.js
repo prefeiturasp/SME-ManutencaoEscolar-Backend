@@ -3,8 +3,6 @@ import Solicitacoes_Localizadores from '../locators/solicitacoes_locators'
 const solicitacoes_localizadores = new Solicitacoes_Localizadores()
 
 Cypress.Commands.add('acessar_solicitacoes', () => {
-  // Espera o menu montar após o login. Se não montar, a mensagem de falha traz a URL
-  // e o início do texto visível para indicar em que tela a sessão ficou.
   cy.get('body', { timeout: 60000 }).should(($body) => {
     const visivel = $body.find('main, nav, form').text().replace(/\s+/g, ' ').slice(0, 300)
     expect(
@@ -19,12 +17,9 @@ Cypress.Commands.add('acessar_solicitacoes', () => {
 
   cy.url({ timeout: 30000 }).should('include', 'solicitacao_manutencao')
 
-  // Aguarda a tela e a listagem terminarem de carregar: o formulário é remontado
-  // quando a listagem chega, e interagir antes disso detacha os elementos do DOM
   cy.contains('Solicitações de manutenção', { timeout: 30000 })
     .should('be.visible')
 
-  // A listagem termina de carregar com linhas ou com a mensagem de lista vazia
   cy.get('body', { timeout: 60000 }).should(($body) => {
     const comLinhas = $body.find(solicitacoes_localizadores.tbl_linhas()).length > 0
     const vazio = $body.text().includes('Não encontramos dados para esta busca')
@@ -36,7 +31,6 @@ Cypress.Commands.add('acessar_solicitacoes', () => {
 })
 
 Cypress.Commands.add('buscar_solicitacao', () => {
-  // O botão é recriado quando a listagem recarrega; localiza de novo a cada tentativa
   cy.get(solicitacoes_localizadores.btn_buscar_solicitacao(), { timeout: 30000 })
     .should('be.visible')
     .and('not.be.disabled')
@@ -45,8 +39,6 @@ Cypress.Commands.add('buscar_solicitacao', () => {
     cy.wrap($btn.get(0)).click({ force: true })
   })
 
-  // Resultado da busca: ou a tabela com linhas, ou a mensagem de lista vazia.
-  // O aria-busy não serve aqui, pois o contêiner some quando a lista vem vazia.
   cy.get('body', { timeout: 30000 }).should(($body) => {
     const comLinhas = $body.find(solicitacoes_localizadores.tbl_linhas()).length > 0
     const vazio = $body.text().includes('Não encontramos dados para esta busca')
@@ -55,8 +47,6 @@ Cypress.Commands.add('buscar_solicitacao', () => {
 })
 
 Cypress.Commands.add('digitar_numero_solicitacao', (valor) => {
-  // O campo é remontado quando a listagem termina de carregar; repete a digitação
-  // até o valor permanecer no campo, em vez de falhar com o elemento detachado
   const digitar = (tentativas) => {
     cy.get(solicitacoes_localizadores.campo_numero_solicitacao(), { timeout: 30000 })
       .should('be.visible')
@@ -118,8 +108,6 @@ Cypress.Commands.add('validar_colunas_listagem_solicitacoes', () => {
 })
 
 Cypress.Commands.add('abrir_filtro_solicitacao', (seletor) => {
-  // O gatilho do filtro é recriado quando a listagem termina de carregar. Localiza o
-  // elemento de novo a cada tentativa e só segue quando o popover abrir de fato.
   const abrir = (tentativas) => {
     cy.get(seletor, { timeout: 30000 }).should('be.visible')
 
@@ -163,8 +151,6 @@ Cypress.Commands.add('filtrar_select_solicitacao', (campo, opcao) => {
     .contains(opcao)
     .click()
 
-  // Fecha o popover da multiseleção e só segue quando ele estiver realmente fechado,
-  // pois com o popover aberto o restante da página fica inerte
   cy.get(selects[campo]).type('{esc}', { force: true })
   cy.get(selects[campo]).should('have.attr', 'aria-expanded', 'false')
 
@@ -182,8 +168,6 @@ Cypress.Commands.add('validar_filtro_select_solicitacao', (campo, opcao) => {
   cy.get(solicitacoes_localizadores.tbl_linhas())
     .should('have.length.greaterThan', 0)
 
-  // O filtro por serviço não possui coluna própria na listagem.
-  // O should com callback repete até a tabela refletir o filtro aplicado.
   if (colunas[campo]) {
     cy.get(colunas[campo]).should(($celulas) => {
       expect($celulas.length, 'linhas na listagem').to.be.greaterThan(0)
@@ -199,7 +183,6 @@ Cypress.Commands.add('filtrar_data_envio_solicitacao', () => {
     .should('be.visible')
     .click()
 
-  // Intervalo do mês corrente: do dia 1 ao dia 28, presentes em todos os meses
   cy.get('[role="dialog"] [role="gridcell"]:not([data-outside="true"]) button, [role="dialog"] td:not([data-outside="true"]) button')
     .contains(/^1$/)
     .click()
@@ -260,7 +243,6 @@ Cypress.Commands.add('validar_filtros_vazios_solicitacao', () => {
 })
 
 Cypress.Commands.add('visualizar_solicitacao', () => {
-  // Aguarda a listagem carregar antes de clicar, pois a tabela re-renderiza
   cy.get(solicitacoes_localizadores.tbl_linhas(), { timeout: 30000 })
     .should('have.length.greaterThan', 0)
 
