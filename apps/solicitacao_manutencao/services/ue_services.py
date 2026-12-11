@@ -304,8 +304,8 @@ class SolicitacaoManutencaoUeService(SolicitacaoManutencaoBaseService):
     ) -> dict[str, Any]:
         """Solicita revisão de uma solicitação pela DRE.
 
-        Após a confirmação da transação, publica a notificação interna para
-        os usuários UE da unidade da solicitação.
+        Após a confirmação da transação, publica a notificação interna e
+        envia o e-mail aos usuários UE da unidade da solicitação.
 
         Args:
             solicitacao: Solicitação a ser revisada.
@@ -324,7 +324,7 @@ class SolicitacaoManutencaoUeService(SolicitacaoManutencaoBaseService):
         )
         transaction.on_commit(
             lambda: self.notificacao_service.notificar_solicitacao_revisao(
-                solicitacao["id"], usuario
+                solicitacao["id"], resultado["analise"], usuario
             )
         )
         return resultado
