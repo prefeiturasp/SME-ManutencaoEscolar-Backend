@@ -37,6 +37,9 @@ class NotificacaoSolicitacaoService:
     template_reprovacao_dre = (
         "solicitacao_manutencao/solicitacao_reprovada_dre.html"
     )
+    template_revisao_dre = (
+        "solicitacao_manutencao/solicitacao_revisao_dre.html"
+    )
 
     def __init__(
         self,
@@ -126,21 +129,38 @@ class NotificacaoSolicitacaoService:
         )
 
     def notificar_solicitacao_revisao(
-        self, solicitacao_id: int, revisor: Usuario
+        self,
+        solicitacao_id: int,
+        analise: dict[str, Any],
+        revisor: Usuario,
     ) -> None:
         """Avisa os usuários da UE que a DRE devolveu a solicitação.
 
-        Publica o evento da notificação interna. Uma falha na publicação é
+        Publica o evento da notificação interna e envia o e-mail a todos os
+        usuários UE da unidade da solicitação. Sem usuários com e-mail,
+        apenas registra um aviso. Uma falha na publicação ou no envio é
         registrada e não interrompe o fluxo de quem solicitou a revisão.
 
         Args:
             solicitacao_id: Identificador da solicitação devolvida.
+            analise: Dados da análise registrada pela DRE.
             revisor: Usuário DRE que solicitou a revisão.
         """
         self._publicar_analise_dre(
             EventoWebhook.SOLICITACAO_DEVOLVIDA_PARA_REVISAO,
             solicitacao_id,
             revisor,
+        )
+        self._notificar_analise_dre(
+            solicitacao_id,
+            analise,
+            revisor,
+            template=self.template_revisao_dre,
+            assunto=(
+                "Solicitação de manutenção escolar nº {codigo} "
+                "com necessidade de REVISÃO"
+            ),
+            descricao="revisão",
         )
 
     def _publicar_analise_dre(

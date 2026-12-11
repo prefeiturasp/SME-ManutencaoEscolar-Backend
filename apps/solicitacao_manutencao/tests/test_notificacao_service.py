@@ -700,6 +700,27 @@ def _reprovar(
         )
 
 
+def _solicitar_revisao(
+    solicitacao: SolicitacaoManutencao,
+    revisor: Usuario,
+    capture: Any,
+    observacoes: str = "Anexar o orçamento.",
+) -> dict[str, Any]:
+    with capture(execute=True):
+        return SolicitacaoManutencaoUeService().solicitar_revisao(
+            {
+                "id": solicitacao.id,
+                "codigo": solicitacao.codigo,
+                "situacao": solicitacao.situacao,
+            },
+            {
+                "decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
+                "observacoes": observacoes,
+            },
+            revisor,
+        )
+
+
 @override_settings(
     FRONTEND_URL="https://comapre.exemplo.gov.br/",
     DEFAULT_FROM_EMAIL="Manutenção Escolar <noreply@exemplo.gov.br>",
@@ -761,6 +782,68 @@ def test_reprovacao_pela_dre_envia_e_mail_aos_usuarios_da_ue(
 
 
 @override_settings(
+    FRONTEND_URL="https://comapre.exemplo.gov.br/",
+    DEFAULT_FROM_EMAIL="Manutenção Escolar <noreply@exemplo.gov.br>",
+)
+def test_revisao_pela_dre_envia_e_mail_aos_usuarios_da_ue(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    usuario_ue: Usuario,
+    celery_sincrono: None,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    """Envia ao usuário UE o e-mail de revisão com os dados da história."""
+    resultado = _solicitar_revisao(
+        solicitacao_aguardando_dre,
+        gestor_dre,
+        django_capture_on_commit_callbacks,
+    )
+
+    assert len(mail.outbox) == 1
+    email = mail.outbox[0]
+    assert email.subject == (
+        "Solicitação de manutenção escolar nº 0000009 "
+        "com necessidade de REVISÃO"
+    )
+    assert email.to == [usuario_ue.email]
+    html = str(email.alternatives[0][0])
+    data_registro = timezone.localtime(solicitacao_aguardando_dre.criado_em)
+    data_alteracao = timezone.localtime(resultado["analise"]["criado_em"])
+    assert f"Prezado(a) Maria Diretora - RF{usuario_ue.username}," in html
+    assert "necessita ser revisada:" in html
+    assert "Dados da solicitação:" in html
+    assert "Número da Solicitação:</strong> 0000009" in html
+    assert (
+        "Data de registro da Solicitação:</strong> "
+        f"{data_registro.strftime('%d/%m/%Y')}"
+    ) in html
+    assert "Grau de Urgência:</strong> Urgente" in html
+    assert "Unidade Escolar (UE):</strong> EMEF ESCOLA TESTE" in html
+    assert (
+        f"Solicitante:</strong> Maria Diretora - RF {usuario_ue.username}"
+    ) in html
+    assert (
+        "Usuário DRE responsável pela solicitação da revisão:</strong> "
+        "Ana Gestora - RF 1234567"
+    ) in html
+    assert (
+        "Data da alteração de situação:</strong> "
+        f"{data_alteracao.strftime('%d/%m/%Y')}"
+    ) in html
+    assert f"Hora:</strong> {data_alteracao.strftime('%H:%M')}" in html
+    assert (
+        "Observações da solicitação de revisão:</strong> "
+        "Anexar o orçamento."
+    ) in html
+    assert (
+        'href="https://comapre.exemplo.gov.br/solicitacao_manutencao/'
+        f'visualizar/{solicitacao_aguardando_dre.uuid}"'
+    ) in html
+    assert ">AQUI</a>" in html
+    assert "Mensagem automática. Por favor, não responda" in html
+
+
+@override_settings(
     DEFAULT_FROM_EMAIL="Manutenção Escolar <noreply@exemplo.gov.br>"
 )
 @pytest.mark.parametrize(
@@ -768,6 +851,11 @@ def test_reprovacao_pela_dre_envia_e_mail_aos_usuarios_da_ue(
     [
         (_aprovar, "Solicitação de manutenção escolar 0000009 APROVADA!"),
         (_reprovar, "Solicitação de manutenção escolar nº 0000009 REPROVADA"),
+        (
+            _solicitar_revisao,
+            "Solicitação de manutenção escolar nº 0000009 "
+            "com necessidade de REVISÃO",
+        ),
     ],
 )
 def test_analise_da_dre_envia_e_mail_a_cada_usuario_da_ue(
@@ -837,18 +925,20 @@ def test_analise_da_dre_envia_e_mail_a_cada_usuario_da_ue(
     ) in html_colega
 
 
-def test_reprovacao_nao_envia_e_mail_sem_usuarios_da_ue_com_e_mail(
+@pytest.mark.parametrize("analisar", [_reprovar, _solicitar_revisao])
+def test_analise_da_dre_nao_envia_e_mail_sem_usuarios_da_ue_com_e_mail(
+    analisar: Callable[..., dict[str, Any]],
     solicitacao_aguardando_dre: SolicitacaoManutencao,
     gestor_dre: Usuario,
     usuario_ue: Usuario,
     celery_sincrono: None,
     django_capture_on_commit_callbacks: Any,
 ) -> None:
-    """Não envia e-mail de reprovação sem usuários da UE com e-mail."""
+    """Não envia e-mail sem usuários da UE com e-mail cadastrado."""
     usuario_ue.email = ""
     usuario_ue.save(update_fields=["email"])
 
-    _reprovar(
+    analisar(
         solicitacao_aguardando_dre,
         gestor_dre,
         django_capture_on_commit_callbacks,
@@ -857,19 +947,28 @@ def test_reprovacao_nao_envia_e_mail_sem_usuarios_da_ue_com_e_mail(
     assert mail.outbox == []
 
 
-def test_falha_no_envio_da_reprovacao_e_registrada_sem_interromper(
+@pytest.mark.parametrize(
+    ("metodo", "descricao"),
+    [
+        ("notificar_reprovacao_dre", "reprovação"),
+        ("notificar_solicitacao_revisao", "revisão"),
+    ],
+)
+def test_falha_no_envio_da_analise_e_registrada_sem_interromper(
+    metodo: str,
+    descricao: str,
     solicitacao_aguardando_dre: SolicitacaoManutencao,
     gestor_dre: Usuario,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Registra o erro de envio da reprovação sem propagar a exceção."""
+    """Registra o erro de envio da análise sem propagar a exceção."""
     logger = MagicMock()
     monkeypatch.setattr(notificacao_service, "logger", logger)
     service = NotificacaoSolicitacaoService(
         email_service=_EmailServiceComFalha  # type: ignore[arg-type]
     )
 
-    service.notificar_reprovacao_dre(
+    getattr(service, metodo)(
         solicitacao_aguardando_dre.id,
         {"data_alteracao": timezone.now(), "observacoes": None},
         gestor_dre,
@@ -877,7 +976,7 @@ def test_falha_no_envio_da_reprovacao_e_registrada_sem_interromper(
 
     logger.exception.assert_called_once_with(
         "Erro ao enviar e-mail de %s da solicitação '%s' para '%s'.",
-        "reprovação",
+        descricao,
         "0000009",
         "maria@email.com",
     )
@@ -900,6 +999,32 @@ def test_template_de_reprovacao_exibe_rf_dos_usuarios() -> None:
     assert "Prezado(a) João Assistente - RF1112223," in html
     assert "Solicitante:</strong> Maria Diretora - RF 7654321" in html
     assert "reprovação:</strong> Ana Gestora - RF 1234567" in html
+
+
+def test_template_de_revisao_exibe_rf_e_rotulos_proprios() -> None:
+    """Exibe os RFs e os rótulos específicos da solicitação de revisão."""
+    html = render_to_string(
+        "solicitacao_manutencao/solicitacao_revisao_dre.html",
+        {
+            "nome_destinatario": "João Assistente",
+            "rf_destinatario": "1112223",
+            "solicitante": "Maria Diretora",
+            "rf_solicitante": "7654321",
+            "analisador": "Ana Gestora",
+            "rf_analisador": "1234567",
+            "observacoes": "Anexar o orçamento.",
+        },
+    )
+
+    assert "Prezado(a) João Assistente - RF1112223," in html
+    assert "Solicitante:</strong> Maria Diretora - RF 7654321" in html
+    assert (
+        "Usuário DRE responsável pela solicitação da revisão:</strong> "
+        "Ana Gestora - RF 1234567"
+    ) in html
+    assert (
+        "Observações da solicitação de revisão:</strong> Anexar o orçamento."
+    ) in html
 
 
 def test_template_de_aprovacao_exibe_rf_dos_usuarios() -> None:
