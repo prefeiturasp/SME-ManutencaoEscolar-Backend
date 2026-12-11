@@ -9,7 +9,11 @@ from django.utils import timezone
 from sme_sidecar_sdk import get_logger
 
 from apps.core.services.anexo_service import AnexoService
-from apps.solicitacao_manutencao.constants import SituacaoSolicitacao
+from apps.solicitacao_manutencao.constants import (
+    MSG_SOLICITACAO_APROVADA_GME_SME,
+    MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_GME_SME,
+    SituacaoSolicitacao,
+)
 from apps.solicitacao_manutencao.repositories.dre_repository import (
     SolicitacaoManutencaoDreRepository,
 )
@@ -70,6 +74,53 @@ def registrar_envio(
         Novos dados com situação e data de envio preenchidas.
     """
     return {**dados, "situacao": situacao, "data_envio": timezone.now()}
+
+
+def aprovar_pela_gme_sme(
+    solicitacao: dict[str, Any],
+    dados: dict[str, Any],
+    usuario: Usuario,
+    sme_repository: SolicitacaoManutencaoSmeRepository,
+) -> dict[str, Any]:
+    """Aprova uma solicitação pela GME/SME e a envia para a vistoria.
+
+    Args:
+        solicitacao: Solicitação a ser aprovada.
+        dados: Dados validados da análise.
+        usuario: Usuário GME/SME responsável pela aprovação.
+        sme_repository: Repositório que registra a aprovação da GME/SME.
+
+    Returns:
+        Dicionário com os dados da análise registrada (`analise`) e a
+        mensagem de confirmação da aprovação (`mensagem`).
+
+    Raises:
+        ValidationError: Se a solicitação não estiver aguardando análise
+            da GME/SME.
+    """
+    if (
+        solicitacao["situacao"]
+        != SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    ):
+        raise ValidationError(
+            {"situacao": MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_GME_SME}
+        )
+    try:
+        analise = sme_repository.registrar_aprovacao(
+            solicitacao, dados, usuario
+        )
+    except Exception:
+        logger.exception(
+            "Falha ao registrar a aprovação da GME/SME da solicitação "
+            f"{solicitacao.get('codigo')} pelo usuário {usuario.uuid}."
+        )
+        raise
+    return {
+        "analise": analise,
+        "mensagem": MSG_SOLICITACAO_APROVADA_GME_SME.format(
+            codigo=solicitacao["codigo"]
+        ),
+    }
 
 
 class SolicitacaoManutencaoBaseService:

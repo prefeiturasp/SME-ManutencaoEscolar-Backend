@@ -372,7 +372,7 @@ def test_endpoint_rejeita_evento_invalido(envelope: dict[str, Any]) -> None:
     ("acao", "decisao", "eventos", "trecho", "avisa_gme"),
     [
         (
-            "aprovar",
+            "aprovar_pela_dre",
             SituacaoSolicitacao.APROVADA_DRE,
             [
                 "solicitacao.aprovada_pela_dre",

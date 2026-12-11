@@ -6,11 +6,14 @@ from django.db import transaction
 
 from apps.escola.models import HistoricoResponsavel, Unidadeeducacional
 from apps.solicitacao_manutencao.constants import (
+    FaseSolicitacao,
+    FaseVistoria,
     SituacaoSolicitacao,
 )
 from apps.solicitacao_manutencao.models import (
     FotoLocalReparo,
     HistoricoAnaliseSolicitacao,
+    HistoricoSituacaoSolicitacao,
     ServicoManutencao,
     SolicitacaoManutencao,
 )
@@ -81,6 +84,51 @@ def test_lista_solicitacoes_por_usuario(
             "fase": "solicitacao",
         },
     ]
+
+
+def test_lista_solicitacoes_somente_da_unidade_do_usuario_ue(
+    unidade_educacional_emef: Unidadeeducacional,
+    unidade_educacional_cemei: Unidadeeducacional,
+    usuario_ue: Usuario,
+    usuario_dre: Usuario,
+    historico_responsavel: HistoricoResponsavel,
+) -> None:
+    """Lista todas as solicitações da unidade, sem as de outras unidades.
+
+    Inclui solicitações criadas por outros perfis para a unidade e não
+    duplica resultados quando o responsável possui mais de um vínculo ativo
+    com a mesma unidade.
+    """
+    usuario_ue.username = historico_responsavel.responsavel.registro_funcional
+    usuario_ue.save(update_fields=["username"])
+    HistoricoResponsavel.objects.create(
+        responsavel=historico_responsavel.responsavel,
+        unidade_educacional=unidade_educacional_emef,
+        cargo=CargoEOL.objects.create(
+            codigo="cargo-ue-adicional",
+            nome="Assistente de Direção",
+            perfil=PerfilAcesso.UE,
+        ),
+        ativo=True,
+    )
+    solicitacao_da_dre = SolicitacaoManutencao.objects.create(
+        codigo="0000001",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        criado_por=usuario_dre,
+    )
+    SolicitacaoManutencao.objects.create(
+        codigo="0000002",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_cemei,
+        criado_por=usuario_dre,
+    )
+
+    solicitacoes = SolicitacaoManutencaoUeRepository().listar_por_usuario(
+        usuario_ue
+    )
+
+    assert [item["uuid"] for item in solicitacoes] == [solicitacao_da_dre.uuid]
 
 
 def test_lista_solicitacoes_vazia_para_usuario_sem_perfil() -> None:
@@ -934,3 +982,73 @@ def test_usuario_sem_diretoria_regional_nao_pode_editar_solicitacao(
             solicitacao.id, usuario_dre
         )
     )
+
+
+def test_sme_lista_solicitacoes_nas_fases_de_vistoria_e_execucao(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ativo: Usuario,
+) -> None:
+    """Lista solicitações que já seguiram para vistoria ou execução."""
+    SolicitacaoManutencao.objects.create(
+        codigo="sme-vistoria",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        situacao=FaseVistoria.VISTORIA_AGUARDANDO,
+        fase=FaseSolicitacao.VISTORIA,
+        criado_por=usuario_ativo,
+    )
+
+    resultados = SolicitacaoManutencaoSmeRepository().listar_por_usuario(
+        usuario_ativo
+    )
+
+    assert [resultado["codigo"] for resultado in resultados] == [
+        "sme-vistoria"
+    ]
+
+
+def test_sme_registra_aprovacao_e_envia_para_vistoria(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ativo: Usuario,
+) -> None:
+    """Registra a análise, a decisão e a nova situação da solicitação."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="sme-aprovacao",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
+    )
+
+    analise = SolicitacaoManutencaoSmeRepository().registrar_aprovacao(
+        {"id": solicitacao.id},
+        {
+            "decisao": SituacaoSolicitacao.APROVADA_GME_SME,
+            "observacoes": "Aprovada.",
+        },
+        usuario_ativo,
+    )
+
+    solicitacao.refresh_from_db()
+    assert solicitacao.fase == FaseSolicitacao.VISTORIA
+    assert solicitacao.situacao == FaseVistoria.VISTORIA_AGUARDANDO
+    assert solicitacao.atualizado_por == usuario_ativo
+    registro = HistoricoAnaliseSolicitacao.objects.get(
+        solicitacao_manutencao=solicitacao
+    )
+    assert analise["uuid"] == str(registro.uuid)
+    assert registro.decisao == SituacaoSolicitacao.APROVADA_GME_SME
+    assert registro.observacoes == "Aprovada."
+    assert list(
+        HistoricoSituacaoSolicitacao.objects.filter(
+            solicitacao_manutencao=solicitacao
+        )
+        .order_by("id")
+        .values_list("situacao", "fase", "observacoes")
+    ) == [
+        (
+            SituacaoSolicitacao.APROVADA_GME_SME,
+            FaseSolicitacao.SOLICITACAO,
+            "Aprovada.",
+        ),
+        (FaseVistoria.VISTORIA_AGUARDANDO, FaseSolicitacao.VISTORIA, ""),
+    ]

@@ -70,3 +70,19 @@ class PermissaoPerfilDRE(BasePermission):
             and usuario.is_authenticated
             and usuario.perfil == PerfilAcesso.DRE
         )
+
+
+class PermissaoPerfilSME(BasePermission):
+    """Libera o acesso exclusivamente a usuários do perfil GME/SME."""
+
+    message = "Acesso permitido somente para usuários do perfil GME/SME."
+
+    def has_permission(self, request: Request, view: Any) -> bool:
+        """Verifica se o usuário autenticado pertence ao perfil GME/SME."""
+        usuario = request.user
+
+        return bool(
+            usuario
+            and usuario.is_authenticated
+            and usuario.perfil == PerfilAcesso.SME
+        )
