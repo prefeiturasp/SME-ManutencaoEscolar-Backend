@@ -16,12 +16,16 @@ from apps.solicitacao_manutencao.constants import (
 from apps.solicitacao_manutencao.repositories.dre_repository import (
     SolicitacaoManutencaoDreRepository,
 )
+from apps.solicitacao_manutencao.repositories.sme_repository import (
+    SolicitacaoManutencaoSmeRepository,
+)
 from apps.solicitacao_manutencao.repositories.solicitacao_repository import (
     ArquivoServicoManutencaoBaseRepository,
     ServicoManutencaoBaseRepository,
 )
 from apps.solicitacao_manutencao.services.solicitacao_service import (
     SolicitacaoManutencaoBaseService,
+    aprovar_pela_gme_sme,
     registrar_envio,
     validar_situacao_editavel,
 )
@@ -41,6 +45,7 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
             ArquivoServicoManutencaoBaseRepository | None
         ) = None,
         anexo_service: AnexoService | None = None,
+        sme_repository: SolicitacaoManutencaoSmeRepository | None = None,
     ) -> None:
         """Inicializa o serviço com suas dependências.
 
@@ -51,12 +56,16 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
                 de manutenção.
             anexo_service: Serviço de anexos para validação e preparação
                 de arquivos.
+            sme_repository: Repositório de análises da GME/SME.
         """
         super().__init__(
             repository=repository or SolicitacaoManutencaoDreRepository(),
             servico_repository=servico_repository,
             arquivo_repository=arquivo_repository,
             anexo_service=anexo_service,
+        )
+        self.sme_repository = (
+            sme_repository or SolicitacaoManutencaoSmeRepository()
         )
 
     @transaction.atomic
@@ -147,6 +156,27 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
         if enviar:
             self._registrar_envio_gme_sme(solicitacao_atualizada, usuario)
         return solicitacao_atualizada
+
+    def aprovar_pela_sme(
+        self,
+        solicitacao: dict[str, Any],
+        dados: dict[str, Any],
+        usuario: Usuario,
+    ) -> dict[str, Any]:
+        """Aprova pela GME/SME uma solicitação da DRE e a envia à vistoria.
+
+        Args:
+            solicitacao: Solicitação a ser aprovada.
+            dados: Dados validados da análise.
+            usuario: Usuário GME/SME responsável pela aprovação.
+
+        Returns:
+            Dicionário com os dados da análise registrada (`analise`) e a
+            mensagem de confirmação da aprovação (`mensagem`).
+        """
+        return aprovar_pela_gme_sme(
+            solicitacao, dados, usuario, self.sme_repository
+        )
 
     @staticmethod
     def _definir_situacao(
