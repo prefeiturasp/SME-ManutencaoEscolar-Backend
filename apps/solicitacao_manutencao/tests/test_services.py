@@ -17,8 +17,10 @@ from apps.escola.models import (
 from apps.solicitacao_manutencao.constants import (
     MSG_DRE_DIFERENTE_DO_USUARIO,
     MSG_EDICAO_PERMITIDA_APENAS_A_MESMA_DRE,
+    MSG_EXCLUSAO_PERMITIDA_APENAS_NAO_ENVIADA_GME_SME,
     MSG_SOLICITACAO_APROVADA_DRE,
     MSG_SOLICITACAO_APROVADA_GME_SME,
+    MSG_SOLICITACAO_COM_REGISTRO_DE_ENVIO_GME_SME,
     MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_DRE,
     MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_GME_SME,
     MSG_SOLICITACAO_REPROVADA_DRE,
@@ -32,6 +34,7 @@ from apps.solicitacao_manutencao.constants import (
 from apps.solicitacao_manutencao.models import (
     FotoLocalReparo,
     HistoricoAnaliseSolicitacao,
+    ServicoManutencao,
     SolicitacaoManutencao,
 )
 from apps.solicitacao_manutencao.repositories.ue_repository import (
@@ -1431,6 +1434,38 @@ def test_sme_aprovacao_propaga_erro_inesperado(
     assert not HistoricoAnaliseSolicitacao.objects.exists()
 
 
+def test_dre_exclui_logicamente_solicitacao_nao_enviada_para_gme_sme(
+    usuario_dre: Usuario,
+) -> None:
+    """Exclui a solicitação, seus serviços, fotos e análises."""
+    solicitacao = _criar_solicitacao_dre(usuario_dre)
+    registro = SolicitacaoManutencao.objects.get(pk=solicitacao["id"])
+    servico = registro.servicos_manutencao.get()
+    anexo = ArquivoServicoManutencaoUeRepository().criar(
+        {
+            "nome_original": "excluir.jpg",
+            "arquivo": SimpleUploadedFile(
+                "excluir.jpg", b"imagem", content_type="image/jpeg"
+            ),
+            "tipo": "imagem",
+            "tipo_mime": "image/jpeg",
+            "tamanho_bytes": 6,
+        },
+        servico.id,
+        usuario_dre,
+    )
+
+    SolicitacaoManutencaoDreService().deletar(solicitacao, usuario_dre)
+
+    registro = SolicitacaoManutencao.dm_objects.get(pk=solicitacao["id"])
+    assert registro.deletado_em is not None
+    assert registro.deletado_por == usuario_dre
+    assert not SolicitacaoManutencao.objects.filter(pk=registro.pk).exists()
+    assert ServicoManutencao.dm_objects.get(pk=servico.pk).deletado_em
+    assert not FotoLocalReparo.objects.filter(pk=anexo["id"]).exists()
+    assert FotoLocalReparo.dm_objects.get(pk=anexo["id"]).deletado_em
+
+
 @pytest.mark.parametrize(
     "situacao",
     [
@@ -1469,3 +1504,46 @@ def test_sme_aprovacao_rejeita_solicitacao_que_nao_aguarda_analise(
     assert not HistoricoAnaliseSolicitacao.objects.exists()
     solicitacao.refresh_from_db()
     assert solicitacao.situacao == situacao
+
+
+@pytest.mark.parametrize(
+    "situacao",
+    [
+        situacao
+        for situacao in SituacaoSolicitacao
+        if situacao != SituacaoSolicitacao.NAO_ENVIADO_GME_SME
+    ],
+)
+def test_dre_nao_exclui_solicitacao_em_outra_situacao(
+    usuario_dre: Usuario, situacao: SituacaoSolicitacao
+) -> None:
+    """Rejeita a exclusão fora da situação "Não enviada para a GME/SME"."""
+    solicitacao = _criar_solicitacao_dre(usuario_dre)
+    solicitacao["situacao"] = situacao
+
+    with pytest.raises(ValidationError) as erro:
+        SolicitacaoManutencaoDreService().deletar(solicitacao, usuario_dre)
+
+    assert erro.value.message_dict == {
+        "situacao": [MSG_EXCLUSAO_PERMITIDA_APENAS_NAO_ENVIADA_GME_SME]
+    }
+    assert SolicitacaoManutencao.objects.filter(pk=solicitacao["id"]).exists()
+
+
+def test_dre_nao_exclui_solicitacao_com_registro_de_envio(
+    usuario_dre: Usuario,
+) -> None:
+    """Rejeita a exclusão quando já houve envio para a GME/SME."""
+    solicitacao = _criar_solicitacao_dre(usuario_dre, enviar=True)
+    SolicitacaoManutencao.objects.filter(pk=solicitacao["id"]).update(
+        situacao=SituacaoSolicitacao.NAO_ENVIADO_GME_SME
+    )
+    solicitacao["situacao"] = SituacaoSolicitacao.NAO_ENVIADO_GME_SME
+
+    with pytest.raises(ValidationError) as erro:
+        SolicitacaoManutencaoDreService().deletar(solicitacao, usuario_dre)
+
+    assert erro.value.message_dict == {
+        "situacao": [MSG_SOLICITACAO_COM_REGISTRO_DE_ENVIO_GME_SME]
+    }
+    assert SolicitacaoManutencao.objects.filter(pk=solicitacao["id"]).exists()

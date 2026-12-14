@@ -84,6 +84,9 @@ URL_EDITAR_SOLICITACAO_DRE = (
 URL_DELETE_SOLICITACAO_UE = (
     "/api/v1/solicitacoes-manutencao/deletar-solicitacao-ue/{}/"
 )
+URL_DELETE_SOLICITACAO_DRE = (
+    "/api/v1/solicitacoes-manutencao/deletar-solicitacao-dre/{}/"
+)
 URL_APROVAR_SOLICITACAO_PELA_DRE = (
     "/api/v1/solicitacoes-manutencao/aprovar-solicitacao-pela-dre/{}/"
 )
@@ -2339,6 +2342,103 @@ def test_sme_aprovacao_rejeita_outros_perfis(
         URL_APROVAR_SOLICITACAO_PELA_SME.format(UUID_INEXISTENTE),
         {"decisao": SituacaoSolicitacao.APROVADA_GME_SME},
         format="json",
+    )
+
+    assert resposta.status_code == status.HTTP_403_FORBIDDEN
+
+
+def _criar_solicitacao_dre_via_api(
+    api_cliente: APIClient,
+    solicitacao_payload: dict[str, Any],
+    usuario_dre: Usuario,
+) -> dict[str, Any]:
+    """Cria pela API, como DRE, uma solicitação não enviada."""
+    api_cliente.force_authenticate(user=usuario_dre)
+    payload = _payload_solicitacao_dre(solicitacao_payload, usuario_dre)
+    return _criar_solicitacao_pela_dre(api_cliente, payload)
+
+
+def test_dre_exclui_solicitacao_nao_enviada_para_gme_sme(
+    api_cliente: APIClient,
+    solicitacao_payload: dict[str, Any],
+    usuario_dre: Usuario,
+) -> None:
+    """Exclui logicamente e impede uma segunda exclusão."""
+    criada = _criar_solicitacao_dre_via_api(
+        api_cliente, solicitacao_payload, usuario_dre
+    )
+    url = URL_DELETE_SOLICITACAO_DRE.format(criada["uuid"])
+
+    resposta = api_cliente.delete(url)
+
+    assert resposta.status_code == status.HTTP_204_NO_CONTENT
+    solicitacao = SolicitacaoManutencao.dm_objects.get(uuid=criada["uuid"])
+    assert solicitacao.deletado_em is not None
+    assert solicitacao.deletado_por == usuario_dre
+    assert api_cliente.delete(url).status_code == status.HTTP_404_NOT_FOUND
+
+
+def test_dre_nao_exclui_solicitacao_enviada_para_gme_sme(
+    api_cliente: APIClient,
+    solicitacao_payload: dict[str, Any],
+    usuario_dre: Usuario,
+) -> None:
+    """Preserva a solicitação já enviada para a GME/SME."""
+    criada = _criar_solicitacao_dre_via_api(
+        api_cliente, solicitacao_payload, usuario_dre
+    )
+    SolicitacaoManutencao.objects.filter(uuid=criada["uuid"]).update(
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    )
+
+    resposta = api_cliente.delete(
+        URL_DELETE_SOLICITACAO_DRE.format(criada["uuid"])
+    )
+
+    assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+    assert "situacao" in resposta.json()
+    assert SolicitacaoManutencao.objects.filter(uuid=criada["uuid"]).exists()
+
+
+def test_dre_exclusao_rejeita_usuario_nao_identificado() -> None:
+    """Rejeita exclusão direta sem usuário autenticado identificado."""
+    view = SolicitacaoManutencaoDreViewSet()
+    view.request = Request(APIRequestFactory().delete("/"))
+    view.request.user = AnonymousUser()
+
+    with pytest.raises(NotAuthenticated, match="Usuário não identificado"):
+        view.deletar_solicitacao_dre(
+            view.request, "00000000-0000-0000-0000-000000000000"
+        )
+
+
+def test_dre_nao_exclui_solicitacao_de_outra_dre(
+    api_cliente: APIClient,
+    solicitacao_payload: dict[str, Any],
+    usuario_dre: Usuario,
+    diretoria_regional_ipiranga: DiretoriaRegional,
+) -> None:
+    """Responde 404 para solicitação fora da DRE do usuário."""
+    criada = _criar_solicitacao_dre_via_api(
+        api_cliente, solicitacao_payload, usuario_dre
+    )
+    usuario_dre.diretoria_regional = diretoria_regional_ipiranga
+    usuario_dre.save(update_fields=["diretoria_regional"])
+
+    resposta = api_cliente.delete(
+        URL_DELETE_SOLICITACAO_DRE.format(criada["uuid"])
+    )
+
+    assert resposta.status_code == status.HTTP_404_NOT_FOUND
+    assert SolicitacaoManutencao.objects.filter(uuid=criada["uuid"]).exists()
+
+
+def test_exclusao_pela_dre_exige_perfil_dre(
+    api_cliente_ue: APIClient,
+) -> None:
+    """Impede a exclusão pela rota da DRE por usuário com perfil UE."""
+    resposta = api_cliente_ue.delete(
+        URL_DELETE_SOLICITACAO_DRE.format(UUID_INEXISTENTE)
     )
 
     assert resposta.status_code == status.HTTP_403_FORBIDDEN
