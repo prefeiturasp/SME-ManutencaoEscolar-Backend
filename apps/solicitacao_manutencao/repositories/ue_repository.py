@@ -6,6 +6,7 @@ from typing import Any, cast
 from django.db import transaction
 from django.db.models import QuerySet
 
+from apps.escola.models import HistoricoResponsavel
 from apps.solicitacao_manutencao.constants import SituacaoSolicitacao
 from apps.solicitacao_manutencao.models import (
     SolicitacaoManutencao,
@@ -26,23 +27,26 @@ class SolicitacaoManutencaoUeRepository(SolicitacaoManutencaoBaseRepository):
     ) -> QuerySet[SolicitacaoManutencao, dict[str, Any]]:
         """Lista solicitações visíveis ao usuário.
 
+        O usuário UE visualiza todas as solicitações das unidades às quais
+        está vinculado como responsável ativo, independentemente de quem as
+        criou.
+
         Args:
             usuario: Usuário responsável pelas solicitações.
         Returns:
             Queryset de dicionários com dados resumidos.
         """
-        filtros: dict[str, Any] = {}
         if usuario is None:
             queryset = self.model.objects.none()
         elif usuario.username:
-            filtros.update(
-                {
-                    "unidade_educacional__historico_responsaveis__ativo": True,
-                    "unidade_educacional__historico_responsaveis__responsavel__"
-                    "registro_funcional": usuario.username,
-                }
+            # Pegar a unidade do usuário da tabela de usuários.
+            unidades_do_usuario = HistoricoResponsavel.objects.filter(
+                ativo=True,
+                responsavel__registro_funcional=usuario.username,
+            ).values("unidade_educacional_id")
+            queryset = self.model.objects.filter(
+                unidade_educacional_id__in=unidades_do_usuario
             )
-            queryset = self.model.objects.filter(**filtros)
         else:
             queryset = self.model.objects.none()
 

@@ -6,10 +6,7 @@ from django.db import transaction
 from django.db.models import Q, QuerySet
 
 from apps.solicitacao_manutencao.constants import SituacaoSolicitacao
-from apps.solicitacao_manutencao.models import (
-    HistoricoAnaliseSolicitacao,
-    SolicitacaoManutencao,
-)
+from apps.solicitacao_manutencao.models import SolicitacaoManutencao
 from apps.solicitacao_manutencao.repositories.solicitacao_repository import (
     SolicitacaoManutencaoBaseRepository,
 )
@@ -147,48 +144,3 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
             self.registrar_situacao(
                 solicitacao_id, str(nova_situacao), usuario
             )
-
-    def criar_historico_analise(
-        self,
-        solicitacao: dict[str, Any],
-        dados_analise: dict[str, Any],
-        usuario: Usuario,
-    ) -> dict[str, Any]:
-        """Cria o histórico de análise da solicitação.
-
-        Args:
-            solicitacao: Dados da solicitação.
-            dados_analise: Dados da análise.
-            usuario: Usuário responsável pela criação do histórico.
-
-        Returns:
-            Dados do histórico de análise criado.
-        """
-        historico = HistoricoAnaliseSolicitacao.objects.create(
-            solicitacao_manutencao_id=solicitacao["id"],
-            **dados_analise,
-            usuario=usuario,
-            criado_por=usuario,
-        )
-        return self._serializar_analise(historico)
-
-    def _serializar_analise(
-        self, analise: HistoricoAnaliseSolicitacao
-    ) -> dict[str, Any]:
-        """Serializa uma análise de solicitação.
-
-        Args:
-            analise: Instância da análise.
-
-        Returns:
-            Dicionário com os dados da análise.
-        """
-        return {
-            "id": analise.id,
-            "uuid": str(analise.uuid),
-            "usuario": analise.usuario_id,
-            "decisao": analise.decisao,
-            "observacoes": analise.observacoes,
-            "data_alteracao": analise.data_alteracao,
-            "criado_em": analise.criado_em,
-        }

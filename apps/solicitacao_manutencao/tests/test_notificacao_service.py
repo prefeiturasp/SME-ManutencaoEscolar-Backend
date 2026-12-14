@@ -3,6 +3,7 @@
 from collections.abc import Callable, Iterator
 from typing import Any
 from unittest.mock import MagicMock, Mock
+from uuid import uuid4
 
 import pytest
 from django.core import mail
@@ -16,7 +17,14 @@ from apps.escola.models import (
     ResponsavelUnidade,
     Unidadeeducacional,
 )
-from apps.notificacao.constants import EventoWebhook
+from apps.notificacao.constants import (
+    MSG_SOLICITACAO_DEVOLVIDA_PARA_REVISAO,
+    EventoWebhook,
+)
+from apps.notificacao.models import Notificacao
+from apps.notificacao.services.webhook_service import (
+    WebhookNotificacaoService,
+)
 from apps.solicitacao_manutencao.constants import SituacaoSolicitacao
 from apps.solicitacao_manutencao.models import SolicitacaoManutencao
 from apps.solicitacao_manutencao.services import notificacao_service
@@ -473,6 +481,64 @@ def test_falha_ao_publicar_a_reprovacao_nao_impede_o_e_mail(
     email_service.enviar.assert_called_once()
 
 
+class _WebhookEmProcesso(WebhookNotificacaoService):
+    """Entrega o evento ao receptor no próprio processo, sem HTTP."""
+
+    def publicar(  # type: ignore[override]
+        self, evento: EventoWebhook, dados: dict[str, Any]
+    ) -> str:
+        """Processa o evento como o endpoint receptor faria.
+
+        Args:
+            evento: Tipo do evento publicado.
+            dados: Dados do evento.
+
+        Returns:
+            Identificador único do evento publicado.
+        """
+        evento_id = uuid4()
+        self.processar(evento_id, evento.value, dados)
+        return str(evento_id)
+
+
+def test_solicitacao_de_revisao_notifica_a_ue_apos_o_commit(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    usuario_ue: Usuario,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    """Cria a notificação interna da revisão para os usuários da UE."""
+    service = SolicitacaoManutencaoUeService(
+        notificacao_service=NotificacaoSolicitacaoService(
+            webhook_service=_WebhookEmProcesso()
+        )
+    )
+
+    with django_capture_on_commit_callbacks(execute=True):
+        service.solicitar_revisao(
+            {
+                "id": solicitacao_aguardando_dre.id,
+                "codigo": solicitacao_aguardando_dre.codigo,
+                "situacao": solicitacao_aguardando_dre.situacao,
+            },
+            {
+                "decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
+                "observacoes": "Corrigir as fotos.",
+            },
+            gestor_dre,
+        )
+
+    notificacao = Notificacao.objects.get(destinatario=usuario_ue)
+    assert notificacao.solicitacao_manutencao_uuid == (
+        solicitacao_aguardando_dre.uuid
+    )
+    assert notificacao.titulo == MSG_SOLICITACAO_DEVOLVIDA_PARA_REVISAO.format(
+        nome=gestor_dre.nome,
+        rf=gestor_dre.registro_funcional,
+        codigo=solicitacao_aguardando_dre.codigo,
+    )
+
+
 TEMPLATE_APROVACAO = "solicitacao_manutencao/solicitacao_aprovada_dre.html"
 
 
@@ -529,7 +595,7 @@ def _aprovar(
     observacoes: str = "Aprovada conforme vistoria.",
 ) -> dict[str, Any]:
     with capture(execute=True):
-        return SolicitacaoManutencaoUeService().aprovar(
+        return SolicitacaoManutencaoUeService().aprovar_pela_dre(
             {
                 "id": solicitacao.id,
                 "codigo": solicitacao.codigo,

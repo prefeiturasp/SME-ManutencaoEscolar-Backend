@@ -10,6 +10,7 @@ from apps.core.exceptions import AnexoArquivoError
 from apps.core.services.anexo_service import AnexoService
 from apps.solicitacao_manutencao.constants import (
     MSG_SOLICITACAO_APROVADA_DRE,
+    MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_DRE,
     MSG_SOLICITACAO_REPROVADA_DRE,
     MSG_SOLICITACAO_REVISAO_DRE,
     PerfisSolicitacao,
@@ -19,6 +20,9 @@ from apps.solicitacao_manutencao.models import (
 )
 from apps.solicitacao_manutencao.repositories.dre_repository import (
     SolicitacaoManutencaoDreRepository,
+)
+from apps.solicitacao_manutencao.repositories.sme_repository import (
+    SolicitacaoManutencaoSmeRepository,
 )
 from apps.solicitacao_manutencao.repositories.ue_repository import (
     ArquivoServicoManutencaoUeRepository,
@@ -30,6 +34,7 @@ from apps.solicitacao_manutencao.services.notificacao_service import (
 )
 from apps.solicitacao_manutencao.services.solicitacao_service import (
     SolicitacaoManutencaoBaseService,
+    aprovar_pela_gme_sme,
     registrar_envio,
     validar_situacao_editavel,
 )
@@ -53,6 +58,7 @@ class SolicitacaoManutencaoUeService(SolicitacaoManutencaoBaseService):
         anexo_service: AnexoService | None = None,
         notificacao_service: NotificacaoSolicitacaoService | None = None,
         dre_repository: SolicitacaoManutencaoDreRepository | None = None,
+        sme_repository: SolicitacaoManutencaoSmeRepository | None = None,
     ) -> None:
         """Inicializa o serviço com suas dependências.
 
@@ -65,6 +71,7 @@ class SolicitacaoManutencaoUeService(SolicitacaoManutencaoBaseService):
                 de arquivos.
             notificacao_service: Serviço de notificações por e-mail.
             dre_repository: Repositório de análises da DRE.
+            sme_repository: Repositório de análises da GME/SME.
         """
         super().__init__(
             repository=repository or SolicitacaoManutencaoUeRepository(),
@@ -78,6 +85,9 @@ class SolicitacaoManutencaoUeService(SolicitacaoManutencaoBaseService):
         )
         self.dre_repository = (
             dre_repository or SolicitacaoManutencaoDreRepository()
+        )
+        self.sme_repository = (
+            sme_repository or SolicitacaoManutencaoSmeRepository()
         )
         self.notificacao_service = (
             notificacao_service or NotificacaoSolicitacaoService()
@@ -220,7 +230,7 @@ class SolicitacaoManutencaoUeService(SolicitacaoManutencaoBaseService):
             raise
 
     @transaction.atomic
-    def aprovar(
+    def aprovar_pela_dre(
         self,
         solicitacao: dict[str, Any],
         dados: dict[str, Any],
@@ -329,6 +339,27 @@ class SolicitacaoManutencaoUeService(SolicitacaoManutencaoBaseService):
         )
         return resultado
 
+    def aprovar_pela_sme(
+        self,
+        solicitacao: dict[str, Any],
+        dados: dict[str, Any],
+        usuario: Usuario,
+    ) -> dict[str, Any]:
+        """Aprova pela GME/SME uma solicitação da UE e a envia à vistoria.
+
+        Args:
+            solicitacao: Solicitação a ser aprovada.
+            dados: Dados validados da análise.
+            usuario: Usuário GME/SME responsável pela aprovação.
+
+        Returns:
+            Dicionário com os dados da análise registrada (`analise`) e a
+            mensagem de confirmação da aprovação (`mensagem`).
+        """
+        return aprovar_pela_gme_sme(
+            solicitacao, dados, usuario, self.sme_repository
+        )
+
     def _registrar_analise_pela_dre(
         self,
         solicitacao: dict[str, Any],
@@ -337,6 +368,9 @@ class SolicitacaoManutencaoUeService(SolicitacaoManutencaoBaseService):
         mensagem: str,
     ) -> dict[str, Any]:
         """Registra a análise da DRE na solicitação.
+
+        A análise da DRE só se aplica a solicitações de origem UE que
+        aguardam essa análise, situação alcançada apenas pelo envio da UE.
 
         Args:
             solicitacao: Solicitação analisada.
@@ -347,7 +381,18 @@ class SolicitacaoManutencaoUeService(SolicitacaoManutencaoBaseService):
         Returns:
             Dicionário com os dados da análise registrada (`analise`) e a
             mensagem de confirmação (`mensagem`).
+
+        Raises:
+            ValidationError: Se a solicitação não estiver aguardando análise
+                da DRE.
         """
+        if (
+            solicitacao["situacao"]
+            != SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE
+        ):
+            raise ValidationError(
+                {"situacao": MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_DRE}
+            )
         try:
             analise = self.dre_repository.registrar_analise(
                 solicitacao, dados, usuario

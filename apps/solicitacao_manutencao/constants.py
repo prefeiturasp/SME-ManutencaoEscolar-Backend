@@ -11,6 +11,19 @@ MSG_SOLICITACAO_REPROVADA_DRE = "A solicitação nº {codigo} foi reprovada."
 MSG_SOLICITACAO_REVISAO_DRE = (
     "Solicitação de manutenção cód: {codigo} foi enviada para a revisão da UE."
 )
+MSG_SOLICITACAO_APROVADA_GME_SME = (
+    "A solicitação nº {codigo} foi aprovada e enviada para a vistoria."
+)
+MSG_DECISAO_GME_SME_DEVE_SER_APROVADA = (
+    "A decisão informada deve ser de aprovação da GME/SME."
+)
+MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_GME_SME = (
+    "Apenas solicitações aguardando análise da GME/SME podem ser aprovadas."
+)
+MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_DRE = (
+    "Apenas solicitações da UE aguardando análise da DRE podem ser "
+    "analisadas."
+)
 MSG_DECISAO_DRE_DEVE_SER_APROVADA = (
     "A decisão informada deve ser de aprovação da DRE."
 )
@@ -122,4 +135,9 @@ SITUACOES_VISIVEIS_GME_SME = (
     SituacaoSolicitacao.APROVADA_GME_SME,
     SituacaoSolicitacao.REPROVADA_GME_SME,
     SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE,
+)
+
+FASES_VISIVEIS_GME_SME = (
+    FaseSolicitacao.VISTORIA,
+    FaseSolicitacao.EXECUCAO,
 )
