@@ -2,8 +2,8 @@
 
 from unittest.mock import Mock, patch
 
+import httpx
 import pytest
-import requests
 from django.core.management import CommandError, call_command
 
 from apps.escola.constants import TIPO_ESCOLA_NAO_ACEITAS
@@ -48,7 +48,7 @@ class TestSincronizarEscolas:
         ):
             call_command("sincronizar_escolas")
 
-    @patch("apps.escola.management.commands.sincronizar_escolas.requests.get")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_criar_escola(
         self,
         mock_get,
@@ -75,7 +75,7 @@ class TestSincronizarEscolas:
         assert escola.tipo_escola == tipo_escola_emef
         assert escola.subprefeitura == subprefeitura_se
 
-    @patch("apps.escola.management.commands.sincronizar_escolas.requests.get")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_atualizar_escola_existente(
         self,
         mock_get,
@@ -104,7 +104,7 @@ class TestSincronizarEscolas:
         assert escola.nome == "EMEF Escola Teste"
         assert Unidadeeducacional.objects.count() == 1
 
-    @patch("apps.escola.management.commands.sincronizar_escolas.requests.get")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_consultar_api_com_token(
         self,
         mock_get,
@@ -131,7 +131,7 @@ class TestSincronizarEscolas:
             chamada_escolas.kwargs["headers"]["accept"] == "application/json"
         )
 
-    @patch("apps.escola.management.commands.sincronizar_escolas.requests.get")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_consultar_api_de_subprefeitura(
         self,
         mock_get,
@@ -149,9 +149,9 @@ class TestSincronizarEscolas:
 
         chamada_subprefeitura = mock_get.call_args_list[1]
         info = "/escolas/100001/subprefeituras"
-        assert info in (chamada_subprefeitura.args[0])
+        assert info == (chamada_subprefeitura.args[0])
 
-    @patch("apps.escola.management.commands.sincronizar_escolas.requests.get")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_ignorar_escola_com_tipo_nao_aceito(
         self,
         mock_get,
@@ -330,7 +330,7 @@ class TestSincronizarEscolas:
         ):
             Command._obter_tipo_escola("EMEF")
 
-    @patch("apps.escola.management.commands.sincronizar_escolas.requests.get")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_obter_subprefeitura_da_escola(
         self,
         mock_get,
@@ -352,7 +352,7 @@ class TestSincronizarEscolas:
 
         assert resultado == subprefeitura_se
 
-    @patch("apps.escola.management.commands.sincronizar_escolas.requests.get")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_falhar_quando_api_de_subprefeitura_retornar_json_invalido(
         self,
         mock_get,
@@ -373,7 +373,7 @@ class TestSincronizarEscolas:
                 codigo_escola="100001",
             )
 
-    @patch("apps.escola.management.commands.sincronizar_escolas.requests.get")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_falhar_quando_api_de_subprefeitura_nao_retornar_lista(
         self,
         mock_get,
@@ -396,7 +396,7 @@ class TestSincronizarEscolas:
                 codigo_escola="100001",
             )
 
-    @patch("apps.escola.management.commands.sincronizar_escolas.requests.get")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_retornar_none_quando_nao_houver_subprefeitura(
         self,
         mock_get,
@@ -415,7 +415,7 @@ class TestSincronizarEscolas:
 
         assert resultado is None
 
-    @patch("apps.escola.management.commands.sincronizar_escolas.requests.get")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_retornar_none_quando_subprefeitura_nao_existir_no_banco(
         self,
         mock_get,
@@ -439,15 +439,19 @@ class TestSincronizarEscolas:
 
         assert resultado is None
 
-    @patch("apps.escola.management.commands.sincronizar_escolas.requests.get")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_falhar_quando_api_principal_retornar_erro(
         self,
         mock_get,
         configurar_api_eol,
     ):
         """Deve falhar quando a API principal retornar erro."""
-        mock_get.side_effect = requests.RequestException(
+        mock_get.side_effect = httpx.ConnectError(
             "Erro de conexão",
+            request=httpx.Request(
+                "GET",
+                "https://api-eol-teste",
+            ),
         )
 
         with pytest.raises(
@@ -456,7 +460,7 @@ class TestSincronizarEscolas:
         ):
             call_command("sincronizar_escolas")
 
-    @patch("apps.escola.management.commands.sincronizar_escolas.requests.get")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_falhar_quando_api_principal_retornar_json_invalido(
         self,
         mock_get,
@@ -474,7 +478,7 @@ class TestSincronizarEscolas:
         ):
             call_command("sincronizar_escolas")
 
-    @patch("apps.escola.management.commands.sincronizar_escolas.requests.get")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_falhar_quando_api_principal_nao_retornar_lista(
         self,
         mock_get,
@@ -494,7 +498,7 @@ class TestSincronizarEscolas:
         ):
             call_command("sincronizar_escolas")
 
-    @patch("apps.escola.management.commands.sincronizar_escolas.requests.get")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_falhar_quando_api_de_subprefeitura_retornar_erro(
         self,
         mock_get,
@@ -506,7 +510,13 @@ class TestSincronizarEscolas:
         """Deve falhar quando a API de Subprefeitura retornar erro."""
         mock_get.side_effect = [
             resposta_api_escolas,
-            requests.RequestException("Erro de conexão"),
+            httpx.ConnectError(
+                "Erro de conexão",
+                request=httpx.Request(
+                    "GET",
+                    "https://api-eol-teste",
+                ),
+            ),
         ]
 
         with pytest.raises(
@@ -515,7 +525,7 @@ class TestSincronizarEscolas:
         ):
             call_command("sincronizar_escolas")
 
-    @patch("apps.escola.management.commands.sincronizar_escolas.requests.get")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_continuar_importacao_quando_dre_nao_existir(
         self,
         mock_get,
@@ -570,7 +580,7 @@ class TestSincronizarEscolas:
         assert escola.tipo_escola == tipo_escola_emef
         assert escola.subprefeitura == subprefeitura_se
 
-    @patch("apps.escola.management.commands.sincronizar_escolas.requests.get")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_falhar_quando_registro_subprefeitura_nao_for_um_dicionario(
         self,
         mock_get,
@@ -605,7 +615,7 @@ class TestSincronizarEscolas:
             "   ",
         ],
     )
-    @patch("apps.escola.management.commands.sincronizar_escolas.requests.get")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_falhar_quando_codigo_subprefeitura_for_invalido(
         self,
         mock_get,
@@ -644,7 +654,7 @@ class TestSincronizarEscolas:
             "   ",
         ],
     )
-    @patch("apps.escola.management.commands.sincronizar_escolas.requests.get")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_falhar_quando_nome_subprefeitura_for_invalido(
         self,
         mock_get,
@@ -692,7 +702,7 @@ class TestSincronizarEscolas:
             ),
         ],
     )
-    @patch("apps.escola.management.commands.sincronizar_escolas.requests.get")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_falhar_quando_campo_obrigatorio_subpref_estiver_ausente(
         self,
         mock_get,
@@ -718,7 +728,7 @@ class TestSincronizarEscolas:
                 codigo_escola="100001",
             )
 
-    @patch("apps.escola.management.commands.sincronizar_escolas.requests.get")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_exibir_progresso_a_cada_500_escolas(
         self,
         mock_get,
@@ -764,7 +774,7 @@ class TestSincronizarEscolas:
 
         assert Unidadeeducacional.objects.count() == 500
 
-    @patch("apps.escola.management.commands.sincronizar_escolas.requests.get")
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_falhar_quando_usuario_sincronizacao_nao_existir(
         self,
         mock_get,

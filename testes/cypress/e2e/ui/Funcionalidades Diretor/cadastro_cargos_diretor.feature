@@ -8,6 +8,7 @@ Funcionalidade: Cadastro de cargo
 
   Esquema do Cenário: Validar: <caso>
     E acesso a tela Cargos
+    E não existe cargo residual de execuções anteriores
     Quando crio cadastro de cargo "<status>"
     Então o sistema salva o cargo
 

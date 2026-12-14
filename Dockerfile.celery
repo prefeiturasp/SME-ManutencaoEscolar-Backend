@@ -12,6 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
     libpq-dev \
     netcat-openbsd \
+    git \
     && addgroup --system app \
     && adduser --system --ingroup app app \
     && rm -rf /var/lib/apt/lists/*
@@ -21,6 +22,8 @@ COPY config /app/config
 COPY apps /app/apps
 COPY requirements /app/requirements
 COPY scripts/celery_entrypoint.sh /app/scripts/
+
+ARG GIT_SSL_NO_VERIFY
 
 RUN pip install --upgrade pip \
     && pip install -r /app/requirements/base.txt \

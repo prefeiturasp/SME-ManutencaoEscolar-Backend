@@ -9,7 +9,11 @@ task do Celery, permitindo que a aplicação não precise aguardar a conclusão 
 envio durante a execução da requisição.
 """
 
+from sme_sidecar_sdk import get_logger
+
 from apps.core.tasks import enviar_email_task
+
+logger = get_logger(__name__)
 
 
 class EmailService:
@@ -54,10 +58,14 @@ class EmailService:
         """
         anexos = anexos or []
 
-        enviar_email_task.delay(
-            assunto=assunto,
-            template=template,
-            contexto=contexto,
-            destinatarios=destinatarios,
-            anexos=anexos,
-        )
+        try:
+            enviar_email_task.delay(
+                assunto=assunto,
+                template=template,
+                contexto=contexto,
+                destinatarios=destinatarios,
+                anexos=anexos,
+            )
+        except Exception:
+            logger.exception("Falha ao agendar a tarefa de envio de e-mail.")
+            raise

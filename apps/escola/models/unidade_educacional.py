@@ -4,6 +4,7 @@ from django.db import models
 
 from apps.core.models.mixins import BaseModel
 from apps.escola.models import ResponsavelUnidade
+from apps.escola.models.mixins import DadosContatoEnderecoMixin
 from apps.lote.models import Lote
 
 
@@ -119,52 +120,13 @@ class Unidadeeducacional(BaseModel):
         return lote_diretoria.lote if lote_diretoria else None
 
 
-class DadosUnidadeEducacional(BaseModel):
+class DadosUnidadeEducacional(DadosContatoEnderecoMixin):
     """Armazena dados de contato e endereço de uma unidade educacional."""
 
     unidade_educacional = models.OneToOneField(
         "escola.Unidadeeducacional",
         on_delete=models.CASCADE,
         related_name="dados",
-    )
-    email = models.EmailField(
-        blank=True,
-        default="",
-    )
-    telefone = models.CharField(
-        max_length=30,
-        blank=True,
-        default="",
-    )
-    logradouro = models.CharField(
-        max_length=255,
-        blank=True,
-        default="",
-    )
-    numero = models.CharField(
-        max_length=30,
-        blank=True,
-        default="",
-    )
-    bairro = models.CharField(
-        max_length=255,
-        blank=True,
-        default="",
-    )
-    cep = models.CharField(
-        max_length=8,
-        blank=True,
-        default="",
-    )
-    municipio = models.CharField(
-        max_length=255,
-        blank=True,
-        default="",
-    )
-    uf = models.CharField(
-        max_length=2,
-        blank=True,
-        default="",
     )
 
     class Meta:

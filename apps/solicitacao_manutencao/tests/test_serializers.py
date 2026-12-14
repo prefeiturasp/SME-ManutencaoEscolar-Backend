@@ -5,12 +5,14 @@ from typing import Any
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 
+from apps.escola.models import ResponsavelUnidade, Unidadeeducacional
 from apps.solicitacao_manutencao.constants import (
     MSG_DECISAO_DRE_DEVE_SER_APROVADA,
     MSG_DECISAO_DRE_DEVE_SER_REPROVADA,
     MSG_DECISAO_DRE_DEVE_SER_REVISAO,
     SituacaoSolicitacao,
 )
+from apps.solicitacao_manutencao.models import SolicitacaoManutencao
 from apps.solicitacao_manutencao.serializers import (
     FotoLocalReparoSerializer,
     HistoricoAnaliseSolicitacaoSerializer,
@@ -18,6 +20,7 @@ from apps.solicitacao_manutencao.serializers import (
     HistoricoRevisaoSolicitacaoSerializer,
     ServicoManutencaoSerializer,
     SolicitacaoManutencaoCriarEditarSerializer,
+    SolicitacaoManutencaoDetalheDreSmeSerializer,
 )
 
 pytestmark = pytest.mark.django_db
@@ -225,3 +228,24 @@ def test_analise_dre_exige_decisao() -> None:
 
     assert not serializer.is_valid()
     assert "decisao" in serializer.errors
+
+
+def test_detalhe_dre_sme_serializa_instancia_do_modelo(
+    unidade_educacional_emef: Unidadeeducacional,
+    responsavel_unidade: ResponsavelUnidade,
+) -> None:
+    """Serializa a unidade e o servidor responsável a partir do modelo."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="0000201",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        servidor_responsavel_ue=responsavel_unidade,
+    )
+
+    dados = SolicitacaoManutencaoDetalheDreSmeSerializer(solicitacao).data
+
+    assert dados["unidade_educacional"]["id"] == unidade_educacional_emef.id
+    assert dados["servidor_responsavel_ue"] == {
+        "uuid": str(responsavel_unidade.uuid),
+        "nome": responsavel_unidade.nome,
+    }

@@ -17,7 +17,7 @@
       <li><strong>Data da alteração de situação:</strong> {{ data }}</li>
       <li><strong>Hora:</strong> {{ hora }}</li>
       <li>
-        <strong>Observações da situação de {% block acao_observacoes %}{% endblock %}:</strong> {{ observacoes }}
+        <strong>Observações da {% block rotulo_observacoes %}situação de {% block acao_observacoes %}{% endblock %}{% endblock %}:</strong> {{ observacoes }}
       </li>
     </ul>
 {% endblock %}

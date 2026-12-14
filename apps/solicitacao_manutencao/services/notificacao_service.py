@@ -1,13 +1,16 @@
 """Notificações por e-mail das solicitações de manutenção."""
 
-import logging
 from typing import Any
 
 from django.conf import settings
 from django.utils import timezone
+from sme_sidecar_sdk import get_logger
 
 from apps.core.services.email_service import EmailService
-from apps.notificacao.services.notificacao_service import NotificacaoService
+from apps.notificacao.constants import EventoWebhook
+from apps.notificacao.services.webhook_service import (
+    WebhookNotificacaoService,
+)
 from apps.solicitacao_manutencao.constants import (
     ROTA_VISUALIZAR_SOLICITACAO,
     TipoAtendimento,
@@ -18,7 +21,7 @@ from apps.solicitacao_manutencao.repositories.solicitacao_repository import (
 from apps.usuarios.models import Usuario
 from apps.usuarios.repository.usuario_repository import UsuarioRepository
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 FORMATO_DATA = "%d/%m/%Y"
 
@@ -34,12 +37,15 @@ class NotificacaoSolicitacaoService:
     template_reprovacao_dre = (
         "solicitacao_manutencao/solicitacao_reprovada_dre.html"
     )
+    template_revisao_dre = (
+        "solicitacao_manutencao/solicitacao_revisao_dre.html"
+    )
 
     def __init__(
         self,
         usuario_repository: type[UsuarioRepository] | None = None,
         email_service: type[EmailService] | None = None,
-        notificacao_service: NotificacaoService | None = None,
+        webhook_service: WebhookNotificacaoService | None = None,
         solicitacao_repository: (
             SolicitacaoManutencaoBaseRepository | None
         ) = None,
@@ -49,12 +55,13 @@ class NotificacaoSolicitacaoService:
         Args:
             usuario_repository: Repositório de usuários.
             email_service: Serviço de envio de e-mails.
-            notificacao_service: Serviço de notificações internas.
+            webhook_service: Serviço que publica os eventos do webhook de
+                notificações internas.
             solicitacao_repository: Repositório de solicitações.
         """
         self.usuario_repository = usuario_repository or UsuarioRepository
         self.email_service = email_service or EmailService
-        self.notificacao_service = notificacao_service or NotificacaoService()
+        self.webhook_service = webhook_service or WebhookNotificacaoService()
         self.solicitacao_repository = (
             solicitacao_repository or SolicitacaoManutencaoBaseRepository()
         )
@@ -76,6 +83,11 @@ class NotificacaoSolicitacaoService:
             analise: Dados da análise registrada pela DRE.
             aprovador: Usuário DRE responsável pela aprovação.
         """
+        self._publicar_analise_dre(
+            EventoWebhook.SOLICITACAO_APROVADA_PELA_DRE,
+            solicitacao_id,
+            aprovador,
+        )
         self._notificar_analise_dre(
             solicitacao_id,
             analise,
@@ -102,6 +114,11 @@ class NotificacaoSolicitacaoService:
             analise: Dados da análise registrada pela DRE.
             reprovador: Usuário DRE responsável pela reprovação.
         """
+        self._publicar_analise_dre(
+            EventoWebhook.SOLICITACAO_REPROVADA_PELA_DRE,
+            solicitacao_id,
+            reprovador,
+        )
         self._notificar_analise_dre(
             solicitacao_id,
             analise,
@@ -110,6 +127,80 @@ class NotificacaoSolicitacaoService:
             assunto="Solicitação de manutenção escolar nº {codigo} REPROVADA",
             descricao="reprovação",
         )
+
+    def notificar_solicitacao_revisao(
+        self,
+        solicitacao_id: int,
+        analise: dict[str, Any],
+        revisor: Usuario,
+    ) -> None:
+        """Avisa os usuários da UE que a DRE devolveu a solicitação.
+
+        Publica o evento da notificação interna e envia o e-mail a todos os
+        usuários UE da unidade da solicitação. Sem usuários com e-mail,
+        apenas registra um aviso. Uma falha na publicação ou no envio é
+        registrada e não interrompe o fluxo de quem solicitou a revisão.
+
+        Args:
+            solicitacao_id: Identificador da solicitação devolvida.
+            analise: Dados da análise registrada pela DRE.
+            revisor: Usuário DRE que solicitou a revisão.
+        """
+        self._publicar_analise_dre(
+            EventoWebhook.SOLICITACAO_DEVOLVIDA_PARA_REVISAO,
+            solicitacao_id,
+            revisor,
+        )
+        self._notificar_analise_dre(
+            solicitacao_id,
+            analise,
+            revisor,
+            template=self.template_revisao_dre,
+            assunto=(
+                "Solicitação de manutenção escolar nº {codigo} "
+                "com necessidade de REVISÃO"
+            ),
+            descricao="revisão",
+        )
+
+    def _publicar_analise_dre(
+        self,
+        evento: EventoWebhook,
+        solicitacao_id: int,
+        responsavel: Usuario,
+    ) -> None:
+        """Publica o evento da análise da DRE para a notificação da UE.
+
+        Uma falha na publicação é registrada e não impede o envio dos
+        e-mails nem interrompe o fluxo de quem analisou.
+
+        Args:
+            evento: Evento da análise (aprovação ou reprovação).
+            solicitacao_id: Identificador da solicitação analisada.
+            responsavel: Usuário DRE responsável pela análise.
+        """
+        dados = self.solicitacao_repository.obter_dados_notificacao(
+            solicitacao_id
+        )
+        if dados is None:
+            return
+        try:
+            self.webhook_service.publicar(
+                evento,
+                {
+                    "solicitacao_uuid": str(dados["uuid"]),
+                    "codigo": dados["codigo"],
+                    "unidade_educacional_id": dados["unidade_educacional_id"],
+                    "usuario_id": responsavel.id,
+                    "usuario_nome": responsavel.nome,
+                    "usuario_rf": responsavel.registro_funcional or "",
+                },
+            )
+        except Exception:
+            logger.exception(
+                "Erro ao publicar o webhook da solicitação '%s'.",
+                dados["codigo"],
+            )
 
     def _notificar_analise_dre(
         self,
@@ -134,16 +225,23 @@ class NotificacaoSolicitacaoService:
             assunto: Assunto do e-mail com o marcador `{codigo}`.
             descricao: Descrição da análise usada nos registros de log.
         """
-        dados = self.solicitacao_repository.obter_dados_notificacao(
-            solicitacao_id
-        )
-        usuarios = (
-            self.usuario_repository.listar_usuarios_ue(
-                dados["unidade_educacional_id"]
+        try:
+            dados = self.solicitacao_repository.obter_dados_notificacao(
+                solicitacao_id
             )
-            if dados is not None
-            else []
-        )
+            usuarios = (
+                self.usuario_repository.listar_usuarios_ue(
+                    dados["unidade_educacional_id"]
+                )
+                if dados is not None
+                else []
+            )
+        except Exception:
+            logger.exception(
+                "Falha ao consultar os dados e destinatários da notificação "
+                f"da solicitação {solicitacao_id}."
+            )
+            raise
         if dados is None or not usuarios:
             logger.warning(
                 "Nenhum usuário da UE com e-mail para a solicitação '%s'.",
@@ -208,12 +306,24 @@ class NotificacaoSolicitacaoService:
             solicitante: Usuário da UE que enviou a solicitação.
         """
         try:
-            self.notificacao_service.notificar_envio_para_dre(
-                solicitacao, solicitante
+            self.webhook_service.publicar(
+                EventoWebhook.SOLICITACAO_ENVIADA_PARA_DRE,
+                {
+                    "solicitacao_uuid": str(solicitacao["uuid"]),
+                    "codigo": solicitacao["codigo"],
+                    "diretoria_regional_id": (
+                        solicitacao[
+                            "unidade_educacional"
+                        ].diretoria_regional_id
+                    ),
+                    "usuario_id": solicitante.id,
+                    "usuario_nome": solicitante.nome,
+                    "usuario_rf": solicitante.registro_funcional or "",
+                },
             )
         except Exception:
             logger.exception(
-                "Erro ao criar notificações da solicitação '%s'.",
+                "Erro ao publicar o webhook da solicitação '%s'.",
                 solicitacao["codigo"],
             )
         unidade = solicitacao["unidade_educacional"]
@@ -261,9 +371,15 @@ class NotificacaoSolicitacaoService:
                 )
 
     def notificar_envio_para_gme(
-        self, solicitacao_id: int, analise: dict[str, Any]
+        self,
+        solicitacao_id: int,
+        analise: dict[str, Any],
+        remetente: Usuario,
     ) -> None:
         """Avisa os usuários GME/SME sobre uma solicitação enviada à análise.
+
+        Publica o evento da notificação interna e envia o e-mail. Uma falha
+        na publicação é registrada e não impede o envio dos e-mails.
 
         Cada usuário GME/SME ativo com e-mail cadastrado recebe uma mensagem
         própria. Uma falha no envio para um usuário é registrada e não impede
@@ -272,7 +388,13 @@ class NotificacaoSolicitacaoService:
         Args:
             solicitacao_id: Identificador da solicitação enviada à GME/SME.
             analise: Dados da análise registrada pela DRE.
+            remetente: Usuário DRE que enviou a solicitação à GME/SME.
         """
+        self._publicar_analise_dre(
+            EventoWebhook.SOLICITACAO_ENVIADA_PARA_GME,
+            solicitacao_id,
+            remetente,
+        )
         dados = self.solicitacao_repository.obter_dados_notificacao(
             solicitacao_id
         )

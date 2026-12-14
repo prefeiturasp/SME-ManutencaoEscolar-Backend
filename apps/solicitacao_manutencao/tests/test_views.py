@@ -9,6 +9,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import NotAuthenticated
+from rest_framework.fields import DateTimeField
 from rest_framework.request import Request
 from rest_framework.test import (
     APIClient,
@@ -19,18 +20,36 @@ from rest_framework.test import (
 from apps.escola.models import (
     DiretoriaRegional,
     HistoricoResponsavel,
+    ResponsavelUnidade,
     Unidadeeducacional,
 )
-from apps.solicitacao_manutencao.api.views import SolicitacaoManutencaoViewSet
+from apps.solicitacao_manutencao.api.views import (
+    SolicitacaoManutencaoDreViewSet,
+    SolicitacaoManutencaoUeViewSet,
+    SolicitacaoManutencaoViewSet,
+)
+from apps.solicitacao_manutencao.api.views.solicitacao_views import (
+    SolicitacaoManutencaoBaseViewSet,
+)
 from apps.solicitacao_manutencao.constants import (
     MSG_DECISAO_DRE_DEVE_SER_APROVADA,
     MSG_DECISAO_DRE_DEVE_SER_REPROVADA,
     MSG_DECISAO_DRE_DEVE_SER_REVISAO,
+    MSG_DECISAO_GME_SME_DEVE_SER_APROVADA,
+    MSG_DRE_DIFERENTE_DO_USUARIO,
+    MSG_SERVIDOR_RESPONSAVEL_UE_OBRIGATORIO,
+    MSG_SERVIDOR_RESPONSAVEL_UE_SEM_UNIDADE,
     MSG_SOLICITACAO_APROVADA_DRE,
+    MSG_SOLICITACAO_APROVADA_GME_SME,
+    MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_DRE,
+    MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_GME_SME,
     MSG_SOLICITACAO_REPROVADA_DRE,
     MSG_SOLICITACAO_REVISAO_DRE,
+    MSG_UNIDADE_FORA_DA_DRE_DO_USUARIO,
     FaseExecucao,
+    FaseSolicitacao,
     FaseVistoria,
+    PerfisSolicitacao,
     SituacaoSolicitacao,
 )
 from apps.solicitacao_manutencao.filters import SolicitacaoManutencaoFilter
@@ -44,7 +63,9 @@ from apps.solicitacao_manutencao.serializers import (
     HistoricoReprovacaoSolicitacaoSerializer,
     HistoricoRevisaoSolicitacaoSerializer,
     SolicitacaoManutencaoCriarEditarSerializer,
-    SolicitacaoManutencaoDetalheSerializer,
+    SolicitacaoManutencaoDetalheDreSmeSerializer,
+    SolicitacaoManutencaoDetalheUeSerializer,
+    SolicitacaoManutencaoDreCriarSerializer,
     SolicitacaoManutencaoListSerializer,
 )
 from apps.usuarios.constants import PerfilAcesso
@@ -53,8 +74,12 @@ from apps.usuarios.models import CargoEOL, Usuario
 pytestmark = pytest.mark.django_db
 
 URL_SOLICITACAO_UE = "/api/v1/solicitacoes-manutencao/solicitacao-ue/"
+URL_SOLICITACAO_DRE = "/api/v1/solicitacoes-manutencao/solicitacao-dre/"
 URL_EDITAR_SOLICITACAO_UE = (
     "/api/v1/solicitacoes-manutencao/editar-solicitacao-ue/{}/"
+)
+URL_EDITAR_SOLICITACAO_DRE = (
+    "/api/v1/solicitacoes-manutencao/editar-solicitacao-dre/{}/"
 )
 URL_DELETE_SOLICITACAO_UE = (
     "/api/v1/solicitacoes-manutencao/deletar-solicitacao-ue/{}/"
@@ -68,7 +93,11 @@ URL_REPROVAR_SOLICITACAO_PELA_DRE = (
 URL_SOLICITAR_REVISAO_PELA_DRE = (
     "/api/v1/solicitacoes-manutencao/solicitar-revisao-pela-dre/{}/"
 )
+URL_APROVAR_SOLICITACAO_PELA_SME = (
+    "/api/v1/solicitacoes-manutencao/aprovar-solicitacao-pela-sme/{}/"
+)
 URL_SOLICITACOES = "/api/v1/solicitacoes-manutencao/"
+UUID_INEXISTENTE = "00000000-0000-0000-0000-000000000000"
 URL_SOLICITACAO = "/api/v1/solicitacoes-manutencao/{}/"
 URL_SITUACOES = "/api/v1/solicitacoes-manutencao/situacoes/"
 URL_FASES = "/api/v1/solicitacoes-manutencao/fases/"
@@ -110,21 +139,23 @@ def test_seleciona_serializer_conforme_acao(usuario_ue: Usuario) -> None:
     view.action = "list"
     assert view.get_serializer_class() is SolicitacaoManutencaoListSerializer
 
-    view.action = "unidade_cria_solicitacao"
+    view_ue = SolicitacaoManutencaoUeViewSet()
+    view_ue.request = Request(requisicao)
+    view_ue.action = "criar_solicitacao_ue"
     assert (
-        view.get_serializer_class()
+        view_ue.get_serializer_class()
         is SolicitacaoManutencaoCriarEditarSerializer
     )
 
-    view.action = "unidade_edita_solicitacao"
+    view_ue.action = "editar_solicitacao_ue"
     assert (
-        view.get_serializer_class()
+        view_ue.get_serializer_class()
         is SolicitacaoManutencaoCriarEditarSerializer
     )
 
     view.action = "retrieve"
     assert (
-        view.get_serializer_class() is SolicitacaoManutencaoDetalheSerializer
+        view.get_serializer_class() is SolicitacaoManutencaoDetalheUeSerializer
     )
 
 
@@ -138,33 +169,63 @@ def test_seleciona_serializer_de_analise_para_perfil_dre() -> None:
     )
     requisicao = APIRequestFactory().put(URL_SOLICITACOES)
     force_authenticate(requisicao, user=usuario)
+    view_dre = SolicitacaoManutencaoDreViewSet()
+    view_dre.request = Request(requisicao)
+
+    view_dre.action = "aprovar_solicitacao_pela_dre"
+    assert (
+        view_dre.get_serializer_class()
+        is HistoricoAnaliseSolicitacaoSerializer
+    )
+
+    view_dre.action = "reprovar_solicitacao_pela_dre"
+    assert (
+        view_dre.get_serializer_class()
+        is HistoricoReprovacaoSolicitacaoSerializer
+    )
+
+    view_dre.action = "solicitar_revisao_pela_dre"
+    assert (
+        view_dre.get_serializer_class()
+        is HistoricoRevisaoSolicitacaoSerializer
+    )
+
+    view_dre.action = "criar_solicitacao_dre"
+    assert (
+        view_dre.get_serializer_class()
+        is SolicitacaoManutencaoDreCriarSerializer
+    )
+
+    view_dre.action = "editar_solicitacao_dre"
+    assert (
+        view_dre.get_serializer_class()
+        is SolicitacaoManutencaoDreCriarSerializer
+    )
+
     view = SolicitacaoManutencaoViewSet()
     view.request = Request(requisicao)
-
-    view.action = "aprovar_solicitacao_pela_dre"
-    assert view.get_serializer_class() is HistoricoAnaliseSolicitacaoSerializer
-
-    view.action = "reprovar_solicitacao_pela_dre"
-    assert (
-        view.get_serializer_class() is HistoricoReprovacaoSolicitacaoSerializer
-    )
-
-    view.action = "dre_solicita_revisao"
-    assert view.get_serializer_class() is HistoricoRevisaoSolicitacaoSerializer
-
-    view.action = "unidade_edita_solicitacao"
-    assert (
-        view.get_serializer_class()
-        is SolicitacaoManutencaoCriarEditarSerializer
-    )
-
     view.action = "list"
     assert view.get_serializer_class() is SolicitacaoManutencaoListSerializer
 
     view.action = "retrieve"
     assert (
-        view.get_serializer_class() is SolicitacaoManutencaoDetalheSerializer
+        view.get_serializer_class()
+        is SolicitacaoManutencaoDetalheDreSmeSerializer
     )
+
+
+def test_sem_serializer_configurado_usa_o_padrao_do_drf(
+    usuario_ue: Usuario,
+) -> None:
+    """Recorre ao ``serializer_class`` do DRF sem serializer para a ação."""
+    requisicao = APIRequestFactory().get(URL_SOLICITACOES)
+    force_authenticate(requisicao, user=usuario_ue)
+    view = SolicitacaoManutencaoBaseViewSet()
+    view.request = Request(requisicao)
+    view.action = "acao_sem_serializer"
+
+    with pytest.raises(AssertionError, match="serializer_class"):
+        view.get_serializer_class()
 
 
 def test_get_queryset_retorna_queryset_para_listagem(
@@ -227,12 +288,12 @@ def test_lista_tipos_atendimento(api_cliente_perfil) -> None:
 
 def test_exclusao_rejeita_usuario_nao_identificado() -> None:
     """Rejeita exclusão direta sem usuário autenticado identificado."""
-    view = SolicitacaoManutencaoViewSet()
+    view = SolicitacaoManutencaoUeViewSet()
     view.request = Request(APIRequestFactory().delete("/"))
     view.request.user = AnonymousUser()
 
     with pytest.raises(NotAuthenticated, match="Usuário não identificado"):
-        view.unidade_deleta_solicitacao(
+        view.deletar_solicitacao_ue(
             view.request, "00000000-0000-0000-0000-000000000000"
         )
 
@@ -626,10 +687,85 @@ def test_busca_solicitacao_por_uuid(
                 }
             ],
         },
+        "diretoria_regional": None,
+        "servidor_responsavel_ue": None,
         "situacao": "aguardando_analise_dre",
         "data_envio": None,
         "fase": "solicitacao",
         "servicos": [],
+        "criado_por_nome": usuario_ue.nome,
+        "criado_por_username": usuario_ue.username,
+        "criado_por_perfil": usuario_ue.perfil,
+        "atualizado_por_nome": None,
+        "atualizado_por_username": None,
+        "criado_em": DateTimeField().to_representation(solicitacao.criado_em),
+        "atualizado_em": DateTimeField().to_representation(
+            solicitacao.atualizado_em
+        ),
+    }
+
+
+def test_detalhe_retorna_usuario_que_atualizou_a_solicitacao(
+    api_cliente_ue: APIClient,
+    unidade_educacional_emef: Any,
+    usuario_ue: Usuario,
+    usuario_ativo: Usuario,
+    historico_responsavel: HistoricoResponsavel,
+) -> None:
+    """Inclui o nome de quem atualizou a solicitação por último."""
+    usuario_ue.username = historico_responsavel.responsavel.registro_funcional
+    usuario_ue.save(update_fields=["username"])
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="0000011",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        criado_por=usuario_ue,
+        atualizado_por=usuario_ativo,
+    )
+
+    resposta = api_cliente_ue.get(URL_SOLICITACAO.format(solicitacao.uuid))
+
+    assert resposta.status_code == status.HTTP_200_OK
+    dados = resposta.json()
+    assert dados["criado_por_nome"] == usuario_ue.nome
+    assert dados["criado_por_username"] == usuario_ue.username
+    assert dados["criado_por_perfil"] == PerfilAcesso.UE
+    assert dados["atualizado_por_nome"] == usuario_ativo.nome
+    assert dados["atualizado_por_username"] == usuario_ativo.username
+    assert dados["servidor_responsavel_ue"] is None
+    assert dados["unidade_educacional"]["uuid"] == str(
+        unidade_educacional_emef.uuid
+    )
+    assert "id" not in dados["unidade_educacional"]
+    assert "status" not in dados["unidade_educacional"]
+    assert "responsaveis" not in dados["unidade_educacional"]
+
+
+def test_detalhe_ue_retorna_servidor_responsavel_ue(
+    api_cliente_ue: APIClient,
+    unidade_educacional_emef: Any,
+    usuario_ue: Usuario,
+    usuario_dre: Usuario,
+    historico_responsavel: HistoricoResponsavel,
+    responsavel_unidade: ResponsavelUnidade,
+) -> None:
+    """Inclui o servidor responsável da UE nos detalhes para o perfil UE."""
+    usuario_ue.username = historico_responsavel.responsavel.registro_funcional
+    usuario_ue.save(update_fields=["username"])
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="0000012",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        servidor_responsavel_ue=responsavel_unidade,
+        criado_por=usuario_dre,
+    )
+
+    resposta = api_cliente_ue.get(URL_SOLICITACAO.format(solicitacao.uuid))
+
+    assert resposta.status_code == status.HTTP_200_OK
+    assert resposta.json()["servidor_responsavel_ue"] == {
+        "uuid": str(responsavel_unidade.uuid),
+        "nome": responsavel_unidade.nome,
     }
 
 
@@ -701,12 +837,12 @@ def test_edicao_retorna_404_para_solicitacao_invisivel(
 
 def test_edicao_rejeita_usuario_nao_identificado() -> None:
     """Rejeita atualização direta sem usuário autenticado identificado."""
-    view = SolicitacaoManutencaoViewSet()
+    view = SolicitacaoManutencaoUeViewSet()
     view.request = Request(APIRequestFactory().put(URL_EDITAR_SOLICITACAO_UE))
     view.request.user = AnonymousUser()
 
     with pytest.raises(NotAuthenticated, match="Usuário não identificado"):
-        view.unidade_edita_solicitacao(
+        view.editar_solicitacao_ue(
             view.request, "00000000-0000-0000-0000-000000000000"
         )
 
@@ -859,28 +995,15 @@ def test_listagem_de_solicitacoes_exige_autenticacao() -> None:
     assert resposta.status_code == status.HTTP_401_UNAUTHORIZED
 
 
-def test_requisicao_nao_autenticada_retorna_401(
-    solicitacao_payload: dict[str, Any],
-) -> None:
-    """Rejeita a criação sem autenticação."""
-    resposta = APIClient().post(
-        URL_SOLICITACAO_UE,
-        solicitacao_payload,
-        format="json",
-    )
-
-    assert resposta.status_code == status.HTTP_401_UNAUTHORIZED
-
-
 def test_solicitacao_ue_rejeita_usuario_nao_identificado() -> None:
     """Impede a criação quando a requisição não identifica um usuário."""
     requisicao = Request(APIRequestFactory().post(URL_SOLICITACAO_UE))
     requisicao.user = AnonymousUser()
-    view = SolicitacaoManutencaoViewSet()
+    view = SolicitacaoManutencaoUeViewSet()
     view.request = requisicao
 
     with pytest.raises(NotAuthenticated, match="Usuário não identificado"):
-        SolicitacaoManutencaoViewSet.unidade_cria_solicitacao(view, requisicao)
+        view.criar_solicitacao_ue(requisicao)
 
 
 def test_cria_solicitacao_com_servicos(
@@ -908,6 +1031,33 @@ def test_cria_solicitacao_com_servicos(
     assert solicitacao.servicos_manutencao.get().criado_por == usuario_ue
     assert resposta.json()["servicos"][0]["local_reparo"] == "Cozinha"
     assert len(resposta.json()["servicos"][0]["arquivos"]) == 1
+
+
+def test_ue_cria_solicitacao_ignorando_servidor_responsavel_ue(
+    api_cliente: APIClient,
+    solicitacao_payload: dict[str, Any],
+    usuario_ue: Usuario,
+    historico_responsavel: HistoricoResponsavel,
+    responsavel_unidade: ResponsavelUnidade,
+) -> None:
+    """Ignora o servidor responsável da UE na criação pela própria UE."""
+    usuario_ue.username = historico_responsavel.responsavel.registro_funcional
+    usuario_ue.save(update_fields=["username"])
+    api_cliente.force_authenticate(user=usuario_ue)
+    solicitacao_payload["servidor_responsavel_ue"] = str(
+        responsavel_unidade.uuid
+    )
+
+    resposta = _postar_solicitacao(
+        api_cliente,
+        URL_SOLICITACAO_UE,
+        solicitacao_payload,
+    )
+
+    assert resposta.status_code == status.HTTP_201_CREATED, resposta.json()
+    assert "servidor_responsavel_ue" not in resposta.json()
+    solicitacao = SolicitacaoManutencao.objects.get(codigo="0000001")
+    assert solicitacao.servidor_responsavel_ue is None
 
 
 def test_cria_solicitacao_sem_enviar_para_dre(
@@ -1239,30 +1389,6 @@ def test_dre_aprovacao_rejeita_decisao_diferente_de_aprovada(
     assert solicitacao.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE
 
 
-def test_dre_analise_rejeita_decisao_invalida(
-    api_cliente_perfil,
-    unidade_educacional_emef: Any,
-) -> None:
-    """Retorna 400 quando a decisão informada não é válida."""
-    cliente = _cliente_dre(api_cliente_perfil, unidade_educacional_emef)
-    solicitacao = SolicitacaoManutencao.objects.create(
-        codigo="dre-edicao-2",
-        tipo_atendimento="comum",
-        unidade_educacional=unidade_educacional_emef,
-        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
-    )
-
-    resposta = cliente.put(
-        URL_APROVAR_SOLICITACAO_PELA_DRE.format(solicitacao.uuid),
-        {"decisao": "invalida"},
-        format="json",
-    )
-
-    assert resposta.status_code == status.HTTP_400_BAD_REQUEST
-    assert "decisao" in resposta.json()
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
-
-
 def test_dre_analise_retorna_404_para_solicitacao_invisivel(
     api_cliente_perfil,
     unidade_educacional_emef: Any,
@@ -1286,7 +1412,7 @@ def test_dre_analise_retorna_404_para_solicitacao_invisivel(
 
 def test_dre_analise_rejeita_usuario_nao_identificado() -> None:
     """Rejeita a análise direta sem usuário autenticado identificado."""
-    view = SolicitacaoManutencaoViewSet()
+    view = SolicitacaoManutencaoDreViewSet()
     view.request = Request(
         APIRequestFactory().put(URL_APROVAR_SOLICITACAO_PELA_DRE)
     )
@@ -1366,64 +1492,6 @@ def test_dre_reprovacao_rejeita_decisao_diferente_de_reprovada(
     assert solicitacao.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE
 
 
-def test_dre_reprovacao_retorna_404_para_solicitacao_nao_encontrada(
-    api_cliente_perfil,
-    unidade_educacional_emef: Any,
-) -> None:
-    """Retorna 404 para solicitação que não aguarda análise da DRE."""
-    cliente = _cliente_dre(api_cliente_perfil, unidade_educacional_emef)
-    solicitacao = SolicitacaoManutencao.objects.create(
-        codigo="dre-reprovacao-3",
-        tipo_atendimento="comum",
-        unidade_educacional=unidade_educacional_emef,
-    )
-
-    resposta = cliente.put(
-        URL_REPROVAR_SOLICITACAO_PELA_DRE.format(solicitacao.uuid),
-        {"decisao": SituacaoSolicitacao.REPROVADA_DRE},
-        format="json",
-    )
-
-    assert resposta.status_code == status.HTTP_404_NOT_FOUND
-
-
-def test_dre_reprovacao_rejeita_usuario_nao_identificado() -> None:
-    """Rejeita a reprovação direta sem usuário autenticado identificado."""
-    view = SolicitacaoManutencaoViewSet()
-    view.request = Request(
-        APIRequestFactory().put(URL_REPROVAR_SOLICITACAO_PELA_DRE)
-    )
-    view.request.user = AnonymousUser()
-
-    with pytest.raises(NotAuthenticated, match="Usuário não identificado"):
-        view.reprovar_solicitacao_pela_dre(
-            view.request, "00000000-0000-0000-0000-000000000000"
-        )
-
-
-def test_endpoint_reprovacao_dre_rejeita_perfil_ue(
-    api_cliente_perfil,
-    unidade_educacional_emef: Any,
-) -> None:
-    """Retorna 403 quando o perfil UE acessa o endpoint de reprovação."""
-    cliente = api_cliente_perfil(PerfilAcesso.UE)
-    solicitacao = SolicitacaoManutencao.objects.create(
-        codigo="ue-reprovacao-dre",
-        tipo_atendimento="comum",
-        unidade_educacional=unidade_educacional_emef,
-        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
-    )
-
-    resposta = cliente.put(
-        URL_REPROVAR_SOLICITACAO_PELA_DRE.format(solicitacao.uuid),
-        {"decisao": SituacaoSolicitacao.REPROVADA_DRE},
-        format="json",
-    )
-
-    assert resposta.status_code == status.HTTP_403_FORBIDDEN
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
-
-
 def test_dre_solicita_revisao(
     api_cliente_perfil,
     unidade_educacional_emef: Any,
@@ -1492,62 +1560,80 @@ def test_dre_revisao_rejeita_decisao_diferente_de_revisao(
     assert solicitacao.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE
 
 
-def test_dre_revisao_retorna_404_para_solicitacao_nao_encontrada(
+@pytest.mark.parametrize(
+    ("url", "decisao"),
+    [
+        (
+            URL_APROVAR_SOLICITACAO_PELA_DRE,
+            SituacaoSolicitacao.APROVADA_DRE,
+        ),
+        (
+            URL_REPROVAR_SOLICITACAO_PELA_DRE,
+            SituacaoSolicitacao.REPROVADA_DRE,
+        ),
+        (
+            URL_SOLICITAR_REVISAO_PELA_DRE,
+            SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    ("solicitante", "situacao", "fase"),
+    [
+        (
+            PerfisSolicitacao.DRE,
+            SituacaoSolicitacao.NAO_ENVIADO_GME_SME,
+            FaseSolicitacao.SOLICITACAO,
+        ),
+        (
+            PerfisSolicitacao.DRE,
+            SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
+            FaseSolicitacao.SOLICITACAO,
+        ),
+        (
+            PerfisSolicitacao.UE,
+            SituacaoSolicitacao.REPROVADA_DRE,
+            FaseSolicitacao.SOLICITACAO,
+        ),
+        (
+            PerfisSolicitacao.UE,
+            FaseVistoria.VISTORIA_AGUARDANDO,
+            FaseSolicitacao.VISTORIA,
+        ),
+    ],
+)
+def test_dre_analise_rejeita_solicitacao_que_nao_aguarda_analise_dre(
     api_cliente_perfil,
     unidade_educacional_emef: Any,
+    url: str,
+    decisao: str,
+    solicitante: str,
+    situacao: str,
+    fase: str,
 ) -> None:
-    """Retorna 404 para solicitação que não aguarda análise da DRE."""
+    """Retorna 400 ao analisar solicitação fora da análise da DRE."""
     cliente = _cliente_dre(api_cliente_perfil, unidade_educacional_emef)
     solicitacao = SolicitacaoManutencao.objects.create(
-        codigo="dre-revisao-3",
+        codigo="dre-analise-fora-contexto",
         tipo_atendimento="comum",
         unidade_educacional=unidade_educacional_emef,
+        solicitante=solicitante,
+        situacao=situacao,
+        fase=fase,
     )
 
     resposta = cliente.put(
-        URL_SOLICITAR_REVISAO_PELA_DRE.format(solicitacao.uuid),
-        {"decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE},
-        format="json",
+        url.format(solicitacao.uuid), {"decisao": decisao}, format="json"
     )
 
-    assert resposta.status_code == status.HTTP_404_NOT_FOUND
-
-
-def test_dre_revisao_rejeita_usuario_nao_identificado() -> None:
-    """Rejeita a solicitação de revisão sem usuário identificado."""
-    view = SolicitacaoManutencaoViewSet()
-    view.request = Request(
-        APIRequestFactory().put(URL_SOLICITAR_REVISAO_PELA_DRE)
-    )
-    view.request.user = AnonymousUser()
-
-    with pytest.raises(NotAuthenticated, match="Usuário não identificado"):
-        view.dre_solicita_revisao(
-            view.request, "00000000-0000-0000-0000-000000000000"
-        )
-
-
-def test_endpoint_revisao_dre_rejeita_perfil_ue(
-    api_cliente_perfil,
-    unidade_educacional_emef: Any,
-) -> None:
-    """Retorna 403 quando o perfil UE acessa o endpoint de revisão."""
-    cliente = api_cliente_perfil(PerfilAcesso.UE)
-    solicitacao = SolicitacaoManutencao.objects.create(
-        codigo="ue-revisao-dre",
-        tipo_atendimento="comum",
-        unidade_educacional=unidade_educacional_emef,
-        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
-    )
-
-    resposta = cliente.put(
-        URL_SOLICITAR_REVISAO_PELA_DRE.format(solicitacao.uuid),
-        {"decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE},
-        format="json",
-    )
-
-    assert resposta.status_code == status.HTTP_403_FORBIDDEN
+    assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+    assert resposta.json() == {
+        "situacao": [MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_DRE]
+    }
     assert not HistoricoAnaliseSolicitacao.objects.exists()
+    solicitacao.refresh_from_db()
+    assert solicitacao.situacao == situacao
+    assert solicitacao.fase == fase
 
 
 @pytest.mark.parametrize(
@@ -1573,26 +1659,26 @@ def test_endpoints_ue_rejeitam_perfil_dre(
     assert resposta.status_code == status.HTTP_403_FORBIDDEN
 
 
-def test_endpoint_dre_rejeita_perfil_ue(
-    api_cliente_perfil,
-    unidade_educacional_emef: Any,
+@pytest.mark.parametrize(
+    ("metodo", "url"),
+    [
+        ("post", URL_SOLICITACAO_DRE),
+        ("put", URL_EDITAR_SOLICITACAO_DRE.format(UUID_INEXISTENTE)),
+        ("put", URL_APROVAR_SOLICITACAO_PELA_DRE.format(UUID_INEXISTENTE)),
+        ("put", URL_REPROVAR_SOLICITACAO_PELA_DRE.format(UUID_INEXISTENTE)),
+        ("put", URL_SOLICITAR_REVISAO_PELA_DRE.format(UUID_INEXISTENTE)),
+    ],
+)
+def test_endpoints_dre_rejeitam_perfil_ue(
+    api_cliente_perfil, metodo: str, url: str
 ) -> None:
-    """Retorna 403 quando o perfil UE acessa o endpoint de análise da DRE."""
+    """Retorna 403 quando o perfil UE acessa endpoints exclusivos da DRE."""
     cliente = api_cliente_perfil(PerfilAcesso.UE)
-    solicitacao = SolicitacaoManutencao.objects.create(
-        codigo="ue-analise-dre",
-        tipo_atendimento="comum",
-        unidade_educacional=unidade_educacional_emef,
-        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
-    )
 
-    resposta = cliente.put(
-        URL_APROVAR_SOLICITACAO_PELA_DRE.format(solicitacao.uuid),
-        {"decisao": SituacaoSolicitacao.APROVADA_DRE},
-        format="json",
-    )
+    resposta = getattr(cliente, metodo)(url, {}, format="json")
 
     assert resposta.status_code == status.HTTP_403_FORBIDDEN
+    assert not SolicitacaoManutencao.objects.exists()
     assert not HistoricoAnaliseSolicitacao.objects.exists()
 
 
@@ -1778,3 +1864,481 @@ def test_dre_enviar_para_gme_sme_mantem_a_data_de_envio_da_ue(
         SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
     )
     assert solicitacao.data_envio == data_envio_ue
+
+
+def test_dre_cria_solicitacao_e_envia_para_gme_sme(
+    api_cliente: APIClient,
+    solicitacao_payload: dict[str, Any],
+    usuario_dre: Usuario,
+    unidade_educacional_emef: Unidadeeducacional,
+    responsavel_unidade: ResponsavelUnidade,
+) -> None:
+    """Cria pela DRE uma solicitação da UE e envia para a GME/SME."""
+    api_cliente.force_authenticate(user=usuario_dre)
+    solicitacao_payload["diretoria_regional"] = (
+        usuario_dre.diretoria_regional.codigo
+    )
+    solicitacao_payload["servidor_responsavel_ue"] = str(
+        responsavel_unidade.uuid
+    )
+
+    resposta = _postar_solicitacao(
+        api_cliente,
+        f"{URL_SOLICITACAO_DRE}?enviar=true",
+        solicitacao_payload,
+    )
+
+    assert resposta.status_code == status.HTTP_201_CREATED, resposta.json()
+    solicitacao = SolicitacaoManutencao.objects.get(codigo="0000001")
+    assert solicitacao.solicitante == "ue"
+    assert solicitacao.servidor_responsavel_ue == responsavel_unidade
+    assert resposta.json()["servidor_responsavel_ue"] == str(
+        responsavel_unidade.uuid
+    )
+    assert solicitacao.unidade_educacional == unidade_educacional_emef
+    assert solicitacao.diretoria_regional_id == (
+        usuario_dre.diretoria_regional_id
+    )
+    assert solicitacao.situacao == (
+        SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    )
+    assert solicitacao.data_envio is not None
+    assert resposta.json()["unidade_educacional"] == str(
+        unidade_educacional_emef.uuid
+    )
+    assert resposta.json()["diretoria_regional"] == (
+        usuario_dre.diretoria_regional.codigo
+    )
+    assert len(resposta.json()["servicos"][0]["arquivos"]) == 1
+
+
+def test_dre_cria_solicitacao_para_ela_mesma_sem_unidade(
+    api_cliente: APIClient,
+    solicitacao_payload: dict[str, Any],
+    usuario_dre: Usuario,
+) -> None:
+    """Cria a solicitação da própria DRE sem unidade e sem enviar."""
+    api_cliente.force_authenticate(user=usuario_dre)
+    solicitacao_payload["diretoria_regional"] = (
+        usuario_dre.diretoria_regional.codigo
+    )
+    solicitacao_payload.pop("unidade_educacional")
+
+    resposta = _postar_solicitacao(
+        api_cliente, URL_SOLICITACAO_DRE, solicitacao_payload
+    )
+
+    assert resposta.status_code == status.HTTP_201_CREATED, resposta.json()
+    assert resposta.json()["unidade_educacional"] is None
+    assert resposta.json()["servidor_responsavel_ue"] is None
+    solicitacao = SolicitacaoManutencao.objects.get(codigo="0000001")
+    assert solicitacao.unidade_educacional is None
+    assert solicitacao.solicitante == "dre"
+    assert solicitacao.situacao == SituacaoSolicitacao.NAO_ENVIADO_GME_SME
+    assert solicitacao.data_envio is None
+
+    detalhe = api_cliente.get(URL_SOLICITACAO.format(solicitacao.uuid))
+
+    assert detalhe.status_code == status.HTTP_200_OK
+    assert detalhe.json()["unidade_educacional"] is None
+    diretoria = usuario_dre.diretoria_regional
+    assert detalhe.json()["diretoria_regional"] == {
+        "id": diretoria.id,
+        "codigo": diretoria.codigo,
+        "nome": diretoria.nome,
+        "abreviacao": diretoria.abreviacao,
+        "nome_curto": diretoria.nome_curto,
+        "dados": None,
+        "lote": None,
+    }
+    assert detalhe.json()["servidor_responsavel_ue"] is None
+
+
+def test_dre_criacao_com_solicitante_ue_rejeita_unidade_de_outra_dre(
+    api_cliente: APIClient,
+    solicitacao_payload: dict[str, Any],
+    usuario_dre: Usuario,
+    unidade_educacional_cemei: Unidadeeducacional,
+    responsavel_unidade: ResponsavelUnidade,
+) -> None:
+    """Retorna 400 quando a unidade informada não pertence à DRE."""
+    api_cliente.force_authenticate(user=usuario_dre)
+    solicitacao_payload["diretoria_regional"] = (
+        usuario_dre.diretoria_regional.codigo
+    )
+    solicitacao_payload["servidor_responsavel_ue"] = str(
+        responsavel_unidade.uuid
+    )
+    solicitacao_payload["unidade_educacional"] = str(
+        unidade_educacional_cemei.uuid
+    )
+
+    resposta = _postar_solicitacao(
+        api_cliente, URL_SOLICITACAO_DRE, solicitacao_payload
+    )
+
+    assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+    assert resposta.json() == {
+        "unidade_educacional": [MSG_UNIDADE_FORA_DA_DRE_DO_USUARIO]
+    }
+    assert SolicitacaoManutencao.objects.count() == 0
+
+
+def test_dre_cria_solicitacao_da_ue_sem_codigo_da_diretoria_regional(
+    api_cliente: APIClient,
+    solicitacao_payload: dict[str, Any],
+    usuario_dre: Usuario,
+    unidade_educacional_emef: Unidadeeducacional,
+    responsavel_unidade: ResponsavelUnidade,
+) -> None:
+    """Cria pela DRE a solicitação da UE sem o código da diretoria regional."""
+    api_cliente.force_authenticate(user=usuario_dre)
+    solicitacao_payload["servidor_responsavel_ue"] = str(
+        responsavel_unidade.uuid
+    )
+
+    resposta = _postar_solicitacao(
+        api_cliente, URL_SOLICITACAO_DRE, solicitacao_payload
+    )
+
+    assert resposta.status_code == status.HTTP_201_CREATED, resposta.json()
+    assert resposta.json()["diretoria_regional"] is None
+    solicitacao = SolicitacaoManutencao.objects.get(codigo="0000001")
+    assert solicitacao.solicitante == "ue"
+    assert solicitacao.unidade_educacional == unidade_educacional_emef
+    assert solicitacao.diretoria_regional is None
+    assert solicitacao.servidor_responsavel_ue == responsavel_unidade
+
+    detalhe = api_cliente.get(URL_SOLICITACAO.format(solicitacao.uuid))
+
+    assert detalhe.status_code == status.HTTP_200_OK
+    assert detalhe.json()["diretoria_regional"] is None
+    assert detalhe.json()["servidor_responsavel_ue"] == {
+        "uuid": str(responsavel_unidade.uuid),
+        "nome": responsavel_unidade.nome,
+    }
+
+
+def test_dre_criacao_com_unidade_exige_servidor_responsavel_ue(
+    api_cliente: APIClient,
+    solicitacao_payload: dict[str, Any],
+    usuario_dre: Usuario,
+) -> None:
+    """Retorna 400 quando a unidade é informada sem o servidor responsável."""
+    api_cliente.force_authenticate(user=usuario_dre)
+
+    resposta = _postar_solicitacao(
+        api_cliente, URL_SOLICITACAO_DRE, solicitacao_payload
+    )
+
+    assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+    assert resposta.json() == {
+        "servidor_responsavel_ue": [MSG_SERVIDOR_RESPONSAVEL_UE_OBRIGATORIO]
+    }
+    assert SolicitacaoManutencao.objects.count() == 0
+
+
+def test_dre_criacao_sem_unidade_rejeita_servidor_responsavel_ue(
+    api_cliente: APIClient,
+    solicitacao_payload: dict[str, Any],
+    usuario_dre: Usuario,
+    responsavel_unidade: ResponsavelUnidade,
+) -> None:
+    """Retorna 400 quando o servidor é informado sem a unidade."""
+    api_cliente.force_authenticate(user=usuario_dre)
+    solicitacao_payload.pop("unidade_educacional")
+    solicitacao_payload["servidor_responsavel_ue"] = str(
+        responsavel_unidade.uuid
+    )
+
+    resposta = _postar_solicitacao(
+        api_cliente, URL_SOLICITACAO_DRE, solicitacao_payload
+    )
+
+    assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+    assert resposta.json() == {
+        "servidor_responsavel_ue": [MSG_SERVIDOR_RESPONSAVEL_UE_SEM_UNIDADE]
+    }
+    assert SolicitacaoManutencao.objects.count() == 0
+
+
+def test_dre_criacao_rejeita_codigo_de_outra_diretoria_regional(
+    api_cliente: APIClient,
+    solicitacao_payload: dict[str, Any],
+    usuario_dre: Usuario,
+) -> None:
+    """Não cria a solicitação quando o código não é da DRE do usuário."""
+    api_cliente.force_authenticate(user=usuario_dre)
+    DiretoriaRegional.objects.create(
+        codigo="DRE99", nome="Outra DRE", abreviacao="OUT"
+    )
+    solicitacao_payload["diretoria_regional"] = "DRE99"
+    solicitacao_payload.pop("unidade_educacional")
+
+    resposta = _postar_solicitacao(
+        api_cliente, URL_SOLICITACAO_DRE, solicitacao_payload
+    )
+
+    assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+    assert resposta.json() == {
+        "diretoria_regional": [MSG_DRE_DIFERENTE_DO_USUARIO]
+    }
+    assert SolicitacaoManutencao.objects.count() == 0
+
+
+def _payload_solicitacao_dre(
+    solicitacao_payload: dict[str, Any], usuario_dre: Usuario
+) -> dict[str, Any]:
+    """Retorna o payload de uma solicitação da DRE para ela mesma."""
+    payload = dict(solicitacao_payload)
+    payload.pop("unidade_educacional")
+    payload["diretoria_regional"] = usuario_dre.diretoria_regional.codigo
+    return payload
+
+
+def _criar_solicitacao_pela_dre(
+    cliente: APIClient, payload: dict[str, Any]
+) -> dict[str, Any]:
+    """Cria pela API uma solicitação da DRE sem enviá-la."""
+    resposta = _postar_solicitacao(cliente, URL_SOLICITACAO_DRE, payload)
+    assert resposta.status_code == status.HTTP_201_CREATED, resposta.json()
+    return resposta.json()
+
+
+def test_dre_edita_solicitacao_e_envia_para_gme_sme(
+    api_cliente: APIClient,
+    solicitacao_payload: dict[str, Any],
+    usuario_dre: Usuario,
+) -> None:
+    """Atualiza a solicitação criada pela DRE e registra o envio."""
+    api_cliente.force_authenticate(user=usuario_dre)
+    payload = _payload_solicitacao_dre(solicitacao_payload, usuario_dre)
+    criada = _criar_solicitacao_pela_dre(api_cliente, payload)
+    payload["informacoes_adicionais"] = "Atualizada pela DRE."
+    payload["servicos"] = [dict(solicitacao_payload["servicos"][0])]
+    payload["servicos"][0]["uuid"] = criada["servicos"][0]["uuid"]
+    payload["servicos"][0]["arquivos"] = [
+        {"uuid": criada["servicos"][0]["arquivos"][0]["uuid"]}
+    ]
+
+    resposta = _postar_solicitacao(
+        api_cliente,
+        URL_EDITAR_SOLICITACAO_DRE.format(criada["uuid"]) + "?enviar=true",
+        payload,
+        metodo="put",
+    )
+
+    assert resposta.status_code == status.HTTP_200_OK, resposta.json()
+    assert resposta.json()["situacao"] == (
+        SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    )
+    solicitacao = SolicitacaoManutencao.objects.get(uuid=criada["uuid"])
+    assert solicitacao.informacoes_adicionais == "Atualizada pela DRE."
+    assert solicitacao.data_envio is not None
+    assert solicitacao.servicos_manutencao.get().fotos.count() == 1
+    analise = HistoricoAnaliseSolicitacao.objects.get(
+        solicitacao_manutencao=solicitacao
+    )
+    assert analise.decisao == SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    assert analise.usuario == usuario_dre
+
+
+def test_dre_edicao_permite_outro_usuario_da_mesma_dre(
+    api_cliente: APIClient,
+    solicitacao_payload: dict[str, Any],
+    usuario_dre: Usuario,
+) -> None:
+    """Permite que outro usuário da mesma DRE edite a solicitação."""
+    api_cliente.force_authenticate(user=usuario_dre)
+    payload = _payload_solicitacao_dre(solicitacao_payload, usuario_dre)
+    criada = _criar_solicitacao_pela_dre(api_cliente, payload)
+    outro_usuario = Usuario.objects.create(
+        username="outro-usuario-dre",
+        nome="Outro Gestor DRE",
+        cargo=usuario_dre.cargo,
+        is_active=True,
+        diretoria_regional=usuario_dre.diretoria_regional,
+    )
+    api_cliente.force_authenticate(user=outro_usuario)
+
+    resposta = _postar_solicitacao(
+        api_cliente,
+        URL_EDITAR_SOLICITACAO_DRE.format(criada["uuid"]) + "?enviar=true",
+        payload,
+        metodo="put",
+    )
+
+    assert resposta.status_code == status.HTTP_200_OK
+    solicitacao = SolicitacaoManutencao.objects.get(uuid=criada["uuid"])
+    assert solicitacao.situacao == (
+        SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    )
+    assert HistoricoAnaliseSolicitacao.objects.count() == 1
+
+
+def test_sme_aprova_solicitacao_e_envia_para_vistoria(
+    api_cliente_perfil,
+    unidade_educacional_emef: Any,
+    usuario_ativo: Usuario,
+) -> None:
+    """Registra a aprovação da GME/SME e envia a solicitação à vistoria."""
+    cliente = api_cliente_perfil(PerfilAcesso.SME)
+    solicitacao = _criar_solicitacao_gme_sme(
+        unidade_educacional_emef, usuario_ativo, "gme-aprovacao"
+    )
+
+    resposta = cliente.put(
+        URL_APROVAR_SOLICITACAO_PELA_SME.format(solicitacao.uuid),
+        {
+            "decisao": SituacaoSolicitacao.APROVADA_GME_SME,
+            "observacoes": "Aprovada para vistoria.",
+        },
+        format="json",
+    )
+
+    assert resposta.status_code == status.HTTP_200_OK, resposta.json()
+    analise = HistoricoAnaliseSolicitacao.objects.get(
+        solicitacao_manutencao=solicitacao
+    )
+    assert resposta.json() == {
+        "dados": {
+            "uuid": str(analise.uuid),
+            "usuario": analise.usuario_id,
+            "decisao": SituacaoSolicitacao.APROVADA_GME_SME,
+            "observacoes": "Aprovada para vistoria.",
+            "data_alteracao": None,
+        },
+        "detail": MSG_SOLICITACAO_APROVADA_GME_SME.format(
+            codigo=solicitacao.codigo
+        ),
+    }
+    solicitacao.refresh_from_db()
+    assert solicitacao.fase == FaseSolicitacao.VISTORIA
+    assert solicitacao.situacao == FaseVistoria.VISTORIA_AGUARDANDO
+    detalhe = cliente.get(URL_SOLICITACAO.format(solicitacao.uuid))
+    assert detalhe.status_code == status.HTTP_200_OK
+
+
+def test_sme_aprova_solicitacao_de_origem_dre(
+    api_cliente_perfil,
+    unidade_educacional_emef: Any,
+    usuario_ativo: Usuario,
+) -> None:
+    """Aprova pela GME/SME uma solicitação criada com origem DRE."""
+    cliente = api_cliente_perfil(PerfilAcesso.SME)
+    solicitacao = _criar_solicitacao_gme_sme(
+        None,
+        usuario_ativo,
+        "gme-aprovacao-dre",
+        solicitante=PerfisSolicitacao.DRE,
+        diretoria_regional=unidade_educacional_emef.diretoria_regional,
+    )
+
+    resposta = cliente.put(
+        URL_APROVAR_SOLICITACAO_PELA_SME.format(solicitacao.uuid),
+        {"decisao": SituacaoSolicitacao.APROVADA_GME_SME},
+        format="json",
+    )
+
+    assert resposta.status_code == status.HTTP_200_OK, resposta.json()
+    assert resposta.json()["detail"] == (
+        MSG_SOLICITACAO_APROVADA_GME_SME.format(codigo=solicitacao.codigo)
+    )
+    solicitacao.refresh_from_db()
+    assert solicitacao.fase == FaseSolicitacao.VISTORIA
+    assert solicitacao.situacao == FaseVistoria.VISTORIA_AGUARDANDO
+
+
+def test_sme_aprovacao_rejeita_decisao_diferente_de_aprovada(
+    api_cliente_perfil,
+    unidade_educacional_emef: Any,
+    usuario_ativo: Usuario,
+) -> None:
+    """Retorna 400 quando a decisão informada não é de aprovação."""
+    cliente = api_cliente_perfil(PerfilAcesso.SME)
+    solicitacao = _criar_solicitacao_gme_sme(
+        unidade_educacional_emef, usuario_ativo, "gme-decisao"
+    )
+
+    resposta = cliente.put(
+        URL_APROVAR_SOLICITACAO_PELA_SME.format(solicitacao.uuid),
+        {"decisao": SituacaoSolicitacao.APROVADA_DRE},
+        format="json",
+    )
+
+    assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+    assert resposta.json() == {
+        "decisao": [MSG_DECISAO_GME_SME_DEVE_SER_APROVADA]
+    }
+    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    solicitacao.refresh_from_db()
+    assert (
+        solicitacao.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    )
+
+
+def test_sme_aprovacao_rejeita_solicitacao_ja_aprovada(
+    api_cliente_perfil,
+    unidade_educacional_emef: Any,
+    usuario_ativo: Usuario,
+) -> None:
+    """Retorna 400 quando a solicitação não aguarda análise da GME/SME."""
+    cliente = api_cliente_perfil(PerfilAcesso.SME)
+    solicitacao = _criar_solicitacao_gme_sme(
+        unidade_educacional_emef,
+        usuario_ativo,
+        "gme-ja-aprovada",
+        FaseVistoria.VISTORIA_AGUARDANDO,
+        fase=FaseSolicitacao.VISTORIA,
+    )
+
+    resposta = cliente.put(
+        URL_APROVAR_SOLICITACAO_PELA_SME.format(solicitacao.uuid),
+        {"decisao": SituacaoSolicitacao.APROVADA_GME_SME},
+        format="json",
+    )
+
+    assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+    assert resposta.json() == {
+        "situacao": [MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_GME_SME]
+    }
+    assert not HistoricoAnaliseSolicitacao.objects.exists()
+
+
+def test_sme_aprovacao_retorna_404_para_solicitacao_invisivel(
+    api_cliente_perfil,
+    unidade_educacional_emef: Any,
+    usuario_ativo: Usuario,
+) -> None:
+    """Retorna 404 para solicitação que ainda não chegou à GME/SME."""
+    cliente = api_cliente_perfil(PerfilAcesso.SME)
+    solicitacao = _criar_solicitacao_gme_sme(
+        unidade_educacional_emef,
+        usuario_ativo,
+        "gme-ainda-na-dre",
+        SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
+    )
+
+    resposta = cliente.put(
+        URL_APROVAR_SOLICITACAO_PELA_SME.format(solicitacao.uuid),
+        {"decisao": SituacaoSolicitacao.APROVADA_GME_SME},
+        format="json",
+    )
+
+    assert resposta.status_code == status.HTTP_404_NOT_FOUND
+
+
+@pytest.mark.parametrize("perfil", [PerfilAcesso.UE, PerfilAcesso.DRE])
+def test_sme_aprovacao_rejeita_outros_perfis(
+    api_cliente_perfil, perfil: str
+) -> None:
+    """Retorna 403 quando um perfil diferente de GME/SME tenta aprovar."""
+    cliente = api_cliente_perfil(perfil)
+
+    resposta = cliente.put(
+        URL_APROVAR_SOLICITACAO_PELA_SME.format(UUID_INEXISTENTE),
+        {"decisao": SituacaoSolicitacao.APROVADA_GME_SME},
+        format="json",
+    )
+
+    assert resposta.status_code == status.HTTP_403_FORBIDDEN

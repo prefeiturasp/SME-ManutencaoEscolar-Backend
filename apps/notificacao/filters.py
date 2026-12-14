@@ -1,5 +1,7 @@
 """Filtros da API de notificações."""
 
+from typing import Any
+
 import django_filters
 from django.db.models import CharField, QuerySet
 from django.db.models.functions import Cast
@@ -31,9 +33,7 @@ class NotificacaoFilter(django_filters.FilterSet):
         model = Notificacao
         fields = ("codigo", "tipo", "categoria", "titulo", "situacao")
 
-    def filtrar_codigo(
-        self, queryset: QuerySet, name: str, value: str
-    ) -> QuerySet:
+    def filtrar_codigo(self, queryset: QuerySet, name: str, value: str) -> Any:
         """Filtra pelo número da notificação, ignorando zeros à esquerda."""
         numero = value.strip().lstrip("0")
         if not numero:

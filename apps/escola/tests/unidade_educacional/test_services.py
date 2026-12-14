@@ -16,6 +16,27 @@ pytestmark = pytest.mark.django_db
 class TestUnidadeEducacionalService:
     """Testa as regras de negócio da unidade educacional."""
 
+    def test_deve_buscar_unidade_por_codigo_eol(
+        self,
+        unidade_educacional_emef,
+    ):
+        """Deve retornar os dados da unidade pelo código EOL."""
+        resultado = UnidadeEducacionalService().buscar_por_codigo_eol(
+            unidade_educacional_emef.codigo_eol,
+        )
+
+        assert resultado is not None
+        assert resultado["uuid"] == str(unidade_educacional_emef.uuid)
+        assert resultado["codigo_eol"] == unidade_educacional_emef.codigo_eol
+
+    def test_deve_retornar_none_para_codigo_eol_inexistente(self):
+        """Deve retornar None quando o código EOL não existir."""
+        resultado = UnidadeEducacionalService().buscar_por_codigo_eol(
+            "999999999",
+        )
+
+        assert resultado is None
+
     def test_deve_atualizar_unidade(
         self,
         unidade_educacional_emef,

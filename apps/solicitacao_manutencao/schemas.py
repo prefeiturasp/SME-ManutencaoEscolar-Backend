@@ -7,6 +7,7 @@ from drf_spectacular.utils import (
     OpenApiExample,
     OpenApiParameter,
     OpenApiResponse,
+    PolymorphicProxySerializer,
     extend_schema,
     extend_schema_view,
     inline_serializer,
@@ -15,11 +16,14 @@ from rest_framework import serializers
 
 from apps.solicitacao_manutencao.serializers import (
     HistoricoAnaliseSolicitacaoSerializer,
+    HistoricoAprovacaoGmeSmeSerializer,
     HistoricoReprovacaoSolicitacaoSerializer,
     HistoricoRevisaoSolicitacaoSerializer,
     HistoricoSituacaoSolicitacaoSerializer,
     SolicitacaoManutencaoCriarEditarSerializer,
-    SolicitacaoManutencaoDetalheSerializer,
+    SolicitacaoManutencaoDetalheDreSmeSerializer,
+    SolicitacaoManutencaoDetalheUeSerializer,
+    SolicitacaoManutencaoDreCriarSerializer,
     SolicitacaoManutencaoListSerializer,
 )
 
@@ -30,6 +34,9 @@ _DADOS_INVALIDOS = "Dados inválidos."
 _SOLICITACAO_NAO_ENCONTRADA = "Solicitação não encontrada."
 _SOMENTE_PERFIL_UE = "Acesso permitido somente para usuários do perfil UE."
 _SOMENTE_PERFIL_DRE = "Acesso permitido somente para usuários do perfil DRE."
+_SOMENTE_PERFIL_SME = (
+    "Acesso permitido somente para usuários do perfil GME/SME."
+)
 _REPARO_PRIORITARIO = "Reparo prioritário."
 _DISJUNTOR_DESARMADO = "Disjuntor desarmando constantemente."
 _NAO_ENCONTRADA_OU_AGUARDANDO = (
@@ -50,8 +57,8 @@ _SOLICITACOES_LISTAGEM_RESPONSE = forced_singular_serializer(
 )
 
 
-class SolicitacaoManutencaoDetalheRespostaSerializer(
-    SolicitacaoManutencaoDetalheSerializer
+class SolicitacaoManutencaoDetalheUeRespostaSerializer(
+    SolicitacaoManutencaoDetalheUeSerializer
 ):
     """Documenta a resposta de detalhes com os campos opcionais da análise.
 
@@ -63,6 +70,16 @@ class SolicitacaoManutencaoDetalheRespostaSerializer(
     nome_usuario = serializers.CharField(required=False, allow_null=True)
     username = serializers.CharField(required=False, allow_null=True)
     observacoes = serializers.CharField(required=False, allow_null=True)
+
+
+_SOLICITACAO_DETALHE_RESPONSE = PolymorphicProxySerializer(
+    component_name="SolicitacaoManutencaoDetalhe",
+    serializers=[
+        SolicitacaoManutencaoDetalheUeRespostaSerializer,
+        SolicitacaoManutencaoDetalheDreSmeSerializer,
+    ],
+    resource_type_field_name=None,
+)
 
 
 _CHOICE_SERIALIZER = inline_serializer(
@@ -212,6 +229,8 @@ _SOLICITACAO_DETALHE_EXEMPLO: dict[str, Any] = {
         },
         "responsaveis": [],
     },
+    "diretoria_regional": None,
+    "servidor_responsavel_ue": None,
     "situacao": "aguardando_analise_dre",
     "solicitante": "UE",
     "data_envio": "2026-10-20T14:31:00-03:00",
@@ -231,10 +250,28 @@ _SOLICITACAO_DETALHE_EXEMPLO: dict[str, Any] = {
             ],
         }
     ],
+    "criado_por_nome": "João Souza",
+    "criado_por_username": "7654321",
+    "criado_por_perfil": "UE",
+    "atualizado_por_nome": "João Souza",
+    "atualizado_por_username": "7654321",
+    "criado_em": "2026-10-20T14:30:00-03:00",
+    "atualizado_em": "2026-10-20T14:31:00-03:00",
+}
+
+_SOLICITACAO_DETALHE_UE_EXEMPLO: dict[str, Any] = {
+    **_SOLICITACAO_DETALHE_EXEMPLO,
+    "unidade_educacional": {
+        campo: valor
+        for campo, valor in _SOLICITACAO_DETALHE_EXEMPLO[
+            "unidade_educacional"
+        ].items()
+        if campo not in ("id", "status", "responsaveis")
+    },
 }
 
 _SOLICITACAO_DETALHE_REVISAO_UE_EXEMPLO: dict[str, Any] = {
-    **_SOLICITACAO_DETALHE_EXEMPLO,
+    **_SOLICITACAO_DETALHE_UE_EXEMPLO,
     "situacao": "necessidade_revisao_ue",
     "nome_usuario": "Maria da Silva",
     "username": "1234567",
@@ -311,53 +348,30 @@ _REVISAO_DRE_RESPOSTA_SERIALIZER = inline_serializer(
     },
 )
 
+_APROVACAO_GME_SME_EXEMPLO_ENTRADA: dict[str, Any] = {
+    "decisao": "aprovada_gme_sme",
+    "observacoes": "Aprovada para vistoria.",
+}
+
+_APROVACAO_GME_SME_EXEMPLO_SAIDA: dict[str, Any] = {
+    "dados": {
+        "uuid": "9f4e4e4e-7c7c-4d4d-bfbf-890abcdef123",
+        "usuario": 1,
+        **_APROVACAO_GME_SME_EXEMPLO_ENTRADA,
+        "data_alteracao": None,
+    },
+    "detail": "A solicitação nº 123 foi aprovada e enviada para a vistoria.",
+}
+
+_APROVACAO_GME_SME_RESPOSTA_SERIALIZER = inline_serializer(
+    name="HistoricoAprovacaoGmeSmeResposta",
+    fields={
+        "dados": HistoricoAprovacaoGmeSmeSerializer(),
+        "detail": serializers.CharField(),
+    },
+)
+
 SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
-    historico=extend_schema(
-        tags=[_TAG_SOLICITACAO],
-        summary="Lista o histórico de situações da solicitação",
-        description=(
-            "Retorna os registros de situação da solicitação, do mais "
-            "recente ao mais antigo, com a fase, a data e hora, o usuário "
-            "(nome e registro funcional) e o texto gravado na devolução."
-        ),
-        operation_id="listarHistoricoSituacoesSolicitacaoManutencao",
-        responses={
-            200: HistoricoSituacaoSolicitacaoSerializer(many=True),
-            401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
-            404: OpenApiResponse(description=_SOLICITACAO_NAO_ENCONTRADA),
-            500: OpenApiResponse(description=_ERRO_SERVIDOR),
-        },
-    ),
-    situacoes=extend_schema(
-        tags=[_TAG_SOLICITACAO],
-        summary="Lista as situações das solicitações de manutenção",
-        operation_id="listarSituacoesSolicitacaoManutencao",
-        responses={
-            200: _CHOICE_SERIALIZER.__class__(many=True),
-            401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
-            500: OpenApiResponse(description=_ERRO_SERVIDOR),
-        },
-    ),
-    fases=extend_schema(
-        tags=[_TAG_SOLICITACAO],
-        summary="Lista as fases das solicitações de manutenção",
-        operation_id="listarFasesSolicitacaoManutencao",
-        responses={
-            200: _CHOICE_SERIALIZER.__class__(many=True),
-            401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
-            500: OpenApiResponse(description=_ERRO_SERVIDOR),
-        },
-    ),
-    tipos_atendimento=extend_schema(
-        tags=[_TAG_SOLICITACAO],
-        summary="Lista os tipos de atendimento",
-        operation_id="listarTiposAtendimentoSolicitacaoManutencao",
-        responses={
-            200: _CHOICE_SERIALIZER.__class__(many=True),
-            401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
-            500: OpenApiResponse(description=_ERRO_SERVIDOR),
-        },
-    ),
     list=extend_schema(
         tags=[_TAG_SOLICITACAO],
         summary="Lista as solicitações de manutenção",
@@ -429,21 +443,28 @@ SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
             "perfil UE, quando a situação for `necessidade_revisao_ue`, "
             "inclui os dados da análise mais recente: `nome_usuario`, "
             "`username` e `observacoes`. Nos demais casos, esses campos "
-            "não são retornados."
+            "não são retornados. Para o perfil UE, `unidade_educacional` "
+            "não inclui `id`, `status` e `responsaveis`."
         ),
         operation_id="buscarSolicitacaoManutencao",
         responses={
-            200: SolicitacaoManutencaoDetalheRespostaSerializer,
+            200: _SOLICITACAO_DETALHE_RESPONSE,
             401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
             404: OpenApiResponse(description=_SOLICITACAO_NAO_ENCONTRADA),
             500: OpenApiResponse(description=_ERRO_SERVIDOR),
         },
         examples=[
             OpenApiExample(
-                name="Detalhes da solicitação",
+                name="Detalhes da solicitação para DRE e SME",
                 response_only=True,
                 status_codes=["200"],
                 value=_SOLICITACAO_DETALHE_EXEMPLO,
+            ),
+            OpenApiExample(
+                name="Detalhes da solicitação para UE",
+                response_only=True,
+                status_codes=["200"],
+                value=_SOLICITACAO_DETALHE_UE_EXEMPLO,
             ),
             OpenApiExample(
                 name="Detalhes da solicitação em revisão pela UE",
@@ -453,7 +474,56 @@ SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
             ),
         ],
     ),
-    unidade_cria_solicitacao=extend_schema(
+    historico=extend_schema(
+        tags=[_TAG_SOLICITACAO],
+        summary="Lista o histórico de situações da solicitação",
+        description=(
+            "Retorna os registros de situação da solicitação, do mais "
+            "recente ao mais antigo, com a fase, a data e hora, o usuário "
+            "(nome e registro funcional) e o texto gravado na devolução."
+        ),
+        operation_id="listarHistoricoSituacoesSolicitacaoManutencao",
+        responses={
+            200: HistoricoSituacaoSolicitacaoSerializer(many=True),
+            401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
+            404: OpenApiResponse(description=_SOLICITACAO_NAO_ENCONTRADA),
+            500: OpenApiResponse(description=_ERRO_SERVIDOR),
+        },
+    ),
+    situacoes=extend_schema(
+        tags=[_TAG_SOLICITACAO],
+        summary="Lista as situações das solicitações de manutenção",
+        operation_id="listarSituacoesSolicitacaoManutencao",
+        responses={
+            200: _CHOICE_SERIALIZER.__class__(many=True),
+            401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
+            500: OpenApiResponse(description=_ERRO_SERVIDOR),
+        },
+    ),
+    fases=extend_schema(
+        tags=[_TAG_SOLICITACAO],
+        summary="Lista as fases das solicitações de manutenção",
+        operation_id="listarFasesSolicitacaoManutencao",
+        responses={
+            200: _CHOICE_SERIALIZER.__class__(many=True),
+            401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
+            500: OpenApiResponse(description=_ERRO_SERVIDOR),
+        },
+    ),
+    tipos_atendimento=extend_schema(
+        tags=[_TAG_SOLICITACAO],
+        summary="Lista os tipos de atendimento",
+        operation_id="listarTiposAtendimentoSolicitacaoManutencao",
+        responses={
+            200: _CHOICE_SERIALIZER.__class__(many=True),
+            401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
+            500: OpenApiResponse(description=_ERRO_SERVIDOR),
+        },
+    ),
+)
+
+SOLICITACAO_MANUTENCAO_UE_SCHEMA = extend_schema_view(
+    criar_solicitacao_ue=extend_schema(
         tags=[_TAG_SOLICITACAO],
         summary="Cria uma solicitação de manutenção",
         description=(
@@ -496,20 +566,7 @@ SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
             ),
         ],
     ),
-    unidade_deleta_solicitacao=extend_schema(
-        tags=[_TAG_SOLICITACAO],
-        summary="Exclui uma solicitação de manutenção",
-        description=(
-            "Realiza a exclusão lógica de uma solicitação visível à UE."
-        ),
-        responses={
-            204: OpenApiResponse(description="Solicitação excluída."),
-            401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
-            403: OpenApiResponse(description=_SOMENTE_PERFIL_UE),
-            404: OpenApiResponse(description=_SOLICITACAO_NAO_ENCONTRADA),
-        },
-    ),
-    unidade_edita_solicitacao=extend_schema(
+    editar_solicitacao_ue=extend_schema(
         tags=[_TAG_SOLICITACAO],
         summary="Edita uma solicitação de manutenção",
         description=(
@@ -548,6 +605,109 @@ SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
                 value=_SOLICITACAO_EDICAO_EXEMPLO_SAIDA,
             ),
         ],
+    ),
+    deletar_solicitacao_ue=extend_schema(
+        tags=[_TAG_SOLICITACAO],
+        summary="Exclui uma solicitação de manutenção",
+        description=(
+            "Realiza a exclusão lógica de uma solicitação visível à UE."
+        ),
+        responses={
+            204: OpenApiResponse(description="Solicitação excluída."),
+            401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
+            403: OpenApiResponse(description=_SOMENTE_PERFIL_UE),
+            404: OpenApiResponse(description=_SOLICITACAO_NAO_ENCONTRADA),
+        },
+    ),
+)
+
+SOLICITACAO_MANUTENCAO_DRE_SCHEMA = extend_schema_view(
+    criar_solicitacao_dre=extend_schema(
+        tags=[_TAG_SOLICITACAO],
+        summary="Cria uma solicitação de manutenção pela DRE",
+        description=(
+            "Cadastra, pelo perfil DRE, uma solicitação com ao menos um "
+            "serviço de manutenção, vinculada à diretoria regional do "
+            "usuário. O `diretoria_regional` deve conter o código da DRE "
+            "do usuário. A `unidade_educacional` é opcional: sem ela, a "
+            "solicitação é da própria DRE. Quando `enviar=true`, a "
+            "solicitação é enviada para análise da GME/SME "
+            "(`aguardando_analise_gme_sme`); caso contrário, permanece como "
+            "não enviada (`nao_enviado_gme_sme`)."
+        ),
+        operation_id="criarSolicitacaoManutencaoDre",
+        parameters=[
+            OpenApiParameter(
+                name="enviar",
+                type=bool,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "Indica se a solicitação deve ser enviada para análise "
+                    "da GME/SME. O valor padrão é `false`."
+                ),
+            )
+        ],
+        request=SolicitacaoManutencaoDreCriarSerializer,
+        responses={
+            201: SolicitacaoManutencaoDreCriarSerializer,
+            400: OpenApiResponse(description=_DADOS_INVALIDOS),
+            401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
+            403: OpenApiResponse(description=_SOMENTE_PERFIL_DRE),
+            500: OpenApiResponse(description=_ERRO_SERVIDOR),
+        },
+        examples=[
+            OpenApiExample(
+                name="Exemplo de criação de solicitação pela DRE",
+                request_only=True,
+                value={
+                    **_SOLICITACAO_EXEMPLO_ENTRADA,
+                    "diretoria_regional": "108100",
+                },
+            ),
+        ],
+    ),
+    editar_solicitacao_dre=extend_schema(
+        tags=[_TAG_SOLICITACAO],
+        summary="Edita uma solicitação de manutenção pela DRE",
+        description=(
+            "Atualiza integralmente, pelo perfil DRE, uma solicitação criada "
+            "pelo próprio usuário com situação `nao_enviado_gme_sme` ou "
+            "`necessidade_revisao_dre`, e sincroniza seus serviços e anexos. "
+            "Informe o UUID de cada serviço e anexo existente que deve ser "
+            "mantido ou atualizado; itens sem UUID serão criados e itens "
+            "omitidos serão removidos. Quando `enviar=true`, a solicitação é "
+            "enviada para análise da GME/SME (`aguardando_analise_gme_sme`) "
+            "e o envio é registrado no histórico de análises; caso "
+            "contrário, permanece como não enviada (`nao_enviado_gme_sme`)."
+        ),
+        operation_id="editarSolicitacaoManutencaoDre",
+        parameters=[
+            OpenApiParameter(
+                name="enviar",
+                type=bool,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "Indica se a solicitação deve ser enviada para análise "
+                    "da GME/SME. O valor padrão é `false`."
+                ),
+            )
+        ],
+        request=SolicitacaoManutencaoDreCriarSerializer,
+        responses={
+            200: SolicitacaoManutencaoDreCriarSerializer,
+            400: OpenApiResponse(description=_DADOS_INVALIDOS),
+            401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
+            403: OpenApiResponse(
+                description=(
+                    f"{_SOMENTE_PERFIL_DRE} Também retornado quando o "
+                    "usuário não é o criador da solicitação."
+                )
+            ),
+            404: OpenApiResponse(description=_SOLICITACAO_NAO_ENCONTRADA),
+            500: OpenApiResponse(description=_ERRO_SERVIDOR),
+        },
     ),
     aprovar_solicitacao_pela_dre=extend_schema(
         tags=[_TAG_SOLICITACAO],
@@ -628,7 +788,7 @@ SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
             ),
         ],
     ),
-    dre_solicita_revisao=extend_schema(
+    solicitar_revisao_pela_dre=extend_schema(
         tags=[_TAG_SOLICITACAO],
         summary="Solicita revisão de uma solicitação pela DRE",
         description=(
@@ -665,6 +825,50 @@ SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
                 response_only=True,
                 status_codes=["200"],
                 value=_REVISAO_DRE_EXEMPLO_SAIDA,
+            ),
+        ],
+    ),
+)
+
+SOLICITACAO_MANUTENCAO_SME_SCHEMA = extend_schema_view(
+    aprovar_solicitacao_pela_sme=extend_schema(
+        tags=[_TAG_SOLICITACAO],
+        summary="Aprova uma solicitação pela GME/SME",
+        description=(
+            "Registra a aprovação do perfil GME/SME para uma solicitação com "
+            "situação `aguardando_analise_gme_sme` e a envia para a fase de "
+            "vistoria (`vistoria`), com situação `aguardando_vistoria`. A "
+            "`decisao` informada deve ser `aprovada_gme_sme`. Retorna os "
+            "dados da análise registrada em `dados` e a confirmação para o "
+            "usuário em `detail`."
+        ),
+        operation_id="aprovarSolicitacaoManutencaoPelaSme",
+        request=HistoricoAprovacaoGmeSmeSerializer,
+        responses={
+            200: _APROVACAO_GME_SME_RESPOSTA_SERIALIZER,
+            400: OpenApiResponse(
+                description=(
+                    f"{_DADOS_INVALIDOS} Também retornado quando a decisão "
+                    "não é de aprovação ou quando a solicitação não está "
+                    "aguardando análise da GME/SME."
+                )
+            ),
+            401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
+            403: OpenApiResponse(description=_SOMENTE_PERFIL_SME),
+            404: OpenApiResponse(description=_SOLICITACAO_NAO_ENCONTRADA),
+            500: OpenApiResponse(description=_ERRO_SERVIDOR),
+        },
+        examples=[
+            OpenApiExample(
+                name="Aprovação da GME/SME",
+                request_only=True,
+                value=_APROVACAO_GME_SME_EXEMPLO_ENTRADA,
+            ),
+            OpenApiExample(
+                name="Aprovação registrada",
+                response_only=True,
+                status_codes=["200"],
+                value=_APROVACAO_GME_SME_EXEMPLO_SAIDA,
             ),
         ],
     ),

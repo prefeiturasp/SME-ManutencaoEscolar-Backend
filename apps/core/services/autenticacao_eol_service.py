@@ -9,10 +9,10 @@ utilizados pela aplicação após a autenticação bem-sucedida.
 """
 
 import json
-import logging
 from typing import Any
 
-import requests
+import httpx
+from sme_sidecar_sdk import get_logger
 
 from apps.core.constants import (
     ENDPOINT_ALTERAR_SENHA_CORESSO,
@@ -30,7 +30,7 @@ from apps.usuarios.repository.usuario_repository import UsuarioRepository
 from apps.usuarios.services.usuario_service import UsuarioService
 from config.settings import SME_API_EOL_TOKEN, SME_API_EOL_URL
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 DADO_NAO_INFORMADO = "Não informado"
 
 
@@ -96,25 +96,25 @@ class AutenticacaoEOLService:
             logger.info("Usuário autenticado com sucesso: %s", login)
             return response
 
-        except requests.exceptions.Timeout:
+        except httpx.TimeoutException:
             logger.error("Timeout na autenticação para login: %s", login)
             raise SmeIntegracaoError(
                 "O serviço de autenticação demorou mais do que o esperado "
                 "para responder. Tente novamente em alguns instantes."
             ) from None
 
-        except requests.exceptions.ConnectionError:
+        except httpx.ConnectError:
             logger.error("Erro de conexão com EOL para login: %s", login)
             raise SmeIntegracaoError(
                 "Não foi possível acessar o serviço de autenticação no "
                 "momento. Tente novamente mais tarde."
             ) from None
 
-        except requests.exceptions.RequestException as e:
+        except httpx.RequestError as exc:
             logger.exception(
                 "Erro de comunicação com EOL para login %s: %s",
                 login,
-                str(e),
+                str(exc),
             )
             raise SmeIntegracaoError(
                 "Ocorreu uma falha na comunicação com o serviço de "
@@ -163,6 +163,11 @@ class AutenticacaoEOLService:
         response = ApiEOLRepository.usuario_existe(
             url, headers=headers, files=files
         )
+        if response.status_code not in (200, 404):
+            logger.error(
+                "Falha ao verificar usuário no CoreSSO. Status HTTP: %s.",
+                response.status_code,
+            )
         return response.status_code == 200
 
     @staticmethod
@@ -198,6 +203,7 @@ class AutenticacaoEOLService:
             configurada.
         """
         if not SME_API_EOL_URL:
+            logger.error("URL base da integração com o EOL não configurada.")
             raise InternalError(
                 "Serviço de autenticação não configurado. Entre em contato "
                 "com o suporte."
@@ -215,6 +221,7 @@ class AutenticacaoEOLService:
             dict[str, str]: Cabeçalhos HTTP utilizados na requisição.
         """
         if not SME_API_EOL_TOKEN:
+            logger.error("Token da integração com o EOL não configurado.")
             raise InternalError(
                 "Serviço de autenticação não configurado. Entre em contato "
                 "com o suporte."
@@ -240,13 +247,7 @@ class AutenticacaoEOLService:
         """
         url = f"{SME_API_EOL_URL}/funcionarios/cargo/{registro_funcional}"
         headers = cls._obter_headers()
-        try:
-            response = ApiEOLRepository.buscar_cargos(url=url, headers=headers)
-        except SmeIntegracaoError:
-            logging.exception(
-                "Erro ao consultar cargos",
-            )
-            raise
+        response = ApiEOLRepository.buscar_cargos(url=url, headers=headers)
 
         # No futuro, se retornar lista vazia, retorna FalhaAutenticacaoError
         cargo: dict = (
@@ -278,15 +279,9 @@ class AutenticacaoEOLService:
             f"{SME_API_EOL_URL}/AutenticacaoCOMAPRE/{registro_funcional}/dados"
         )
         headers = cls._obter_headers()
-        try:
-            response = ApiEOLRepository.obter_dados_usuarios(
-                url=url, headers=headers
-            )
-        except SmeIntegracaoError:
-            logging.exception(
-                "Erro ao consultar dados do servidor",
-            )
-            raise
+        response = ApiEOLRepository.obter_dados_usuarios(
+            url=url, headers=headers
+        )
 
         return response
 

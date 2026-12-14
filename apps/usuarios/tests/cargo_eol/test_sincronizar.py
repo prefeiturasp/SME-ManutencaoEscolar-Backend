@@ -1,7 +1,7 @@
 from unittest.mock import Mock, patch
 
+import httpx
 import pytest
-import requests
 from django.core.management import CommandError, call_command
 
 from apps.usuarios.constants import PerfilAcesso
@@ -13,9 +13,7 @@ pytestmark = pytest.mark.django_db
 class TestSincronizarCargosEol:
     """Testes do comando de sincronização de cargos EOL."""
 
-    @patch(
-        "apps.usuarios.management.commands.sincronizar_cargos_eol.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_criar_cargos(
         self,
         mock_get,
@@ -42,9 +40,7 @@ class TestSincronizarCargosEol:
         assert cargo.perfil == ""
         assert cargo.ativo is True
 
-    @patch(
-        "apps.usuarios.management.commands.sincronizar_cargos_eol.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_atualizar_cargo_existente(
         self,
         mock_get,
@@ -67,9 +63,7 @@ class TestSincronizarCargosEol:
         assert cargo.nome == "ASSISTENTE ADMINISTRATIVO"
         assert CargoEOL.objects.count() == 2
 
-    @patch(
-        "apps.usuarios.management.commands.sincronizar_cargos_eol.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_criar_e_atualizar_registros(
         self,
         mock_get,
@@ -98,9 +92,7 @@ class TestSincronizarCargosEol:
             nome="SUPERVISOR ESCOLAR",
         ).exists()
 
-    @patch(
-        "apps.usuarios.management.commands.sincronizar_cargos_eol.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_preservar_perfil_do_cargo_existente(
         self,
         mock_get,
@@ -131,9 +123,7 @@ class TestSincronizarCargosEol:
         assert cargo.nome == "ASSISTENTE ADMINISTRATIVO ATUALIZADO"
         assert cargo.perfil == PerfilAcesso.UE
 
-    @patch(
-        "apps.usuarios.management.commands.sincronizar_cargos_eol.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_preservar_cargo_inativo(
         self,
         mock_get,
@@ -164,9 +154,7 @@ class TestSincronizarCargosEol:
         assert cargo.nome == "ASSISTENTE ADMINISTRATIVO"
         assert cargo.ativo is False
 
-    @patch(
-        "apps.usuarios.management.commands.sincronizar_cargos_eol.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_preservar_perfil_e_ativo_do_cargo_existente(
         self,
         mock_get,
@@ -199,9 +187,7 @@ class TestSincronizarCargosEol:
         assert cargo.perfil == PerfilAcesso.UE
         assert cargo.ativo is False
 
-    @patch(
-        "apps.usuarios.management.commands.sincronizar_cargos_eol.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_consultar_api_com_token(
         self,
         mock_get,
@@ -220,9 +206,7 @@ class TestSincronizarCargosEol:
         assert argumentos.kwargs["headers"]["accept"] == "application/json"
         assert argumentos.kwargs["headers"]["x-api-eol-key"] == "token-teste"
 
-    @patch(
-        "apps.usuarios.management.commands.sincronizar_cargos_eol.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_consultar_endpoint_de_cargos(
         self,
         mock_get,
@@ -237,21 +221,22 @@ class TestSincronizarCargosEol:
         mock_get.assert_called_once()
 
         url = mock_get.call_args.args[0]
-        print(url)
 
-        assert url == "https://api-eol-teste/cargos"
+        assert url == "/cargos"
 
-    @patch(
-        "apps.usuarios.management.commands.sincronizar_cargos_eol.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_falhar_quando_api_retornar_erro(
         self,
         mock_get,
         configurar_api_eol,
     ):
         """Deve retornar erro quando a API externa falhar."""
-        mock_get.side_effect = requests.RequestException(
+        mock_get.side_effect = httpx.ConnectError(
             "Erro de conexão",
+            request=httpx.Request(
+                "GET",
+                "https://api-eol-teste/cargos",
+            ),
         )
 
         with pytest.raises(
@@ -260,9 +245,7 @@ class TestSincronizarCargosEol:
         ):
             call_command("sincronizar_cargos_eol")
 
-    @patch(
-        "apps.usuarios.management.commands.sincronizar_cargos_eol.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_falhar_quando_api_retornar_json_invalido(
         self,
         mock_get,
@@ -281,9 +264,7 @@ class TestSincronizarCargosEol:
         ):
             call_command("sincronizar_cargos_eol")
 
-    @patch(
-        "apps.usuarios.management.commands.sincronizar_cargos_eol.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_falhar_quando_api_nao_retornar_lista(
         self,
         mock_get,
@@ -427,9 +408,7 @@ class TestSincronizarCargosEol:
             }
         )
 
-    @patch(
-        "apps.usuarios.management.commands.sincronizar_cargos_eol.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_reverter_importacao_quando_um_registro_for_invalido(
         self,
         mock_get,
@@ -460,9 +439,7 @@ class TestSincronizarCargosEol:
 
         assert not CargoEOL.objects.exists()
 
-    @patch(
-        "apps.usuarios.management.commands.sincronizar_cargos_eol.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_ser_idempotente(
         self,
         mock_get,

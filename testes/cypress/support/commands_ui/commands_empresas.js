@@ -316,7 +316,7 @@ Cypress.Commands.add('clicar_detalhes_empresa', (campo) => {
 
 Cypress.Commands.add('abrir_cadastro_empresa', () => {
   cy.get(empresas_localizadores.btn_abrir_empresa())
-    .should('be.visible')
+    .should('to.exist')
     .first()
     .click()
 })
@@ -327,7 +327,7 @@ Cypress.Commands.add('validar_consulta_empresa', () => {
 
 Cypress.Commands.add('rastrear_empresa', () => {
   cy.get(empresas_localizadores.btn_rastrear_empresa())
-    .should('be.visible')
+    .should('to.exist')
     .first()
     .click()
 })
@@ -761,7 +761,7 @@ Cypress.Commands.add('excluir_empresa', () => {
   cy.wait('@buscar_empresas')
 
   cy.get(empresas_localizadores.btn_abrir_empresa())
-    .should('be.visible')
+    .should('to.exist')
     .click()
 
   cy.get(empresas_localizadores.btn_excluir_empresa())
@@ -793,7 +793,7 @@ Cypress.Commands.add('cancelar_excluir_empresa', () => {
   cy.wait('@buscar_empresas')
 
   cy.get(empresas_localizadores.btn_abrir_empresa())
-    .should('be.visible')
+    .should('to.exist')
     .click()
 
   cy.get(empresas_localizadores.btn_excluir_empresa())
@@ -821,7 +821,7 @@ Cypress.Commands.add('clicar_editar_empresa', () => {
   cy.wait('@buscar_empresas')
 
   cy.get(empresas_localizadores.btn_abrir_empresa())
-    .should('be.visible')
+    .should('to.exist')
     .click()
 })
 

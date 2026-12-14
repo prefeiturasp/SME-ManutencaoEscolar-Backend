@@ -14,6 +14,49 @@ Cypress.Commands.add('acessar_cargos', () => {
   cy.url({ timeout: 10000 }).should('include', 'cargos')
 })
 
+// Remove cargo residual de execuções anteriores para que o cadastro não
+// retorne "Cargo já cadastrado" e a mensagem de sucesso nunca apareça.
+Cypress.Commands.add('limpar_cargo_residual', () => {
+  cy.get(cargos_localizadores.campo_nome())
+    .should('be.visible')
+    .clear()
+    .type('Teste automação')
+
+  cy.get(cargos_localizadores.btn_buscar_cargo())
+    .should('be.visible')
+    .click()
+
+  cy.get('body').then(($body) => {
+    // Aguarda a listagem estabilizar: ou exibe o cargo ou informa que não há dados
+    cy.get('body', { timeout: 30000 }).should(($b) => {
+      const existe = $b.find(cargos_localizadores.btn_editar_cargo()).length > 0
+      const vazio = $b.text().includes('Não encontramos dados para esta busca')
+      expect(existe || vazio, 'listagem carregada').to.be.true
+    })
+
+    cy.get('body').then(($atual) => {
+      if ($atual.find(cargos_localizadores.btn_editar_cargo()).length > 0) {
+        cy.get(cargos_localizadores.btn_editar_cargo())
+          .first()
+          .click()
+
+        cy.get(cargos_localizadores.btn_excluir_cargo())
+          .should('be.visible')
+          .click()
+
+        cy.get(cargos_localizadores.btn_confirmar_exclusao())
+          .should('be.visible')
+          .click()
+
+        cy.contains('O cargo foi excluído.', { timeout: 30000 })
+          .should('be.visible')
+
+        cy.url({ timeout: 30000 }).should('not.include', '/editar')
+      }
+    })
+  })
+})
+
 Cypress.Commands.add('criar_cargo', () => {  
   cy.get(cargos_localizadores.btn_cadastrar_cargos())
     .should('be.visible')
@@ -41,7 +84,8 @@ Cypress.Commands.add('criar_cargo', () => {
 })
 
 Cypress.Commands.add('validar_cadastro_cargo', () => {
-  cy.contains('O cargo foi cadastrado.')
+  cy.contains('O cargo foi cadastrado.', { timeout: 30000 })
+    .should('be.visible')
 })
 
 Cypress.Commands.add('clicar_cadastrar_cargo', () => {  

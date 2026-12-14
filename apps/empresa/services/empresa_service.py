@@ -2,10 +2,14 @@
 
 from typing import Any
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
+from sme_sidecar_sdk import get_logger
 
+from apps.core.exceptions import AnexoArquivoError
 from apps.empresa.constants import EmpresaErrorMessages
 from apps.empresa.exceptions import (
+    EmpresaCnpjDuplicadoError,
     EmpresaJaPossuiCNPJError,
     EmpresaPossuiLotesVinculadosError,
 )
@@ -17,6 +21,8 @@ from apps.empresa.services.logo_service import LogoEmpresaService
 from apps.empresa.services.responsavel_service import ResponsavelTecnicoService
 from apps.lote.repository.lote_repository import LoteRepository
 from apps.usuarios.models import Usuario
+
+logger = get_logger(__name__)
 
 
 class EmpresaService:
@@ -61,11 +67,27 @@ class EmpresaService:
         Returns:
             Dados serializados da empresa criada.
         """
-        self._validar_cnpj_duplicado(
-            dados["cnpj"],
-            titulo=EmpresaErrorMessages.CNPJ_JA_CADASTRADO_TITULO_CRIAR,
-        )
-        return self.criar_com_responsaveis({**dados, "criado_por": usuario})
+        try:
+            self._validar_cnpj_duplicado(
+                dados["cnpj"],
+                titulo=EmpresaErrorMessages.CNPJ_JA_CADASTRADO_TITULO_CRIAR,
+            )
+            return self.criar_com_responsaveis(
+                {**dados, "criado_por": usuario}
+            )
+        except (
+            EmpresaJaPossuiCNPJError,
+            EmpresaCnpjDuplicadoError,
+            AnexoArquivoError,
+            ValidationError,
+        ):
+            raise
+        except Exception:
+            logger.exception(
+                "Falha inesperada ao criar empresa.",
+                usuario_id=usuario.pk if usuario is not None else None,
+            )
+            raise
 
     def criar_com_responsaveis(self, dados: dict[str, Any]) -> dict[str, Any]:
         """Cria uma empresa e seus responsáveis técnicos em uma transação.
@@ -131,38 +153,53 @@ class EmpresaService:
         Returns:
             Dados serializados da empresa atualizada.
         """
-        dados = {**dados, "atualizado_por": usuario}
-        responsaveis_dados = dados.pop("responsaveis_tecnicos", None)
-        atualizar_logo = "logo" in dados
-        logo = dados.pop("logo", None)
+        try:
+            dados = {**dados, "atualizado_por": usuario}
+            responsaveis_dados = dados.pop("responsaveis_tecnicos", None)
+            atualizar_logo = "logo" in dados
+            logo = dados.pop("logo", None)
 
-        if "cnpj" in dados:
-            self._validar_cnpj_duplicado(
-                dados["cnpj"],
-                titulo=EmpresaErrorMessages.CNPJ_JA_CADASTRADO_TITULO_EDITAR,
-                empresa_ignorada=empresa,
-            )
-
-        with transaction.atomic():
-            empresa_atualizada = self.empresa_repository.atualizar(
-                empresa, dados
-            )
-            empresa_atualizada["logo_url"] = (
-                self.logo_service.sincronizar(
-                    empresa_atualizada["id"], logo, usuario
+            if "cnpj" in dados:
+                self._validar_cnpj_duplicado(
+                    dados["cnpj"],
+                    titulo=(
+                        EmpresaErrorMessages.CNPJ_JA_CADASTRADO_TITULO_EDITAR
+                    ),
+                    empresa_ignorada=empresa,
                 )
-                if atualizar_logo
-                else self.logo_service.obter_url(empresa_atualizada["id"])
-            )
-            empresa_atualizada["responsaveis_tecnicos"] = (
-                self.responsavel_tecnico_service.sincronizar(
-                    empresa_id=empresa_atualizada["id"],
-                    dados_lista=responsaveis_dados,
-                    usuario=usuario,
-                )
-            )
 
-        return empresa_atualizada
+            with transaction.atomic():
+                empresa_atualizada = self.empresa_repository.atualizar(
+                    empresa, dados
+                )
+                empresa_atualizada["logo_url"] = (
+                    self.logo_service.sincronizar(
+                        empresa_atualizada["id"], logo, usuario
+                    )
+                    if atualizar_logo
+                    else self.logo_service.obter_url(empresa_atualizada["id"])
+                )
+                empresa_atualizada["responsaveis_tecnicos"] = (
+                    self.responsavel_tecnico_service.sincronizar(
+                        empresa_id=empresa_atualizada["id"],
+                        dados_lista=responsaveis_dados,
+                        usuario=usuario,
+                    )
+                )
+
+            return empresa_atualizada
+        except (
+            EmpresaJaPossuiCNPJError,
+            EmpresaCnpjDuplicadoError,
+            AnexoArquivoError,
+            ValidationError,
+        ):
+            raise
+        except Exception:
+            logger.exception(
+                f"Falha inesperada ao atualizar empresa {empresa.uuid}.",
+            )
+            raise
 
     @transaction.atomic
     def deletar(
@@ -180,35 +217,46 @@ class EmpresaService:
             EmpresaPossuiLotesVinculadosError: Se a empresa possuir lotes
                 não excluídos vinculados.
         """
-        codigos = LoteRepository().codigos_lotes_vinculados_a_empresa(empresa)
-        if codigos:
-            if len(codigos) == 1:
-                detail: dict[str, str | list[str]] = {
-                    "message": (
-                        EmpresaErrorMessages.EMPRESA_VINCULADA_A_LOTE.format(
-                            cnpj=empresa.cnpj,
-                            codigo=codigos[0],
-                        )
-                    ),
-                }
-            else:
-                detail = {
-                    "message": (
-                        EmpresaErrorMessages.EMPRESA_VINCULADA_A_VARIOS_LOTES.format(
-                            cnpj=empresa.cnpj,
-                        )
-                    ),
-                    "vinculados": codigos,
-                }
-
-            raise EmpresaPossuiLotesVinculadosError(
-                title=EmpresaErrorMessages.EMPRESA_VINCULADA_A_LOTE_TITULO,
-                detail=detail,
+        try:
+            codigos = LoteRepository().codigos_lotes_vinculados_a_empresa(
+                empresa
             )
+            if codigos:
+                if len(codigos) == 1:
+                    exc = EmpresaErrorMessages.EMPRESA_VINCULADA_A_LOTE
+                    detail: dict[str, str | list[str]] = {
+                        "message": (
+                            exc.format(
+                                cnpj=empresa.cnpj,
+                                codigo=codigos[0],
+                            )
+                        ),
+                    }
+                else:
+                    exc = EmpresaErrorMessages.EMPRESA_VINCULADA_A_VARIOS_LOTES
+                    mensagem = exc.format(
+                        cnpj=empresa.cnpj,
+                    )
+                    detail = {
+                        "message": mensagem,
+                        "vinculados": codigos,
+                    }
 
-        responsaveis = list(empresa.responsaveis_tecnicos.all())
-        self.responsavel_tecnico_service.remover(responsaveis, usuario)
-        self.empresa_repository.deletar(empresa, usuario)
+                raise EmpresaPossuiLotesVinculadosError(
+                    title=EmpresaErrorMessages.EMPRESA_VINCULADA_A_LOTE_TITULO,
+                    detail=detail,
+                )
+
+            responsaveis = list(empresa.responsaveis_tecnicos.all())
+            self.responsavel_tecnico_service.remover(responsaveis, usuario)
+            self.empresa_repository.deletar(empresa, usuario)
+        except EmpresaPossuiLotesVinculadosError:
+            raise
+        except Exception:
+            logger.exception(
+                f"Falha inesperada ao excluir empresa {empresa.uuid}."
+            )
+            raise
 
     def _validar_cnpj_duplicado(
         self,

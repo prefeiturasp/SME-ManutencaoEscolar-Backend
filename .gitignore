@@ -42,3 +42,5 @@ htmlcov/
 docs/_build/
 
 develop-eggs/
+
+logstash/

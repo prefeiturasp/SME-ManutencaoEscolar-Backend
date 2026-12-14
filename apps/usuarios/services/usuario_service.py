@@ -1,9 +1,9 @@
 """Service do app usuarios."""
 
-import logging
 from typing import Any
 
 from django.core.exceptions import ObjectDoesNotExist
+from sme_sidecar_sdk import get_logger
 
 from apps.core.exceptions import (
     EnvioEmailError,
@@ -24,7 +24,7 @@ from apps.usuarios.exceptions import (
 from apps.usuarios.repository.usuario_repository import UsuarioRepository
 from config import settings
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class UsuarioService:
@@ -164,9 +164,15 @@ class UsuarioService:
             EnvioEmailError: Caso ocorra uma falha ao solicitar o envio do
                 e-mail de recuperação de senha.
         """
-        token = TokenRepository.gerar_token_recuperar_senha(
-            usuario["username"]
-        )
+        try:
+            token = TokenRepository.gerar_token_recuperar_senha(
+                usuario["username"]
+            )
+        except Exception:
+            logger.exception(
+                "Erro ao gerar token de recuperação de senha do usuário."
+            )
+            raise
 
         link = (
             f"{settings.FRONTEND_URL}/redefinir-senha/?id="

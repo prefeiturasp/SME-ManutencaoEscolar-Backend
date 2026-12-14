@@ -121,15 +121,24 @@ class NotificacaoRepository:
             .update(deletado_em=agora, deletado_por=usuario)
         )
 
-    def criar_varias(self, dados: list[dict[str, Any]]) -> list[Notificacao]:
+    def criar_varias(
+        self,
+        dados: list[dict[str, Any]],
+        ignorar_duplicadas: bool = False,
+    ) -> list[Notificacao]:
         """Cria várias notificações de uma só vez.
 
         Args:
             dados: Campos de cada notificação a criar.
+            ignorar_duplicadas: Quando verdadeiro, ignora as notificações
+                que violam a unicidade de destinatário e evento, o que torna
+                idempotente o reprocessamento de um mesmo evento.
 
         Returns:
-            As notificações criadas.
+            As notificações enviadas para criação. Quando duplicadas são
+            ignoradas, o banco pode não preencher o identificador delas.
         """
         return self.model.objects.bulk_create(
-            [self.model(**item) for item in dados]
+            [self.model(**item) for item in dados],
+            ignore_conflicts=ignorar_duplicadas,
         )

@@ -4,13 +4,19 @@ from typing import Any, cast
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
+from sme_sidecar_sdk import get_logger
 
 from apps.escola.models import HistoricoResponsavel
+from apps.escola.repository.diretoria_regional_repository import (
+    DiretoriaRegionalRepository,
+)
 from apps.usuarios.constants import REGEX_EMAIL_VAZIO, PerfilAcesso
 from apps.usuarios.exceptions import (
     UsuarioNaoEncontradoError,
 )
 from apps.usuarios.models import Usuario
+
+logger = get_logger(__name__)
 
 
 class UsuarioRepository:
@@ -30,6 +36,9 @@ class UsuarioRepository:
         cpf = dados_usuario["cpf"]
         username = registro_funcional or cpf
         if username is None:
+            logger.error(
+                "Não foi possível sincronizar o usuário: RF e CPF ausentes."
+            )
             raise ValueError("É necessário fornecer registro_funcional ou cpf")
 
         if registro_funcional and len(registro_funcional) == 7:
@@ -37,27 +46,33 @@ class UsuarioRepository:
         else:
             filtros["cpf"] = registro_funcional or cpf
 
-        usuario, criado = Usuario.objects.get_or_create(
-            defaults={
-                "nome": nome,
-                "email": email,
-                "username": username,
-            },
-            **filtros,
-        )
-
-        if not criado:
-            usuario.nome = nome
-            usuario.email = email
-
-            usuario.save(
-                update_fields=[
-                    "nome",
-                    "email",
-                ]
+        try:
+            usuario, criado = Usuario.objects.get_or_create(
+                defaults={
+                    "nome": nome,
+                    "email": email,
+                    "username": username,
+                },
+                **filtros,
             )
 
-        return cls._retorna_usuario_em_dicionario(usuario)
+            if not criado:
+                usuario.nome = nome
+                usuario.email = email
+
+                usuario.save(
+                    update_fields=[
+                        "nome",
+                        "email",
+                    ]
+                )
+
+            return cls._retorna_usuario_em_dicionario(usuario)
+        except Exception:
+            logger.exception(
+                "Erro ao criar ou atualizar usuário durante a sincronização."
+            )
+            raise
 
     @staticmethod
     def usuario_existe_por_id(usuario_id: int) -> bool:
@@ -205,9 +220,15 @@ class UsuarioRepository:
             username (str): Nome de usuário utilizado para localizar o usuário.
             senha (str): Nova senha que será definida para o usuário.
         """
-        usuario = cls._consulta_por_username(username)
-        usuario.set_password(senha)
-        usuario.save(update_fields=["password"])
+        try:
+            usuario = cls._consulta_por_username(username)
+            usuario.set_password(senha)
+            usuario.save(update_fields=["password"])
+        except ObjectDoesNotExist:
+            raise
+        except Exception:
+            logger.exception("Erro ao atualizar a senha do usuário.")
+            raise
 
     @staticmethod
     def obter_diretoria_regional(username: str) -> dict[str, Any] | None:
@@ -221,24 +242,15 @@ class UsuarioRepository:
         """
         usuario = (
             Usuario.objects.filter(username=username)
-            .select_related("diretoria_regional")
+            .select_related("diretoria_regional__dados")
             .first()
         )
         if usuario is None:
             return None
 
-        regional = usuario.diretoria_regional
-
-        if regional is None:
-            return None
-
-        return {
-            "id": regional.id,
-            "codigo": regional.codigo,
-            "nome": regional.nome,
-            "abreviacao": regional.abreviacao,
-            "nome_curto": regional.nome_curto,
-        }
+        return DiretoriaRegionalRepository.serializar(
+            usuario.diretoria_regional
+        )
 
     @staticmethod
     def listar_gestores_dre(
@@ -285,6 +297,21 @@ class UsuarioRepository:
         )
 
     @staticmethod
+    def listar_ids_usuarios_gme_sme() -> list[int]:
+        """Lista os IDs dos usuários GME/SME ativos.
+
+        Diferente de ``listar_usuarios_gme_sme``, não exige e-mail cadastrado.
+
+        Returns:
+            IDs dos usuários ativos com perfil GME/SME.
+        """
+        return list(
+            Usuario.objects.filter(
+                is_active=True, cargo__perfil=PerfilAcesso.SME
+            ).values_list("id", flat=True)
+        )
+
+    @staticmethod
     def listar_usuarios_gme_sme() -> list[dict[str, Any]]:
         """Lista os usuários GME/SME ativos com e-mail cadastrado.
 
@@ -302,6 +329,32 @@ class UsuarioRepository:
             .values("nome", "email", "registro_funcional")
         )
         return cast(list[dict[str, Any]], list(usuarios))
+
+    @staticmethod
+    def listar_ids_usuarios_ue(unidade_educacional_id: int) -> list[int]:
+        """Lista os IDs dos usuários UE ativos de uma unidade educacional.
+
+        Diferente de ``listar_usuarios_ue``, não exige e-mail cadastrado. O
+        vínculo com a unidade é obtido pelos históricos ativos dos
+        responsáveis, cujo registro funcional corresponde ao ``username``.
+
+        Args:
+            unidade_educacional_id: ID da unidade educacional.
+
+        Returns:
+            IDs dos usuários com perfil UE vinculados à unidade.
+        """
+        registros_funcionais = HistoricoResponsavel.objects.filter(
+            unidade_educacional_id=unidade_educacional_id,
+            ativo=True,
+        ).values("responsavel__registro_funcional")
+        return list(
+            Usuario.objects.filter(
+                is_active=True,
+                cargo__perfil=PerfilAcesso.UE,
+                username__in=registros_funcionais,
+            ).values_list("id", flat=True)
+        )
 
     @staticmethod
     def listar_usuarios_ue(

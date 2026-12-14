@@ -12,6 +12,9 @@ from apps.escola.models.unidade_educacional import (
 from apps.escola.repository.responsavel_unidade_repository import (
     ResponsavelUnidadeRepository,
 )
+from apps.escola.serializers.unidade_educacional_serializers import (
+    UnidadeEducacionalSerializer,
+)
 from apps.usuarios.models.usuario import Usuario
 from apps.usuarios.repository.cargo_repository import CargoEOLRepository
 
@@ -31,6 +34,36 @@ class UnidadeEducacionalRepository:
         self.responsavel_repository = (
             responsavel_repository or ResponsavelUnidadeRepository()
         )
+
+    def buscar_por_codigo_eol(
+        self,
+        codigo_eol: str,
+    ) -> dict[str, Any] | None:
+        """Busca uma unidade educacional pelo código EOL.
+
+        Args:
+            codigo_eol: Código EOL da unidade educacional.
+
+        Returns:
+            Dados da unidade educacional, ou None se não existir.
+        """
+        unidade = (
+            self.model.objects.select_related(
+                "diretoria_regional",
+                "tipo_escola",
+                "subprefeitura",
+            )
+            .prefetch_related(
+                "diretoria_regional__vinculo_lote__lote",
+            )
+            .filter(codigo_eol=codigo_eol)
+            .first()
+        )
+
+        if unidade is None:
+            return None
+
+        return dict(UnidadeEducacionalSerializer(unidade).data)
 
     def buscar_por_registro_funcional(
         self,

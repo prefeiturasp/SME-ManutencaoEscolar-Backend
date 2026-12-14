@@ -2,8 +2,8 @@
 
 from unittest.mock import Mock, patch
 
+import httpx
 import pytest
-import requests
 from django.core.management import CommandError, call_command
 
 from apps.escola.management.commands.sincronizar_diretores import Command
@@ -72,9 +72,7 @@ class TestSincronizarDiretores:
         assert ResponsavelUnidade.objects.count() == 0
         assert HistoricoResponsavel.objects.count() == 0
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_diretores.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_criar_diretor(
         self,
         mock_get,
@@ -117,9 +115,7 @@ class TestSincronizarDiretores:
         assert historico.criado_por == usuario_sincronizacao
         assert historico.atualizado_por == usuario_sincronizacao
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_diretores.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_selecionar_diretor_com_data_inicio_mais_recente(
         self,
         mock_get,
@@ -171,9 +167,7 @@ class TestSincronizarDiretores:
         assert responsavel.registro_funcional == "0000034"
         assert responsavel.nome == "DIRETOR B"
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_diretores.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_salvar_campos_vazios_quando_api_retornar_none(
         self,
         mock_get,
@@ -202,9 +196,7 @@ class TestSincronizarDiretores:
         assert responsavel.email == ""
         assert responsavel.telefone == ""
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_diretores.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_manter_campos_vazios_quando_api_retornar_string_vazia(
         self,
         mock_get,
@@ -239,22 +231,60 @@ class TestSincronizarDiretores:
         unidade_educacional_emef,
     ):
         """Deve retornar erro quando a API de diretores falhar."""
-        response = Mock()
-        response.status_code = 500
+        request = httpx.Request(
+            "GET",
+            self.BASE_URL,
+        )
+        response = httpx.Response(
+            500,
+            request=request,
+        )
 
-        with patch(
-            "apps.escola.management.commands.sincronizar_diretores.requests."
-            "get",
-            return_value=response,
+        erro = httpx.HTTPStatusError(
+            "Internal Server Error",
+            request=request,
+            response=response,
+        )
+
+        with (
+            patch(
+                "sme_sidecar_sdk.http.client.HTTPClient.get",
+                side_effect=erro,
+            ),
+            pytest.raises(CommandError, match="HTTP 500"),
         ):
-            command = Command()
-            with pytest.raises(CommandError, match="HTTP 500"):
-                command._obter_dados_diretor(
-                    base_url=self.BASE_URL,
-                    headers=self.HEADERS,
-                    codigo_escola=unidade_educacional_emef.codigo_eol,
-                    codigo_diretor="3360",
-                )
+            Command()._obter_dados_diretor(
+                base_url=self.BASE_URL,
+                headers=self.HEADERS,
+                codigo_escola=unidade_educacional_emef.codigo_eol,
+                codigo_diretor="3360",
+            )
+
+    def test_deve_falhar_quando_api_de_diretores_retornar_status_nao_sucesso(
+        self,
+        configurar_api_eol,
+        unidade_educacional_emef,
+    ):
+        """Deve lançar CommandError para status diferente de 200 e 204."""
+        response = Mock()
+        response.status_code = 503
+
+        with (
+            patch(
+                "sme_sidecar_sdk.http.client.HTTPClient.get",
+                return_value=response,
+            ),
+            pytest.raises(
+                CommandError,
+                match="API de diretores retornou HTTP 503",
+            ),
+        ):
+            Command()._obter_dados_diretor(
+                base_url=self.BASE_URL,
+                headers=self.HEADERS,
+                codigo_escola=unidade_educacional_emef.codigo_eol,
+                codigo_diretor="3360",
+            )
 
     def test_deve_falhar_quando_ocorrer_erro_na_consulta_do_diretor(
         self,
@@ -263,9 +293,14 @@ class TestSincronizarDiretores:
     ):
         """Deve retornar erro quando ocorrer falha na requisição."""
         with patch(
-            "apps.escola.management.commands.sincronizar_diretores.requests."
-            "get",
-            side_effect=requests.RequestException("Erro de conexão"),
+            "sme_sidecar_sdk.http.client.HTTPClient.get",
+            side_effect=httpx.ConnectError(
+                "Erro de conexão",
+                request=httpx.Request(
+                    "GET",
+                    self.BASE_URL,
+                ),
+            ),
         ):
             command = Command()
 
@@ -291,8 +326,7 @@ class TestSincronizarDiretores:
         response.json.side_effect = ValueError
 
         with patch(
-            "apps.escola.management.commands.sincronizar_diretores.requests."
-            "get",
+            "sme_sidecar_sdk.http.client.HTTPClient.get",
             return_value=response,
         ):
             command = Command()
@@ -319,8 +353,7 @@ class TestSincronizarDiretores:
         response.json.return_value = {}
 
         with patch(
-            "apps.escola.management.commands.sincronizar_diretores.requests."
-            "get",
+            "sme_sidecar_sdk.http.client.HTTPClient.get",
             return_value=response,
         ):
             command = Command()
@@ -346,8 +379,7 @@ class TestSincronizarDiretores:
         response.status_code = 204
 
         with patch(
-            "apps.escola.management.commands.sincronizar_diretores.requests."
-            "get",
+            "sme_sidecar_sdk.http.client.HTTPClient.get",
             return_value=response,
         ):
             command = Command()
@@ -435,8 +467,7 @@ class TestSincronizarDiretores:
         resposta_api_diretor.json.return_value = registros
 
         with patch(
-            "apps.escola.management.commands.sincronizar_diretores.requests."
-            "get",
+            "sme_sidecar_sdk.http.client.HTTPClient.get",
             return_value=resposta_api_diretor,
         ):
             resultado = Command()._obter_dados_diretor(
@@ -469,9 +500,7 @@ class TestSincronizarDiretores:
 
         with (
             patch(
-                "apps.escola.management.commands.sincronizar_diretores."
-                "requests."
-                "get",
+                "sme_sidecar_sdk.http.client.HTTPClient.get",
                 return_value=resposta_api_diretor,
             ),
             pytest.raises(
@@ -496,8 +525,7 @@ class TestSincronizarDiretores:
         resposta_api_diretor.json.return_value = []
 
         with patch(
-            "apps.escola.management.commands.sincronizar_diretores.requests."
-            "get",
+            "sme_sidecar_sdk.http.client.HTTPClient.get",
             return_value=resposta_api_diretor,
         ):
             resultado = Command()._obter_dados_diretor(
@@ -509,15 +537,19 @@ class TestSincronizarDiretores:
 
         assert resultado is None
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_diretores.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_falhar_quando_consulta_dados_complementares_der_erro(
         self,
         mock_get,
     ):
         """Deve transformar erro HTTP em CommandError."""
-        mock_get.side_effect = requests.RequestException("Erro de conexão")
+        mock_get.side_effect = httpx.ConnectError(
+            "Erro de conexão",
+            request=httpx.Request(
+                "GET",
+                self.BASE_URL,
+            ),
+        )
 
         with pytest.raises(
             CommandError,
@@ -530,16 +562,20 @@ class TestSincronizarDiretores:
                 codigo_escola="100001",
             )
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_diretores.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_falhar_quando_api_de_dados_complementares_retornar_erro(
-        self, mock_get
+        self,
+        mock_get,
     ):
         """Deve lançar erro quando a API complementar retornar erro HTTP."""
-        response = Mock()
-        response.status_code = 500
-        mock_get.return_value = response
+        request = httpx.Request("GET", self.BASE_URL)
+        response = httpx.Response(500, request=request)
+
+        mock_get.side_effect = httpx.HTTPStatusError(
+            "Internal Server Error",
+            request=request,
+            response=response,
+        )
 
         with pytest.raises(
             CommandError,
@@ -552,9 +588,27 @@ class TestSincronizarDiretores:
                 codigo_escola="100001",
             )
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_diretores.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
+    def test_deve_falhar_quando_dados_retornarem_status_nao_sucesso(
+        self, mock_get
+    ):
+        """Deve lançar CommandError quando o status da API não for 200."""
+        response = Mock()
+        response.status_code = 503
+        mock_get.return_value = response
+
+        with pytest.raises(
+            CommandError,
+            match="API de autenticação retornou HTTP 503",
+        ):
+            Command()._obter_dados_complementares(
+                base_url=self.BASE_URL,
+                headers=self.HEADERS,
+                registro_funcional="0000014",
+                codigo_escola="100001",
+            )
+
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_falhar_com_json_invalido_nos_dados_complementares(
         self, mock_get
     ):
@@ -721,9 +775,7 @@ class TestSincronizarDiretores:
         """Deve converter valores que não sejam string para vazio."""
         assert Command._normalizar_string(valor) == ""
 
-    @patch(
-        "apps.escola.management.commands.sincronizar_diretores.requests.get"
-    )
+    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     @pytest.mark.parametrize(
         "payload",
         [

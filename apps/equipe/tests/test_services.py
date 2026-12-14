@@ -1,6 +1,7 @@
 """Testes dos serviços do domínio Equipe."""
 
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 from django.core.exceptions import ValidationError
@@ -328,3 +329,65 @@ def test_rejeita_exclusao_de_equipe_vinculada(
     assert erro.value.title == EquipeErrorMessages.EQUIPE_VINCULADA_TITULO
     assert erro.value.detail == EquipeErrorMessages.EQUIPE_VINCULADA
     assert Equipe.objects.filter(pk=equipe_existente_ativa.pk).exists()
+
+
+def test_criar_registra_falha_inesperada(monkeypatch):
+    """Registra falhas inesperadas durante a criação da equipe."""
+    erro = RuntimeError("falha ao persistir equipe")
+    repository = Mock()
+    repository.criar.side_effect = erro
+    service = EquipeService(repository=repository)
+    empresa = Mock(uuid="empresa-uuid", nome="Empresa")
+    logger_mock = Mock()
+    monkeypatch.setattr(service, "_validar_equipe", Mock())
+    monkeypatch.setattr(service, "_validar_profissionais_equipe", Mock())
+    monkeypatch.setattr("apps.equipe.services.logger", logger_mock)
+
+    with pytest.raises(RuntimeError, match="falha ao persistir equipe"):
+        service.criar(
+            {"nome": "Equipe", "empresa": empresa, "profissionais": []},
+            Mock(),
+        )
+
+    logger_mock.exception.assert_called_once_with(
+        "Falha inesperada ao criar equipe para empresa empresa-uuid."
+    )
+
+
+def test_atualizar_registra_falha_inesperada(monkeypatch):
+    """Registra falhas inesperadas durante a atualização da equipe."""
+    erro = RuntimeError("falha ao atualizar equipe")
+    repository = Mock()
+    repository.atualizar.side_effect = erro
+    service = EquipeService(repository=repository)
+    equipe = Mock(uuid="equipe-uuid", nome="Equipe", situacao=True)
+    equipe.empresa = Mock(uuid="empresa-uuid", nome="Empresa")
+    logger_mock = Mock()
+    monkeypatch.setattr(service, "_validar_atualizacao", Mock())
+    monkeypatch.setattr("apps.equipe.services.logger", logger_mock)
+
+    with pytest.raises(RuntimeError, match="falha ao atualizar equipe"):
+        service.atualizar(equipe, {}, Mock())
+
+    logger_mock.exception.assert_called_once_with(
+        "Falha inesperada ao atualizar equipe equipe-uuid."
+    )
+
+
+def test_deletar_registra_falha_inesperada(monkeypatch):
+    """Registra falhas inesperadas durante a exclusão da equipe."""
+    erro = RuntimeError("falha ao excluir equipe")
+    repository = Mock()
+    repository.possui_vinculos_externos.return_value = False
+    repository.deletar.side_effect = erro
+    service = EquipeService(repository=repository)
+    equipe = Mock(uuid="equipe-uuid")
+    logger_mock = Mock()
+    monkeypatch.setattr("apps.equipe.services.logger", logger_mock)
+
+    with pytest.raises(RuntimeError, match="falha ao excluir equipe"):
+        service.deletar(equipe, Mock())
+
+    logger_mock.exception.assert_called_once_with(
+        "Falha inesperada ao excluir equipe equipe-uuid."
+    )

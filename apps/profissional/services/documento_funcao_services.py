@@ -1,6 +1,6 @@
 """Serviços de documentos das funções profissionais."""
 
-from typing import Any
+from typing import Any, NoReturn
 
 from django.core.exceptions import ValidationError
 
@@ -257,7 +257,7 @@ class DocumentoFuncaoProfissionalService:
             )
 
     @staticmethod
-    def _erro_documento(mensagem: str) -> None:
+    def _erro_documento(mensagem: str) -> NoReturn:
         """Interrompe a sincronização com um erro no campo documentos.
 
         Args:

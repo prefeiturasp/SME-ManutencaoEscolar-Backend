@@ -98,6 +98,7 @@ INSTALLED_APPS = APPS_DJANGO + APPS_TERCEIROS + APPS_PROJETO
 
 
 MIDDLEWARE = [
+    "sme_sidecar_sdk.integrations.django.ObservabilityMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -284,9 +285,9 @@ LOGGING = {
     },
     "loggers": {
         "apps": {
-            "handlers": ["console"],
+            # "handlers": ["console"],
             "level": "INFO",
-            "propagate": False,
+            "propagate": True,
         },
     },
 }
@@ -320,6 +321,20 @@ EMAIL_PORT = int(os.environ.get("EMAIL_PORT", 0))
 EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
 FRONTEND_URL = os.environ.get("FRONTEND_URL", "")
+
+# WEBHOOK DE NOTIFICAÇÕES
+# O backend publica eventos assinados (HMAC-SHA256) nesta URL, que é a do
+# próprio endpoint receptor, e o receptor cria as notificações internas.
+WEBHOOK_NOTIFICACOES_URL = os.environ.get(
+    "WEBHOOK_NOTIFICACOES_URL",
+    f"{FRONTEND_URL}/api/v1/webhooks/notificacoes/",
+)
+WEBHOOK_NOTIFICACOES_SECRET = (
+    os.environ.get("WEBHOOK_NOTIFICACOES_SECRET") or SECRET_KEY
+)
+WEBHOOK_NOTIFICACOES_TIMEOUT = int(
+    os.environ.get("WEBHOOK_NOTIFICACOES_TIMEOUT", 10)
+)
 
 EMAIL_USE_TLS = True
 EMAIL_USE_SSL = False
@@ -374,3 +389,7 @@ STORAGES = {
         "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
     },
 }
+
+
+SME_SERVICE_NAME = os.environ.get("SME_SERVICE_NAME", "sme-manutencao-escolar")
+SME_SERVICE_VERSION = os.environ.get("SME_SERVICE_VERSION", "1.1.0")

@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
@@ -283,6 +283,73 @@ class TestUsuarioRepository:
             },
         ]
 
+    def test_listar_ids_usuarios_ue_nao_exige_email(
+        self,
+        cargo_perfil_diretor: CargoEOL,
+        unidade_educacional_emef: Unidadeeducacional,
+        diretoria_regional_centro: DiretoriaRegional,
+    ) -> None:
+        """Lista os IDs dos usuários UE ativos vinculados à unidade."""
+        outra_unidade = Unidadeeducacional.objects.create(
+            codigo_eol="100002",
+            nome="EMEF OUTRA",
+            diretoria_regional=diretoria_regional_centro,
+            tipo_escola=unidade_educacional_emef.tipo_escola,
+            subprefeitura=unidade_educacional_emef.subprefeitura,
+            status=True,
+        )
+        cenarios = [
+            ("1000031", unidade_educacional_emef, True, True, ""),
+            ("1000032", unidade_educacional_emef, True, False, "a@b.com"),
+            ("1000033", unidade_educacional_emef, False, True, "a@b.com"),
+            ("1000034", outra_unidade, True, True, "a@b.com"),
+        ]
+        usuarios = {}
+        for username, unidade, ativo, usuario_ativo, email in cenarios:
+            usuarios[username] = Usuario.objects.create(
+                username=username,
+                nome=username,
+                email=email,
+                cargo=cargo_perfil_diretor,
+                is_active=usuario_ativo,
+            )
+            responsavel = ResponsavelUnidade.objects.create(
+                registro_funcional=username, nome=username
+            )
+            HistoricoResponsavel.objects.create(
+                responsavel=responsavel,
+                unidade_educacional=unidade,
+                cargo=cargo_perfil_diretor,
+                ativo=ativo,
+            )
+
+        ids = UsuarioRepository.listar_ids_usuarios_ue(
+            unidade_educacional_emef.id
+        )
+
+        assert ids == [usuarios["1000031"].id]
+
+    def test_listar_ids_usuarios_gme_sme_nao_exige_email(
+        self,
+        cargo_perfil_sme: CargoEOL,
+        cargo_perfil_diretor: CargoEOL,
+    ) -> None:
+        """Lista os IDs dos usuários GME/SME ativos, com ou sem e-mail."""
+        sem_email = Usuario.objects.create(
+            username="3100001", cargo=cargo_perfil_sme, email=""
+        )
+        com_email = Usuario.objects.create(
+            username="3100002", cargo=cargo_perfil_sme, email="a@sme.com"
+        )
+        Usuario.objects.create(
+            username="3100003", cargo=cargo_perfil_sme, is_active=False
+        )
+        Usuario.objects.create(username="3100004", cargo=cargo_perfil_diretor)
+
+        ids = UsuarioRepository.listar_ids_usuarios_gme_sme()
+
+        assert sorted(ids) == sorted([sem_email.id, com_email.id])
+
     def test_listar_usuarios_gme_sme_retorna_apenas_ativos_com_email(
         self,
         cargo_perfil_sme: CargoEOL,
@@ -321,3 +388,71 @@ class TestUsuarioRepository:
                 "registro_funcional": "3000002",
             },
         ]
+
+    def test_atualizar_ou_criar_registra_falha_inesperada(self):
+        """Registra e propaga erros inesperados na sincronização do usuário."""
+        erro = RuntimeError("falha na persistência")
+        manager = Mock()
+        manager.get_or_create.side_effect = erro
+
+        with (
+            patch(
+                "apps.usuarios.repository.usuario_repository.Usuario.objects",
+                manager,
+            ),
+            patch(
+                "apps.usuarios.repository.usuario_repository.logger"
+            ) as logger_mock,
+            pytest.raises(RuntimeError, match="falha na persistência"),
+        ):
+            UsuarioRepository.atualizar_ou_criar(
+                {
+                    "nome": "João",
+                    "email": "joao@email.com",
+                    "codigo_rf": "1234567",
+                    "cpf": None,
+                }
+            )
+
+        logger_mock.exception.assert_called_once_with(
+            "Erro ao criar ou atualizar usuário durante a sincronização."
+        )
+
+    def test_atualizar_senha_registra_falha_inesperada(self, monkeypatch):
+        """Registra e propaga erros inesperados ao salvar a nova senha."""
+        erro = RuntimeError("falha ao atualizar senha")
+        usuario = Mock()
+        usuario.save.side_effect = erro
+        logger_mock = Mock()
+        monkeypatch.setattr(
+            "apps.usuarios.repository.usuario_repository.logger", logger_mock
+        )
+        monkeypatch.setattr(
+            UsuarioRepository,
+            "_consulta_por_username",
+            Mock(return_value=usuario),
+        )
+
+        with pytest.raises(RuntimeError, match="falha ao atualizar senha"):
+            UsuarioRepository.atualizar_senha_usuario("1234567", "nova-senha")
+
+        logger_mock.exception.assert_called_once_with(
+            "Erro ao atualizar a senha do usuário."
+        )
+
+    def test_atualizar_senha_usuario_propaga_usuario_nao_encontrado(
+        self, monkeypatch
+    ):
+        """Propaga erro ao tentar atualizar usuário inexistente."""
+        erro = ObjectDoesNotExist("Usuário não encontrado.")
+        consulta_mock = Mock(side_effect=erro)
+        monkeypatch.setattr(
+            UsuarioRepository,
+            "_consulta_por_username",
+            consulta_mock,
+        )
+
+        with pytest.raises(ObjectDoesNotExist, match="Usuário não encontrado"):
+            UsuarioRepository.atualizar_senha_usuario("1234567", "nova-senha")
+
+        consulta_mock.assert_called_once_with("1234567")

@@ -3,16 +3,14 @@
 from typing import Any, cast
 
 from django.db import transaction
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 
 from apps.solicitacao_manutencao.constants import SituacaoSolicitacao
-from apps.solicitacao_manutencao.models import (
-    HistoricoAnaliseSolicitacao,
-    SolicitacaoManutencao,
-)
+from apps.solicitacao_manutencao.models import SolicitacaoManutencao
 from apps.solicitacao_manutencao.repositories.solicitacao_repository import (
     SolicitacaoManutencaoBaseRepository,
 )
+from apps.usuarios.constants import PerfilAcesso
 from apps.usuarios.models import Usuario
 
 
@@ -36,15 +34,48 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
             queryset = self.model.objects.none()
         else:
             queryset = self.model.objects.filter(
-                unidade_educacional__diretoria_regional_id=(
-                    usuario.diretoria_regional_id
-                ),
+                Q(
+                    unidade_educacional__diretoria_regional_id=(
+                        usuario.diretoria_regional_id
+                    )
+                )
+                | Q(diretoria_regional_id=usuario.diretoria_regional_id),
             ).exclude(situacao=SituacaoSolicitacao.NAO_ENVIADO_DRE)
 
         return cast(
             QuerySet[SolicitacaoManutencao, dict[str, Any]],
             queryset.values(*self.campos_listagem),
         )
+
+    def pode_ser_editada_pelo_usuario(
+        self, solicitacao_id: int, usuario: Usuario
+    ) -> bool:
+        """Verifica se o usuário DRE pode editar a solicitação.
+
+        A solicitação deve ter sido criada por um usuário DRE e pertencer à
+        mesma diretoria regional do usuário informado, diretamente ou por
+        meio da unidade educacional.
+
+        Args:
+            solicitacao_id: Identificador da solicitação.
+            usuario: Usuário a ser verificado.
+
+        Returns:
+            ``True`` se a solicitação foi criada por um usuário DRE e
+            pertence à DRE do usuário.
+        """
+        if usuario.diretoria_regional_id is None:
+            return False
+        return self.model.objects.filter(
+            Q(diretoria_regional_id=usuario.diretoria_regional_id)
+            | Q(
+                unidade_educacional__diretoria_regional_id=(
+                    usuario.diretoria_regional_id
+                )
+            ),
+            pk=solicitacao_id,
+            criado_por__cargo__perfil=PerfilAcesso.DRE,
+        ).exists()
 
     @transaction.atomic
     def registrar_analise(
@@ -109,50 +140,7 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
             dados_analise.get("observacoes", ""),
         )
         nova_situacao = dados_solicitacao.get("situacao")
-        if nova_situacao not in (None, decisao):
-            self.registrar_situacao(solicitacao_id, nova_situacao, usuario)
-
-    def criar_historico_analise(
-        self,
-        solicitacao: dict[str, Any],
-        dados_analise: dict[str, Any],
-        usuario: Usuario,
-    ) -> dict[str, Any]:
-        """Cria o histórico de análise da solicitação.
-
-        Args:
-            solicitacao: Dados da solicitação.
-            dados_analise: Dados da análise.
-            usuario: Usuário responsável pela criação do histórico.
-
-        Returns:
-            Dados do histórico de análise criado.
-        """
-        historico = HistoricoAnaliseSolicitacao.objects.create(
-            solicitacao_manutencao_id=solicitacao["id"],
-            **dados_analise,
-            usuario=usuario,
-            criado_por=usuario,
-        )
-        return self._serializar(historico)
-
-    def _serializar(
-        self, analise: HistoricoAnaliseSolicitacao
-    ) -> dict[str, Any]:
-        """Serializa uma análise de solicitação.
-
-        Args:
-            analise: Instância da análise.
-
-        Returns:
-            Dicionário com os dados da análise.
-        """
-        return {
-            "id": analise.id,
-            "uuid": str(analise.uuid),
-            "usuario": analise.usuario_id,
-            "decisao": analise.decisao,
-            "observacoes": analise.observacoes,
-            "data_alteracao": analise.data_alteracao,
-            "criado_em": analise.criado_em,
-        }
+        if nova_situacao is not None and nova_situacao != decisao:
+            self.registrar_situacao(
+                solicitacao_id, str(nova_situacao), usuario
+            )

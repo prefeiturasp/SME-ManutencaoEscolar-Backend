@@ -26,6 +26,20 @@ class UnidadeEducacionalService:
             responsavel_service or ResponsavelUnidadeService()
         )
 
+    def buscar_por_codigo_eol(
+        self,
+        codigo_eol: str,
+    ) -> dict[str, Any] | None:
+        """Busca uma unidade educacional pelo código EOL.
+
+        Args:
+            codigo_eol: Código EOL da unidade educacional.
+
+        Returns:
+            Dados da unidade educacional, ou None se não existir.
+        """
+        return self.repository.buscar_por_codigo_eol(codigo_eol=codigo_eol)
+
     def atualizar(
         self,
         unidade: Unidadeeducacional,

@@ -27,6 +27,7 @@ Funcionalidade: Exclusão de serviço
 
   Esquema do Cenário: Validar: <caso>
     E acesso a tela Serviços
+    E existe um serviço descartável cadastrado
     Quando clico para excluir o cadastro de serviço "<status>"
     Então o sistema exclui o serviço
 

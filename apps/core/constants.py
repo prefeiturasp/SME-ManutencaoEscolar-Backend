@@ -10,10 +10,11 @@ ENDPOINT_AUTENTICACAO = "/v1/autenticacao"
 ENDPOINT_USUARIO_EXISTE_CORESSO = "/AutenticacaoSgp/UsuarioExisteCoreSSO"
 ENDPOINT_ALTERAR_SENHA_CORESSO = "/AutenticacaoSgp/AlterarSenha"
 ENDPOINT_DADOS_PARA_COMAPRE = "/AutenticacaoCOMAPRE/{registro_funcional}/dados"
+EOL_SERVICE_NAME = "sme-api-eol"
 
 TIMEOUT_DEFAULT = 30
 
-EXTENSOES_IMAGENS = ["jpg", "jpeg", "png"]
+EXTENSOES_IMAGENS = ["jpg", "jpeg", "png", "webp"]
 EXTENSOES_DOCUMENTOS = ["pdf"]
 
 TAMANHO_MAXIMO_ARQUIVO = 2 * 1024 * 1024

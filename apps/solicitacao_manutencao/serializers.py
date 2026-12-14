@@ -4,8 +4,14 @@ from typing import Any, cast
 
 from rest_framework import serializers
 
+from apps.escola.models import ResponsavelUnidade
+from apps.escola.models.diretoria_regional import DiretoriaRegional
 from apps.escola.models.unidade_educacional import Unidadeeducacional
+from apps.escola.serializers.diretoria_regional_serializers import (
+    DiretoriaRegionalComDadosSerializer,
+)
 from apps.escola.serializers.unidade_educacional_serializers import (
+    UnidadeEducacionalResumoSerializer,
     UnidadeEducacionalSerializer,
 )
 from apps.servico.models import Servico
@@ -13,6 +19,9 @@ from apps.solicitacao_manutencao.constants import (
     MSG_DECISAO_DRE_DEVE_SER_APROVADA,
     MSG_DECISAO_DRE_DEVE_SER_REPROVADA,
     MSG_DECISAO_DRE_DEVE_SER_REVISAO,
+    MSG_DECISAO_GME_SME_DEVE_SER_APROVADA,
+    MSG_SERVIDOR_RESPONSAVEL_UE_OBRIGATORIO,
+    MSG_SERVIDOR_RESPONSAVEL_UE_SEM_UNIDADE,
     PerfisSolicitacao,
     SituacaoSolicitacao,
 )
@@ -164,7 +173,7 @@ class SolicitacaoManutencaoCriarEditarSerializer(serializers.ModelSerializer):
         """Configura os campos de entrada da solicitação."""
 
         model = SolicitacaoManutencao
-        fields = (
+        fields: tuple[str, ...] = (
             "uuid",
             "codigo",
             "tipo_atendimento",
@@ -186,6 +195,71 @@ class SolicitacaoManutencaoCriarEditarSerializer(serializers.ModelSerializer):
                 "Informe ao menos um serviço de manutenção."
             )
         return value
+
+
+class SolicitacaoManutencaoDreCriarSerializer(
+    SolicitacaoManutencaoCriarEditarSerializer
+):
+    """Valida e serializa a criação e edição de solicitação pela DRE."""
+
+    diretoria_regional = serializers.SlugRelatedField(
+        slug_field="codigo",
+        queryset=DiretoriaRegional.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+    servidor_responsavel_ue = serializers.SlugRelatedField(
+        slug_field="uuid",
+        queryset=ResponsavelUnidade.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+
+    class Meta(SolicitacaoManutencaoCriarEditarSerializer.Meta):
+        """Inclui os campos exclusivos da DRE nos campos de entrada."""
+
+        fields = (
+            *SolicitacaoManutencaoCriarEditarSerializer.Meta.fields,
+            "diretoria_regional",
+            "servidor_responsavel_ue",
+        )
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """Valida o servidor responsável conforme a unidade informada.
+
+        O servidor responsável é obrigatório quando a unidade educacional é
+        informada e deve ser nulo quando ela não é informada.
+
+        Args:
+            attrs: Dados validados da solicitação.
+
+        Returns:
+            Os dados validados da solicitação.
+
+        Raises:
+            serializers.ValidationError: Quando a unidade educacional é
+                informada sem o servidor responsável da UE, ou quando o
+                servidor é informado sem a unidade educacional.
+        """
+        possui_unidade = bool(attrs.get("unidade_educacional"))
+        possui_servidor = bool(attrs.get("servidor_responsavel_ue"))
+        if possui_unidade and not possui_servidor:
+            raise serializers.ValidationError(
+                {
+                    "servidor_responsavel_ue": [
+                        MSG_SERVIDOR_RESPONSAVEL_UE_OBRIGATORIO
+                    ]
+                }
+            )
+        if possui_servidor and not possui_unidade:
+            raise serializers.ValidationError(
+                {
+                    "servidor_responsavel_ue": [
+                        MSG_SERVIDOR_RESPONSAVEL_UE_SEM_UNIDADE
+                    ]
+                }
+            )
+        return attrs
 
 
 class HistoricoSituacaoSolicitacaoSerializer(serializers.Serializer):
@@ -260,6 +334,24 @@ class HistoricoRevisaoSolicitacaoSerializer(
     )
 
 
+class HistoricoAprovacaoGmeSmeSerializer(
+    HistoricoAnaliseSolicitacaoSerializer
+):
+    """Valida e serializa a aprovação de uma solicitação pela GME/SME."""
+
+    decisao = serializers.ChoiceField(
+        choices=[
+            (
+                SituacaoSolicitacao.APROVADA_GME_SME.value,
+                SituacaoSolicitacao.APROVADA_GME_SME.label,
+            )
+        ],
+        error_messages={
+            "invalid_choice": MSG_DECISAO_GME_SME_DEVE_SER_APROVADA
+        },
+    )
+
+
 class ServicoManutencaoDetalhesSerializer(serializers.ModelSerializer):
     """Serializa os dados de leitura de um serviço da solicitação."""
 
@@ -289,29 +381,58 @@ class ServicoManutencaoDetalhesSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class ServidorResponsavelUeSerializer(serializers.ModelSerializer):
+    """Serializa o servidor responsável da UE vinculado à solicitação."""
+
+    class Meta:
+        """Configura os campos exibidos do servidor responsável."""
+
+        model = ResponsavelUnidade
+        fields = ("uuid", "nome")
+
+
 class SolicitacaoManutencaoDetalheSerializer(serializers.ModelSerializer):
-    """Serializa os dados completos de uma solicitação de manutenção."""
+    """Serializa os dados de uma solicitação comuns a todos os perfis."""
+
+    # Serializer usado para a unidade educacional; definido por perfil.
+    serializer_unidade_educacional: type[serializers.ModelSerializer] = (
+        UnidadeEducacionalSerializer
+    )
 
     unidade_educacional = serializers.SerializerMethodField()
+    diretoria_regional = serializers.SerializerMethodField()
     servicos = serializers.SerializerMethodField()
     solicitante = serializers.CharField(
         source="get_solicitante_display", read_only=True
     )
-
-    # Presentes apenas para o perfil UE; omitidos quando ausentes nos dados.
-    nome_usuario = serializers.CharField(read_only=True)
-    username = serializers.CharField(read_only=True)
-    observacoes = serializers.CharField(read_only=True)
+    criado_por_nome = serializers.CharField(read_only=True, allow_null=True)
+    criado_por_username = serializers.CharField(
+        read_only=True, allow_null=True
+    )
+    atualizado_por_nome = serializers.CharField(
+        read_only=True, allow_null=True
+    )
+    atualizado_por_username = serializers.CharField(
+        read_only=True, allow_null=True
+    )
+    criado_por_perfil = serializers.CharField(read_only=True, allow_null=True)
+    servidor_responsavel_ue = serializers.SerializerMethodField()
 
     def get_unidade_educacional(
         self, obj: dict[str, Any] | SolicitacaoManutencao
-    ) -> dict[str, Any]:
-        """Serializa a unidade educacional associada à solicitação."""
+    ) -> dict[str, Any] | None:
+        """Serializa a unidade educacional associada à solicitação.
+
+        Retorna ``None`` quando a solicitação foi aberta pela DRE para ela
+        mesma, sem unidade educacional.
+        """
         unidade_id = (
             obj["unidade_educacional_id"]
             if isinstance(obj, dict)
             else obj.unidade_educacional_id
         )
+        if unidade_id is None:
+            return None
         unidade = (
             Unidadeeducacional.objects.select_related(
                 "diretoria_regional", "tipo_escola", "subprefeitura"
@@ -319,7 +440,30 @@ class SolicitacaoManutencaoDetalheSerializer(serializers.ModelSerializer):
             .prefetch_related("diretoria_regional__vinculo_lote__lote")
             .get(pk=unidade_id)
         )
-        return UnidadeEducacionalSerializer(unidade).data
+        return cast(
+            dict[str, Any], self.serializer_unidade_educacional(unidade).data
+        )
+
+    def get_diretoria_regional(
+        self, obj: dict[str, Any] | SolicitacaoManutencao
+    ) -> dict[str, Any] | None:
+        """Serializa a diretoria regional associada à solicitação.
+
+        Retorna ``None`` quando a solicitação não possui diretoria regional.
+        """
+        diretoria_id = (
+            obj["diretoria_regional_id"]
+            if isinstance(obj, dict)
+            else obj.diretoria_regional_id
+        )
+        if diretoria_id is None:
+            return None
+        diretoria = DiretoriaRegional.objects.select_related("dados").get(
+            pk=diretoria_id
+        )
+        return cast(
+            dict[str, Any], DiretoriaRegionalComDadosSerializer(diretoria).data
+        )
 
     def get_servicos(
         self, obj: dict[str, Any] | SolicitacaoManutencao
@@ -336,22 +480,79 @@ class SolicitacaoManutencaoDetalheSerializer(serializers.ModelSerializer):
             ServicoManutencaoDetalhesSerializer(servicos, many=True).data,
         )
 
+    def get_servidor_responsavel_ue(
+        self, obj: dict[str, Any] | SolicitacaoManutencao
+    ) -> dict[str, Any] | None:
+        """Serializa o servidor responsável da UE associado à solicitação.
+
+        Retorna ``None`` quando a solicitação não possui servidor responsável.
+        """
+        responsavel_id = (
+            obj["servidor_responsavel_ue_id"]
+            if isinstance(obj, dict)
+            else obj.servidor_responsavel_ue_id
+        )
+        if responsavel_id is None:
+            return None
+        responsavel = ResponsavelUnidade.objects.get(pk=responsavel_id)
+        return cast(
+            dict[str, Any], ServidorResponsavelUeSerializer(responsavel).data
+        )
+
     class Meta:
         """Configura os campos exibidos da solicitação."""
 
         model = SolicitacaoManutencao
-        fields = (
+        fields: tuple[str, ...] = (
             "uuid",
             "codigo",
             "tipo_atendimento",
             "informacoes_adicionais",
             "unidade_educacional",
+            "diretoria_regional",
+            "servidor_responsavel_ue",
             "situacao",
             "data_envio",
             "fase",
             "servicos",
             "solicitante",
+            "criado_por_nome",
+            "criado_por_username",
+            "criado_por_perfil",
+            "atualizado_por_nome",
+            "atualizado_por_username",
+            "criado_em",
+            "atualizado_em",
+        )
+
+
+class SolicitacaoManutencaoDetalheUeSerializer(
+    SolicitacaoManutencaoDetalheSerializer
+):
+    """Serializa os detalhes de uma solicitação para o perfil UE.
+
+    A unidade educacional é retornada sem identificador, status e
+    responsáveis.
+    """
+
+    serializer_unidade_educacional = UnidadeEducacionalResumoSerializer
+
+    nome_usuario = serializers.CharField(read_only=True)
+    username = serializers.CharField(read_only=True)
+    observacoes = serializers.CharField(read_only=True)
+
+    class Meta(SolicitacaoManutencaoDetalheSerializer.Meta):
+        """Inclui os dados da análise mais recente."""
+
+        fields = (
+            *SolicitacaoManutencaoDetalheSerializer.Meta.fields,
             "nome_usuario",
             "username",
             "observacoes",
         )
+
+
+class SolicitacaoManutencaoDetalheDreSmeSerializer(
+    SolicitacaoManutencaoDetalheSerializer
+):
+    """Serializa os detalhes de uma solicitação para os perfis DRE e SME."""

@@ -8,7 +8,7 @@ from rest_framework import serializers
 
 from apps.escola.models.unidade_educacional import Unidadeeducacional
 from apps.escola.serializers.diretoria_regional_serializers import (
-    DiretoriaRegionalSerializer,
+    DiretoriaRegionalComDadosSerializer,
 )
 from apps.escola.serializers.unidade_educacional_serializers import (
     DadosUnidadeEducacionalSerializer,
@@ -103,7 +103,7 @@ class UsuarioResponseSerializer(serializers.Serializer):
         child=serializers.ChoiceField(choices=Funcionalidade.choices),
         help_text="Funcionalidades liberadas para o perfil do usuário.",
     )
-    diretoria_regional = DiretoriaRegionalSerializer(
+    diretoria_regional = DiretoriaRegionalComDadosSerializer(
         allow_null=True,
         read_only=True,
         help_text="Dados da DRE. Preenchido para os perfis UE e DRE.",

@@ -2,8 +2,11 @@
 
 from typing import Any
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
+from sme_sidecar_sdk import get_logger
 
+from apps.core.exceptions import AnexoArquivoError
 from apps.profissional.exceptions import ProfissionalJaCadastradoError
 from apps.profissional.models import Profissional
 from apps.profissional.repository.profissional_repository import (
@@ -13,6 +16,8 @@ from apps.profissional.services.funcao_profissional_services import (
     FuncaoProfissionalService,
 )
 from apps.usuarios.models import Usuario
+
+logger = get_logger(__name__)
 
 
 class ProfissionalService:
@@ -55,20 +60,30 @@ class ProfissionalService:
         Returns:
             Dados do profissional criado, incluindo funções e documentos.
         """
-        self._validar_duplicidade(
-            profissionais.get("cpf"),
-            profissionais.get("rg"),
-        )
-        dados = {**profissionais}
-        funcoes = dados.pop("funcoes")
-        profissional = self.profissional_repository.criar(
-            {**dados, "criado_por": usuario}
-        )
-        funcoes_criadas = self.funcao_profissional_service.sincronizar(
-            profissional["id"], funcoes, usuario
-        )
-        profissional["funcoes"] = funcoes_criadas
-        return profissional
+        try:
+            self._validar_duplicidade(
+                profissionais.get("cpf"),
+                profissionais.get("rg"),
+            )
+            dados = {**profissionais}
+            funcoes = dados.pop("funcoes")
+            profissional = self.profissional_repository.criar(
+                {**dados, "criado_por": usuario}
+            )
+            funcoes_criadas = self.funcao_profissional_service.sincronizar(
+                profissional["id"], funcoes, usuario
+            )
+            profissional["funcoes"] = funcoes_criadas
+            return profissional
+        except (
+            AnexoArquivoError,
+            ProfissionalJaCadastradoError,
+            ValidationError,
+        ):
+            raise
+        except Exception:
+            logger.exception("Falha inesperada ao criar profissional.")
+            raise
 
     def atualizar(
         self,
@@ -92,27 +107,40 @@ class ProfissionalService:
         Returns:
             Dados serializados do profissional atualizado.
         """
-        self._validar_duplicidade(
-            dados.get("cpf", profissional.cpf),
-            dados.get("rg", profissional.rg),
-            profissional_ignorado=profissional,
-        )
-        dados = {**dados, "atualizado_por": usuario}
-        funcoes_dados = dados.pop("funcoes", None)
-
-        with transaction.atomic():
-            profissional_atualizado = self.profissional_repository.atualizar(
-                profissional, dados
+        try:
+            self._validar_duplicidade(
+                dados.get("cpf", profissional.cpf),
+                dados.get("rg", profissional.rg),
+                profissional_ignorado=profissional,
             )
-            profissional_atualizado["funcoes"] = (
-                self.funcao_profissional_service.sincronizar(
-                    profissional_id=profissional_atualizado["id"],
-                    dados_lista=funcoes_dados,
-                    usuario=usuario,
+            dados = {**dados, "atualizado_por": usuario}
+            funcoes_dados = dados.pop("funcoes", None)
+
+            with transaction.atomic():
+                profissional_atualizado = (
+                    self.profissional_repository.atualizar(profissional, dados)
                 )
-            )
+                profissional_atualizado["funcoes"] = (
+                    self.funcao_profissional_service.sincronizar(
+                        profissional_id=profissional_atualizado["id"],
+                        dados_lista=funcoes_dados,
+                        usuario=usuario,
+                    )
+                )
 
-        return profissional_atualizado
+            return profissional_atualizado
+        except (
+            AnexoArquivoError,
+            ProfissionalJaCadastradoError,
+            ValidationError,
+        ):
+            raise
+        except Exception:
+            logger.exception(
+                "Falha inesperada ao atualizar profissional "
+                f"{profissional.uuid}."
+            )
+            raise
 
     @transaction.atomic
     def deletar(
@@ -126,10 +154,19 @@ class ProfissionalService:
             profissional: Profissional a ser excluído.
             usuario: Usuário responsável pela exclusão.
         """
-        self.funcao_profissional_service.remover_por_profissional(
-            profissional.id, usuario
-        )
-        self.profissional_repository.deletar(profissional, usuario)
+        try:
+            self.funcao_profissional_service.remover_por_profissional(
+                profissional.id, usuario
+            )
+            self.profissional_repository.deletar(profissional, usuario)
+        except (ProfissionalJaCadastradoError, ValidationError):
+            raise
+        except Exception:
+            logger.exception(
+                f"Falha inesperada ao excluir profissional "
+                f"{profissional.uuid}."
+            )
+            raise
 
     def _validar_duplicidade(
         self,

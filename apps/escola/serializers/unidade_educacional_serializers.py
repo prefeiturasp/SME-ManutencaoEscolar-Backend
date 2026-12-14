@@ -179,7 +179,7 @@ class UnidadeEducacionalSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Unidadeeducacional
-        fields = (
+        fields: tuple[str, ...] = (
             "id",
             "uuid",
             "codigo_eol",
@@ -191,6 +191,22 @@ class UnidadeEducacionalSerializer(serializers.ModelSerializer):
             "status",
             "dados",
             "responsaveis",
+        )
+
+
+class UnidadeEducacionalResumoSerializer(UnidadeEducacionalSerializer):
+    """Serializa a unidade sem identificador, status e responsáveis."""
+
+    class Meta(UnidadeEducacionalSerializer.Meta):
+        fields = (
+            "uuid",
+            "codigo_eol",
+            "nome",
+            "diretoria_regional",
+            "tipo_escola",
+            "subprefeitura",
+            "lote",
+            "dados",
         )
 
 

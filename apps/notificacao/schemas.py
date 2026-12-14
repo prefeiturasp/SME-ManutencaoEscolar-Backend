@@ -1,18 +1,59 @@
 """Schemas para a API de notificações."""
 
 from drf_spectacular.utils import (
+    OpenApiParameter,
     OpenApiResponse,
     extend_schema,
     extend_schema_view,
 )
 
 from apps.notificacao.serializers import (
+    EventoWebhookSerializer,
     NotificacaoDetalheSerializer,
     NotificacaoListSerializer,
     NotificacaoSelecaoSerializer,
 )
 
 _TAG = "Notificação"
+
+WEBHOOK_NOTIFICACOES_URL = "/api/v1/webhooks/notificacoes/"
+
+WEBHOOK_NOTIFICACOES_SCHEMA = extend_schema(
+    tags=[_TAG],
+    summary="Receber evento do webhook de notificações",
+    description=(
+        f"Endpoint `POST {WEBHOOK_NOTIFICACOES_URL}` que recebe os eventos "
+        "publicados pelo próprio sistema e cria as notificações internas. "
+        "Não usa JWT: a requisição é autenticada pela assinatura "
+        "HMAC-SHA256 de `timestamp.corpo`, enviada em `X-Webhook-Signature`."
+        " Reentregas do mesmo evento não duplicam notificações."
+    ),
+    auth=[],
+    parameters=[
+        OpenApiParameter(
+            "X-Webhook-Timestamp",
+            str,
+            OpenApiParameter.HEADER,
+            required=True,
+            description="Instante da assinatura, em segundos (Unix).",
+        ),
+        OpenApiParameter(
+            "X-Webhook-Signature",
+            str,
+            OpenApiParameter.HEADER,
+            required=True,
+            description="Assinatura no formato `sha256=<hex>`.",
+        ),
+    ],
+    request=EventoWebhookSerializer,
+    responses={
+        202: OpenApiResponse(
+            description='Evento processado: `{"notificacoes": 0}`.'
+        ),
+        400: OpenApiResponse(description="Evento ou dados inválidos."),
+        401: OpenApiResponse(description="Assinatura inválida ou expirada."),
+    },
+)
 
 NOTIFICACAO_SCHEMA = extend_schema_view(
     list=extend_schema(

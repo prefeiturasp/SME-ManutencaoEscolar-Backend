@@ -2,7 +2,8 @@
 
 from collections.abc import Callable, Iterator
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, Mock
+from uuid import uuid4
 
 import pytest
 from django.core import mail
@@ -16,7 +17,14 @@ from apps.escola.models import (
     ResponsavelUnidade,
     Unidadeeducacional,
 )
+from apps.notificacao.constants import (
+    MSG_SOLICITACAO_DEVOLVIDA_PARA_REVISAO,
+    EventoWebhook,
+)
 from apps.notificacao.models import Notificacao
+from apps.notificacao.services.webhook_service import (
+    WebhookNotificacaoService,
+)
 from apps.solicitacao_manutencao.constants import SituacaoSolicitacao
 from apps.solicitacao_manutencao.models import SolicitacaoManutencao
 from apps.solicitacao_manutencao.services import notificacao_service
@@ -290,20 +298,36 @@ def test_rascunho_nao_notifica_a_dre(
     notificacao.notificar_envio_para_dre.assert_not_called()
 
 
-def test_envio_cria_notificacao_interna_para_o_usuario_dre(
+def test_envio_publica_o_evento_para_a_notificacao_interna_da_dre(
     gestor_dre: Usuario,
     solicitacao: Callable[..., dict[str, Any]],
     usuario_ue: Usuario,
     email_service: MagicMock,
 ) -> None:
-    """Além do e-mail, cria a notificação interna da DRE."""
-    _service(email_service).notificar_envio_para_dre(solicitacao(), usuario_ue)
+    """Além do e-mail, publica o evento que origina a notificação interna."""
+    webhook = MagicMock()
+    dados = solicitacao()
+    service = NotificacaoSolicitacaoService(
+        email_service=email_service, webhook_service=webhook
+    )
 
-    assert Notificacao.objects.filter(destinatario=gestor_dre).count() == 1
+    service.notificar_envio_para_dre(dados, usuario_ue)
+
+    webhook.publicar.assert_called_once_with(
+        EventoWebhook.SOLICITACAO_ENVIADA_PARA_DRE,
+        {
+            "solicitacao_uuid": str(dados["uuid"]),
+            "codigo": "0000007",
+            "diretoria_regional_id": gestor_dre.diretoria_regional_id,
+            "usuario_id": usuario_ue.id,
+            "usuario_nome": usuario_ue.nome,
+            "usuario_rf": usuario_ue.registro_funcional or "",
+        },
+    )
     email_service.enviar.assert_called_once()
 
 
-def test_falha_na_notificacao_interna_nao_impede_o_e_mail(
+def test_falha_ao_publicar_o_webhook_nao_impede_o_e_mail(
     gestor_dre: Usuario,
     solicitacao: Callable[..., dict[str, Any]],
     usuario_ue: Usuario,
@@ -313,16 +337,206 @@ def test_falha_na_notificacao_interna_nao_impede_o_e_mail(
     """Registra o erro e segue com o envio dos e-mails."""
     logger = MagicMock()
     monkeypatch.setattr(notificacao_service, "logger", logger)
-    interno = MagicMock()
-    interno.notificar_envio_para_dre.side_effect = RuntimeError("falhou")
+    webhook = MagicMock()
+    webhook.publicar.side_effect = RuntimeError("broker fora")
     service = NotificacaoSolicitacaoService(
-        email_service=email_service, notificacao_service=interno
+        email_service=email_service, webhook_service=webhook
     )
 
     service.notificar_envio_para_dre(solicitacao(), usuario_ue)
 
     logger.exception.assert_called_once()
     email_service.enviar.assert_called_once()
+
+
+def test_aprovacao_publica_o_evento_para_a_notificacao_da_ue(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    email_service: MagicMock,
+) -> None:
+    """Publica o evento de aprovação com os dados da solicitação."""
+    webhook = MagicMock()
+    service = NotificacaoSolicitacaoService(
+        email_service=email_service, webhook_service=webhook
+    )
+
+    service.notificar_aprovacao_dre(
+        solicitacao_aguardando_dre.id,
+        {"data_alteracao": timezone.now(), "observacoes": None},
+        gestor_dre,
+    )
+
+    webhook.publicar.assert_called_once_with(
+        EventoWebhook.SOLICITACAO_APROVADA_PELA_DRE,
+        {
+            "solicitacao_uuid": str(solicitacao_aguardando_dre.uuid),
+            "codigo": "0000009",
+            "unidade_educacional_id": (
+                solicitacao_aguardando_dre.unidade_educacional_id
+            ),
+            "usuario_id": gestor_dre.id,
+            "usuario_nome": gestor_dre.nome,
+            "usuario_rf": gestor_dre.registro_funcional,
+        },
+    )
+
+
+def test_aprovacao_de_solicitacao_inexistente_nao_publica_o_evento(
+    gestor_dre: Usuario, email_service: MagicMock
+) -> None:
+    """Não publica nada quando a solicitação não é encontrada."""
+    webhook = MagicMock()
+    service = NotificacaoSolicitacaoService(
+        email_service=email_service, webhook_service=webhook
+    )
+
+    service.notificar_aprovacao_dre(
+        0, {"data_alteracao": timezone.now(), "observacoes": None}, gestor_dre
+    )
+
+    webhook.publicar.assert_not_called()
+
+
+def test_falha_ao_publicar_a_aprovacao_nao_impede_o_e_mail(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    usuario_ue: Usuario,
+    email_service: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Registra o erro de publicação e ainda envia o e-mail aos usuários."""
+    logger = MagicMock()
+    monkeypatch.setattr(notificacao_service, "logger", logger)
+    webhook = MagicMock()
+    webhook.publicar.side_effect = RuntimeError("broker fora")
+    service = NotificacaoSolicitacaoService(
+        email_service=email_service, webhook_service=webhook
+    )
+
+    service.notificar_aprovacao_dre(
+        solicitacao_aguardando_dre.id,
+        {"data_alteracao": timezone.now(), "observacoes": None},
+        gestor_dre,
+    )
+
+    logger.exception.assert_called_once()
+    email_service.enviar.assert_called_once()
+
+
+def test_reprovacao_publica_o_evento_para_a_notificacao_da_ue(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    email_service: MagicMock,
+) -> None:
+    """Publica o evento de reprovação com os dados da solicitação."""
+    webhook = MagicMock()
+    service = NotificacaoSolicitacaoService(
+        email_service=email_service, webhook_service=webhook
+    )
+
+    service.notificar_reprovacao_dre(
+        solicitacao_aguardando_dre.id,
+        {"data_alteracao": timezone.now(), "observacoes": "Sem verba."},
+        gestor_dre,
+    )
+
+    webhook.publicar.assert_called_once_with(
+        EventoWebhook.SOLICITACAO_REPROVADA_PELA_DRE,
+        {
+            "solicitacao_uuid": str(solicitacao_aguardando_dre.uuid),
+            "codigo": "0000009",
+            "unidade_educacional_id": (
+                solicitacao_aguardando_dre.unidade_educacional_id
+            ),
+            "usuario_id": gestor_dre.id,
+            "usuario_nome": gestor_dre.nome,
+            "usuario_rf": gestor_dre.registro_funcional,
+        },
+    )
+
+
+def test_falha_ao_publicar_a_reprovacao_nao_impede_o_e_mail(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    usuario_ue: Usuario,
+    email_service: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Registra o erro de publicação e ainda envia o e-mail aos usuários."""
+    logger = MagicMock()
+    monkeypatch.setattr(notificacao_service, "logger", logger)
+    webhook = MagicMock()
+    webhook.publicar.side_effect = RuntimeError("broker fora")
+    service = NotificacaoSolicitacaoService(
+        email_service=email_service, webhook_service=webhook
+    )
+
+    service.notificar_reprovacao_dre(
+        solicitacao_aguardando_dre.id,
+        {"data_alteracao": timezone.now(), "observacoes": None},
+        gestor_dre,
+    )
+
+    logger.exception.assert_called_once()
+    email_service.enviar.assert_called_once()
+
+
+class _WebhookEmProcesso(WebhookNotificacaoService):
+    """Entrega o evento ao receptor no próprio processo, sem HTTP."""
+
+    def publicar(  # type: ignore[override]
+        self, evento: EventoWebhook, dados: dict[str, Any]
+    ) -> str:
+        """Processa o evento como o endpoint receptor faria.
+
+        Args:
+            evento: Tipo do evento publicado.
+            dados: Dados do evento.
+
+        Returns:
+            Identificador único do evento publicado.
+        """
+        evento_id = uuid4()
+        self.processar(evento_id, evento.value, dados)
+        return str(evento_id)
+
+
+def test_solicitacao_de_revisao_notifica_a_ue_apos_o_commit(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    usuario_ue: Usuario,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    """Cria a notificação interna da revisão para os usuários da UE."""
+    service = SolicitacaoManutencaoUeService(
+        notificacao_service=NotificacaoSolicitacaoService(
+            webhook_service=_WebhookEmProcesso()
+        )
+    )
+
+    with django_capture_on_commit_callbacks(execute=True):
+        service.solicitar_revisao(
+            {
+                "id": solicitacao_aguardando_dre.id,
+                "codigo": solicitacao_aguardando_dre.codigo,
+                "situacao": solicitacao_aguardando_dre.situacao,
+            },
+            {
+                "decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
+                "observacoes": "Corrigir as fotos.",
+            },
+            gestor_dre,
+        )
+
+    notificacao = Notificacao.objects.get(destinatario=usuario_ue)
+    assert notificacao.solicitacao_manutencao_uuid == (
+        solicitacao_aguardando_dre.uuid
+    )
+    assert notificacao.titulo == MSG_SOLICITACAO_DEVOLVIDA_PARA_REVISAO.format(
+        nome=gestor_dre.nome,
+        rf=gestor_dre.registro_funcional,
+        codigo=solicitacao_aguardando_dre.codigo,
+    )
 
 
 TEMPLATE_APROVACAO = "solicitacao_manutencao/solicitacao_aprovada_dre.html"
@@ -381,7 +595,7 @@ def _aprovar(
     observacoes: str = "Aprovada conforme vistoria.",
 ) -> dict[str, Any]:
     with capture(execute=True):
-        return SolicitacaoManutencaoUeService().aprovar(
+        return SolicitacaoManutencaoUeService().aprovar_pela_dre(
             {
                 "id": solicitacao.id,
                 "codigo": solicitacao.codigo,
@@ -505,26 +719,26 @@ class _EmailServiceComFalha:
 def test_falha_no_envio_da_aprovacao_e_registrada_sem_interromper(
     solicitacao_aguardando_dre: SolicitacaoManutencao,
     gestor_dre: Usuario,
-    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Registra o erro de envio sem propagar a exceção."""
+    logger = MagicMock()
+    monkeypatch.setattr(notificacao_service, "logger", logger)
     service = NotificacaoSolicitacaoService(
         email_service=_EmailServiceComFalha  # type: ignore[arg-type]
     )
 
-    notificacao_service.logger.addHandler(caplog.handler)
-    try:
-        service.notificar_aprovacao_dre(
-            solicitacao_aguardando_dre.id,
-            {"data_alteracao": timezone.now(), "observacoes": None},
-            gestor_dre,
-        )
-    finally:
-        notificacao_service.logger.removeHandler(caplog.handler)
+    service.notificar_aprovacao_dre(
+        solicitacao_aguardando_dre.id,
+        {"data_alteracao": timezone.now(), "observacoes": None},
+        gestor_dre,
+    )
 
-    assert (
-        "Erro ao enviar e-mail de aprovação da solicitação '0000009' "
-        "para 'maria@email.com'." in caplog.text
+    logger.exception.assert_called_once_with(
+        "Erro ao enviar e-mail de %s da solicitação '%s' para '%s'.",
+        "aprovação",
+        "0000009",
+        "maria@email.com",
     )
 
 
@@ -549,6 +763,27 @@ def _reprovar(
                 "observacoes": observacoes,
             },
             reprovador,
+        )
+
+
+def _solicitar_revisao(
+    solicitacao: SolicitacaoManutencao,
+    revisor: Usuario,
+    capture: Any,
+    observacoes: str = "Anexar o orçamento.",
+) -> dict[str, Any]:
+    with capture(execute=True):
+        return SolicitacaoManutencaoUeService().solicitar_revisao(
+            {
+                "id": solicitacao.id,
+                "codigo": solicitacao.codigo,
+                "situacao": solicitacao.situacao,
+            },
+            {
+                "decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
+                "observacoes": observacoes,
+            },
+            revisor,
         )
 
 
@@ -613,6 +848,68 @@ def test_reprovacao_pela_dre_envia_e_mail_aos_usuarios_da_ue(
 
 
 @override_settings(
+    FRONTEND_URL="https://comapre.exemplo.gov.br/",
+    DEFAULT_FROM_EMAIL="Manutenção Escolar <noreply@exemplo.gov.br>",
+)
+def test_revisao_pela_dre_envia_e_mail_aos_usuarios_da_ue(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    usuario_ue: Usuario,
+    celery_sincrono: None,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    """Envia ao usuário UE o e-mail de revisão com os dados da história."""
+    resultado = _solicitar_revisao(
+        solicitacao_aguardando_dre,
+        gestor_dre,
+        django_capture_on_commit_callbacks,
+    )
+
+    assert len(mail.outbox) == 1
+    email = mail.outbox[0]
+    assert email.subject == (
+        "Solicitação de manutenção escolar nº 0000009 "
+        "com necessidade de REVISÃO"
+    )
+    assert email.to == [usuario_ue.email]
+    html = str(email.alternatives[0][0])
+    data_registro = timezone.localtime(solicitacao_aguardando_dre.criado_em)
+    data_alteracao = timezone.localtime(resultado["analise"]["criado_em"])
+    assert f"Prezado(a) Maria Diretora - RF{usuario_ue.username}," in html
+    assert "necessita ser revisada:" in html
+    assert "Dados da solicitação:" in html
+    assert "Número da Solicitação:</strong> 0000009" in html
+    assert (
+        "Data de registro da Solicitação:</strong> "
+        f"{data_registro.strftime('%d/%m/%Y')}"
+    ) in html
+    assert "Grau de Urgência:</strong> Urgente" in html
+    assert "Unidade Escolar (UE):</strong> EMEF ESCOLA TESTE" in html
+    assert (
+        f"Solicitante:</strong> Maria Diretora - RF {usuario_ue.username}"
+    ) in html
+    assert (
+        "Usuário DRE responsável pela solicitação da revisão:</strong> "
+        "Ana Gestora - RF 1234567"
+    ) in html
+    assert (
+        "Data da alteração de situação:</strong> "
+        f"{data_alteracao.strftime('%d/%m/%Y')}"
+    ) in html
+    assert f"Hora:</strong> {data_alteracao.strftime('%H:%M')}" in html
+    assert (
+        "Observações da solicitação de revisão:</strong> "
+        "Anexar o orçamento."
+    ) in html
+    assert (
+        'href="https://comapre.exemplo.gov.br/solicitacao_manutencao/'
+        f'visualizar/{solicitacao_aguardando_dre.uuid}"'
+    ) in html
+    assert ">AQUI</a>" in html
+    assert "Mensagem automática. Por favor, não responda" in html
+
+
+@override_settings(
     DEFAULT_FROM_EMAIL="Manutenção Escolar <noreply@exemplo.gov.br>"
 )
 @pytest.mark.parametrize(
@@ -620,6 +917,11 @@ def test_reprovacao_pela_dre_envia_e_mail_aos_usuarios_da_ue(
     [
         (_aprovar, "Solicitação de manutenção escolar 0000009 APROVADA!"),
         (_reprovar, "Solicitação de manutenção escolar nº 0000009 REPROVADA"),
+        (
+            _solicitar_revisao,
+            "Solicitação de manutenção escolar nº 0000009 "
+            "com necessidade de REVISÃO",
+        ),
     ],
 )
 def test_analise_da_dre_envia_e_mail_a_cada_usuario_da_ue(
@@ -689,18 +991,20 @@ def test_analise_da_dre_envia_e_mail_a_cada_usuario_da_ue(
     ) in html_colega
 
 
-def test_reprovacao_nao_envia_e_mail_sem_usuarios_da_ue_com_e_mail(
+@pytest.mark.parametrize("analisar", [_reprovar, _solicitar_revisao])
+def test_analise_da_dre_nao_envia_e_mail_sem_usuarios_da_ue_com_e_mail(
+    analisar: Callable[..., dict[str, Any]],
     solicitacao_aguardando_dre: SolicitacaoManutencao,
     gestor_dre: Usuario,
     usuario_ue: Usuario,
     celery_sincrono: None,
     django_capture_on_commit_callbacks: Any,
 ) -> None:
-    """Não envia e-mail de reprovação sem usuários da UE com e-mail."""
+    """Não envia e-mail sem usuários da UE com e-mail cadastrado."""
     usuario_ue.email = ""
     usuario_ue.save(update_fields=["email"])
 
-    _reprovar(
+    analisar(
         solicitacao_aguardando_dre,
         gestor_dre,
         django_capture_on_commit_callbacks,
@@ -709,29 +1013,38 @@ def test_reprovacao_nao_envia_e_mail_sem_usuarios_da_ue_com_e_mail(
     assert mail.outbox == []
 
 
-def test_falha_no_envio_da_reprovacao_e_registrada_sem_interromper(
+@pytest.mark.parametrize(
+    ("metodo", "descricao"),
+    [
+        ("notificar_reprovacao_dre", "reprovação"),
+        ("notificar_solicitacao_revisao", "revisão"),
+    ],
+)
+def test_falha_no_envio_da_analise_e_registrada_sem_interromper(
+    metodo: str,
+    descricao: str,
     solicitacao_aguardando_dre: SolicitacaoManutencao,
     gestor_dre: Usuario,
-    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Registra o erro de envio da reprovação sem propagar a exceção."""
+    """Registra o erro de envio da análise sem propagar a exceção."""
+    logger = MagicMock()
+    monkeypatch.setattr(notificacao_service, "logger", logger)
     service = NotificacaoSolicitacaoService(
         email_service=_EmailServiceComFalha  # type: ignore[arg-type]
     )
 
-    notificacao_service.logger.addHandler(caplog.handler)
-    try:
-        service.notificar_reprovacao_dre(
-            solicitacao_aguardando_dre.id,
-            {"data_alteracao": timezone.now(), "observacoes": None},
-            gestor_dre,
-        )
-    finally:
-        notificacao_service.logger.removeHandler(caplog.handler)
+    getattr(service, metodo)(
+        solicitacao_aguardando_dre.id,
+        {"data_alteracao": timezone.now(), "observacoes": None},
+        gestor_dre,
+    )
 
-    assert (
-        "Erro ao enviar e-mail de reprovação da solicitação '0000009' "
-        "para 'maria@email.com'." in caplog.text
+    logger.exception.assert_called_once_with(
+        "Erro ao enviar e-mail de %s da solicitação '%s' para '%s'.",
+        descricao,
+        "0000009",
+        "maria@email.com",
     )
 
 
@@ -752,6 +1065,32 @@ def test_template_de_reprovacao_exibe_rf_dos_usuarios() -> None:
     assert "Prezado(a) João Assistente - RF1112223," in html
     assert "Solicitante:</strong> Maria Diretora - RF 7654321" in html
     assert "reprovação:</strong> Ana Gestora - RF 1234567" in html
+
+
+def test_template_de_revisao_exibe_rf_e_rotulos_proprios() -> None:
+    """Exibe os RFs e os rótulos específicos da solicitação de revisão."""
+    html = render_to_string(
+        "solicitacao_manutencao/solicitacao_revisao_dre.html",
+        {
+            "nome_destinatario": "João Assistente",
+            "rf_destinatario": "1112223",
+            "solicitante": "Maria Diretora",
+            "rf_solicitante": "7654321",
+            "analisador": "Ana Gestora",
+            "rf_analisador": "1234567",
+            "observacoes": "Anexar o orçamento.",
+        },
+    )
+
+    assert "Prezado(a) João Assistente - RF1112223," in html
+    assert "Solicitante:</strong> Maria Diretora - RF 7654321" in html
+    assert (
+        "Usuário DRE responsável pela solicitação da revisão:</strong> "
+        "Ana Gestora - RF 1234567"
+    ) in html
+    assert (
+        "Observações da solicitação de revisão:</strong> Anexar o orçamento."
+    ) in html
 
 
 def test_template_de_aprovacao_exibe_rf_dos_usuarios() -> None:
@@ -915,11 +1254,12 @@ def test_reprovacao_pela_dre_nao_notifica_usuarios_gme(
 
 def test_envio_para_gme_nao_envia_para_solicitacao_inexistente(
     usuario_gme: Usuario,
+    gestor_dre: Usuario,
     celery_sincrono: None,
 ) -> None:
     """Não envia e-mail quando a solicitação não é encontrada."""
     NotificacaoSolicitacaoService().notificar_envio_para_gme(
-        0, {"data_alteracao": timezone.now()}
+        0, {"data_alteracao": timezone.now()}, gestor_dre
     )
 
     assert mail.outbox == []
@@ -927,11 +1267,14 @@ def test_envio_para_gme_nao_envia_para_solicitacao_inexistente(
 
 def test_envio_para_gme_sem_usuarios_nao_envia_e_mail(
     solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
     celery_sincrono: None,
 ) -> None:
     """Não envia e-mail quando não há usuários GME/SME com e-mail."""
     NotificacaoSolicitacaoService().notificar_envio_para_gme(
-        solicitacao_aguardando_dre.id, {"data_alteracao": timezone.now()}
+        solicitacao_aguardando_dre.id,
+        {"data_alteracao": timezone.now()},
+        gestor_dre,
     )
 
     assert mail.outbox == []
@@ -939,26 +1282,51 @@ def test_envio_para_gme_sem_usuarios_nao_envia_e_mail(
 
 def test_falha_no_envio_para_gme_e_registrada_sem_interromper(
     solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
     usuario_gme: Usuario,
-    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Registra o erro de envio para a GME/SME sem propagar a exceção."""
+    logger = MagicMock()
+    monkeypatch.setattr(notificacao_service, "logger", logger)
     service = NotificacaoSolicitacaoService(
         email_service=_EmailServiceComFalha  # type: ignore[arg-type]
     )
 
-    notificacao_service.logger.addHandler(caplog.handler)
-    try:
-        service.notificar_envio_para_gme(
-            solicitacao_aguardando_dre.id, {"data_alteracao": timezone.now()}
-        )
-    finally:
-        notificacao_service.logger.removeHandler(caplog.handler)
-
-    assert (
-        "Erro ao enviar e-mail de envio para GME da solicitação '0000009' "
-        "para 'carla.gme@sme.com'." in caplog.text
+    service.notificar_envio_para_gme(
+        solicitacao_aguardando_dre.id,
+        {"data_alteracao": timezone.now()},
+        gestor_dre,
     )
+
+    logger.exception.assert_called_once_with(
+        "Erro ao enviar e-mail de envio para GME da solicitação '%s' para "
+        "'%s'.",
+        "0000009",
+        "carla.gme@sme.com",
+    )
+
+
+def test_envio_para_gme_publica_o_evento_antes_do_e_mail(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+) -> None:
+    """Publica o evento mesmo quando não há usuários GME/SME com e-mail."""
+    webhook = MagicMock()
+    service = NotificacaoSolicitacaoService(webhook_service=webhook)
+
+    service.notificar_envio_para_gme(
+        solicitacao_aguardando_dre.id,
+        {"data_alteracao": timezone.now()},
+        gestor_dre,
+    )
+
+    webhook.publicar.assert_called_once()
+    evento, dados = webhook.publicar.call_args.args
+    assert evento == EventoWebhook.SOLICITACAO_ENVIADA_PARA_GME
+    assert dados["solicitacao_uuid"] == str(solicitacao_aguardando_dre.uuid)
+    assert dados["usuario_id"] == gestor_dre.id
+    assert dados["usuario_rf"] == gestor_dre.registro_funcional
 
 
 def test_template_de_envio_para_gme_omite_rf_quando_nao_informado() -> None:
@@ -976,3 +1344,35 @@ def test_template_de_envio_para_gme_omite_rf_quando_nao_informado() -> None:
     assert "Prezado(a) Carla GME," in html
     assert "Maria Diretora</li>" in html
     assert "RF" not in html
+
+
+def test_falha_na_consulta_dos_destinatarios_e_registrada(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Registra e propaga falhas ao consultar dados da notificação."""
+    erro = RuntimeError("falha na consulta")
+    repository = Mock()
+    repository.obter_dados_notificacao.side_effect = erro
+
+    logger_mock = Mock()
+    monkeypatch.setattr(
+        "apps.solicitacao_manutencao.services.notificacao_service.logger",
+        logger_mock,
+    )
+
+    service = NotificacaoSolicitacaoService(solicitacao_repository=repository)
+
+    with pytest.raises(RuntimeError, match="falha na consulta"):
+        service._notificar_analise_dre(
+            solicitacao_id=123,
+            analise={},
+            responsavel=Mock(),
+            template="template.html",
+            assunto="Assunto {codigo}",
+            descricao="aprovação",
+        )
+
+    logger_mock.exception.assert_called_once_with(
+        "Falha ao consultar os dados e destinatários da notificação "
+        "da solicitação 123."
+    )

@@ -2,9 +2,15 @@
 
 from typing import Any, cast
 
-from django.db.models import QuerySet
+from django.db import transaction
+from django.db.models import Q, QuerySet
 
-from apps.solicitacao_manutencao.constants import SITUACOES_VISIVEIS_GME_SME
+from apps.solicitacao_manutencao.constants import (
+    FASES_VISIVEIS_GME_SME,
+    SITUACOES_VISIVEIS_GME_SME,
+    FaseSolicitacao,
+    FaseVistoria,
+)
 from apps.solicitacao_manutencao.models import SolicitacaoManutencao
 from apps.solicitacao_manutencao.repositories.solicitacao_repository import (
     SolicitacaoManutencaoBaseRepository,
@@ -21,7 +27,8 @@ class SolicitacaoManutencaoSmeRepository(SolicitacaoManutencaoBaseRepository):
         """Lista as solicitações que já chegaram à GME/SME.
 
         A GME/SME enxerga as solicitações de todas as unidades a partir da
-        situação "Aguardando análise GME/SME". Situações anteriores, que
+        situação "Aguardando análise GME/SME", incluindo as que já seguiram
+        para as fases de vistoria e execução. Situações anteriores, que
         ainda dependem da UE ou da DRE, não são listadas.
 
         Args:
@@ -34,10 +41,54 @@ class SolicitacaoManutencaoSmeRepository(SolicitacaoManutencaoBaseRepository):
             queryset = self.model.objects.none()
         else:
             queryset = self.model.objects.filter(
-                situacao__in=SITUACOES_VISIVEIS_GME_SME
+                Q(situacao__in=SITUACOES_VISIVEIS_GME_SME)
+                | Q(fase__in=FASES_VISIVEIS_GME_SME)
             )
 
         return cast(
             QuerySet[SolicitacaoManutencao, dict[str, Any]],
             queryset.values(*self.campos_listagem),
         )
+
+    @transaction.atomic
+    def registrar_aprovacao(
+        self,
+        solicitacao: dict[str, Any],
+        dados_analise: dict[str, Any],
+        usuario: Usuario,
+    ) -> dict[str, Any]:
+        """Registra a aprovação da GME/SME e envia a solicitação à vistoria.
+
+        A decisão é registrada no histórico ainda na fase de solicitação.
+        Em seguida, a solicitação passa para a fase de vistoria, aguardando
+        agendamento, e a nova situação também é registrada no histórico.
+
+        Args:
+            solicitacao: Dados da solicitação aprovada.
+            dados_analise: Decisão e observações da análise.
+            usuario: Usuário GME/SME responsável pela aprovação.
+
+        Returns:
+            Dados da análise registrada.
+        """
+        self.registrar_situacao(
+            solicitacao["id"],
+            dados_analise["decisao"],
+            usuario,
+            dados_analise.get("observacoes", ""),
+        )
+        self._atualizar_campos(
+            solicitacao,
+            {
+                "fase": FaseSolicitacao.VISTORIA,
+                "situacao": FaseVistoria.VISTORIA_AGUARDANDO,
+            },
+            usuario,
+        )
+        analise = self.criar_historico_analise(
+            solicitacao, dados_analise, usuario
+        )
+        self.registrar_situacao(
+            solicitacao["id"], FaseVistoria.VISTORIA_AGUARDANDO, usuario
+        )
+        return analise
