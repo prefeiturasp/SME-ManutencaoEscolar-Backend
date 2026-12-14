@@ -1,6 +1,5 @@
 """Repositórios do domínio de solicitações de manutenção."""
 
-from functools import partial
 from typing import Any, cast
 
 from django.db import transaction
@@ -95,30 +94,6 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
             solicitacao_manutencao_id=solicitacao_id,
             decisao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
         ).exists()
-
-    @transaction.atomic
-    def deletar(self, solicitacao_id: int, usuario: Usuario) -> None:
-        """Exclui logicamente a solicitação e seus registros associados.
-
-        Args:
-            solicitacao_id: Identificador da solicitação a excluir.
-            usuario: Usuário responsável pela exclusão.
-        """
-        solicitacao = self.model.objects.get(pk=solicitacao_id)
-        servicos = solicitacao.servicos_manutencao.all()
-
-        for servico in servicos:
-            fotos = servico.fotos.all()
-            for foto in fotos:
-                transaction.on_commit(partial(foto.arquivo.delete, save=False))
-                foto.soft_delete(usuario=usuario)
-
-            servico.soft_delete(usuario=usuario)
-
-        for historico in solicitacao.analises_solicitacao.all():
-            historico.soft_delete(usuario=usuario)
-
-        solicitacao.soft_delete(usuario=usuario)
 
     @transaction.atomic
     def registrar_analise(
