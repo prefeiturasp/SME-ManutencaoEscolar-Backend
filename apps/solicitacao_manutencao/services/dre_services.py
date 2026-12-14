@@ -9,6 +9,8 @@ from apps.core.services.anexo_service import AnexoService
 from apps.solicitacao_manutencao.constants import (
     MSG_DRE_DIFERENTE_DO_USUARIO,
     MSG_EDICAO_PERMITIDA_APENAS_A_MESMA_DRE,
+    MSG_EXCLUSAO_PERMITIDA_APENAS_NAO_ENVIADA_GME_SME,
+    MSG_SOLICITACAO_COM_REGISTRO_DE_ENVIO_GME_SME,
     MSG_UNIDADE_FORA_DA_DRE_DO_USUARIO,
     PerfisSolicitacao,
     SituacaoSolicitacao,
@@ -67,6 +69,30 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
         self.sme_repository = (
             sme_repository or SolicitacaoManutencaoSmeRepository()
         )
+
+    def deletar(self, solicitacao: dict[str, Any], usuario: Usuario) -> None:
+        """Exclui logicamente uma solicitação não enviada para a GME/SME.
+
+        Remove também os serviços, as fotos (inclusive os arquivos
+        armazenados) e o histórico de análises da solicitação.
+
+        Args:
+            solicitacao: Dados da solicitação a excluir.
+            usuario: Usuário DRE responsável pela exclusão.
+
+        Raises:
+            ValidationError: Se a situação não for "Não enviada para a
+                GME/SME" ou se houver registro de envio para a GME/SME.
+        """
+        if solicitacao["situacao"] != SituacaoSolicitacao.NAO_ENVIADO_GME_SME:
+            raise ValidationError(
+                {"situacao": MSG_EXCLUSAO_PERMITIDA_APENAS_NAO_ENVIADA_GME_SME}
+            )
+        if self.repository.possui_registro_de_envio_gme_sme(solicitacao["id"]):
+            raise ValidationError(
+                {"situacao": MSG_SOLICITACAO_COM_REGISTRO_DE_ENVIO_GME_SME}
+            )
+        self.repository.deletar(solicitacao["id"], usuario)
 
     @transaction.atomic
     def criar(

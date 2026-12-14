@@ -667,6 +667,28 @@ SOLICITACAO_MANUTENCAO_DRE_SCHEMA = extend_schema_view(
             ),
         ],
     ),
+    deletar_solicitacao_dre=extend_schema(
+        tags=[_TAG_SOLICITACAO],
+        summary="Exclui uma solicitação de manutenção (DRE)",
+        description=(
+            "Realiza a exclusão lógica de uma solicitação visível à DRE. "
+            'Só é permitida quando a situação é "Não enviada para a '
+            'GME/SME" e não há registro de envio para a GME/SME. Os '
+            "serviços, as fotos e os arquivos associados também são "
+            "removidos."
+        ),
+        responses={
+            204: OpenApiResponse(description="Solicitação excluída."),
+            400: OpenApiResponse(
+                description=(
+                    "Situação ou registro de envio não permitem a exclusão."
+                )
+            ),
+            401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
+            403: OpenApiResponse(description=_SOMENTE_PERFIL_DRE),
+            404: OpenApiResponse(description=_SOLICITACAO_NAO_ENCONTRADA),
+        },
+    ),
     editar_solicitacao_dre=extend_schema(
         tags=[_TAG_SOLICITACAO],
         summary="Edita uma solicitação de manutenção pela DRE",

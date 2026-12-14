@@ -33,7 +33,7 @@ class SolicitacaoManutencaoDreViewSet(SolicitacaoManutencaoBaseViewSet):
     """Disponibiliza as operações de solicitações do perfil DRE."""
 
     permission_classes = [PermissaoSolicitacoes, PermissaoPerfilDRE]
-    http_method_names = ["post", "put", "options"]
+    http_method_names = ["post", "put", "delete", "options"]
     serializer_classes: dict[str, type[BaseSerializer]] = {
         "criar_solicitacao_dre": SolicitacaoManutencaoDreCriarSerializer,
         "editar_solicitacao_dre": SolicitacaoManutencaoDreCriarSerializer,
@@ -157,3 +157,26 @@ class SolicitacaoManutencaoDreViewSet(SolicitacaoManutencaoBaseViewSet):
         return self._analisar_solicitacao(
             request, uuid, self.ue_service.solicitar_revisao
         )
+
+    @action(
+        detail=False,
+        methods=["delete"],
+        url_path=r"deletar-solicitacao-dre/(?P<uuid>[^/.]+)",
+    )
+    def deletar_solicitacao_dre(self, request: Request, uuid: str) -> Response:
+        """DRE exclui logicamente uma solicitação não enviada à GME/SME.
+
+        Args:
+            request: Requisição de exclusão.
+            uuid: UUID da solicitação.
+
+        Returns:
+            Resposta sem conteúdo após a exclusão.
+
+        Raises:
+            NotAuthenticated: Se o usuário não for identificado.
+            Http404: Se a solicitação não estiver visível.
+            DRFValidationError: Se a situação ou o registro de envio não
+                permitirem a exclusão.
+        """
+        return self._deletar_solicitacao(uuid, self.dre_service.deletar)

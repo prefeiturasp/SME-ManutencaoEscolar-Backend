@@ -42,6 +42,13 @@ MSG_UNIDADE_FORA_DA_DRE_DO_USUARIO = (
 MSG_EDICAO_PERMITIDA_APENAS_A_MESMA_DRE = (
     "Apenas usuários da DRE que criou a solicitação podem editá-la."
 )
+MSG_EXCLUSAO_PERMITIDA_APENAS_NAO_ENVIADA_GME_SME = (
+    "Apenas solicitações não enviadas para a GME/SME podem ser excluídas."
+)
+MSG_SOLICITACAO_COM_REGISTRO_DE_ENVIO_GME_SME = (
+    "Solicitações com registro de envio para a GME/SME não podem ser "
+    "excluídas."
+)
 MSG_SERVIDOR_RESPONSAVEL_UE_OBRIGATORIO = (
     "Informe o servidor responsável da unidade educacional."
 )

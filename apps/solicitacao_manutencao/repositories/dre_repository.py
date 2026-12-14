@@ -6,7 +6,10 @@ from django.db import transaction
 from django.db.models import Q, QuerySet
 
 from apps.solicitacao_manutencao.constants import SituacaoSolicitacao
-from apps.solicitacao_manutencao.models import SolicitacaoManutencao
+from apps.solicitacao_manutencao.models import (
+    HistoricoAnaliseSolicitacao,
+    SolicitacaoManutencao,
+)
 from apps.solicitacao_manutencao.repositories.solicitacao_repository import (
     SolicitacaoManutencaoBaseRepository,
 )
@@ -75,6 +78,21 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
             ),
             pk=solicitacao_id,
             criado_por__cargo__perfil=PerfilAcesso.DRE,
+        ).exists()
+
+    def possui_registro_de_envio_gme_sme(self, solicitacao_id: int) -> bool:
+        """Verifica se a solicitação já foi enviada para a GME/SME.
+
+        Args:
+            solicitacao_id: Identificador da solicitação.
+
+        Returns:
+            ``True`` se houver análise registrada com o envio para a
+            GME/SME, ainda que a solicitação tenha voltado para a DRE.
+        """
+        return HistoricoAnaliseSolicitacao.objects.filter(
+            solicitacao_manutencao_id=solicitacao_id,
+            decisao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
         ).exists()
 
     @transaction.atomic
