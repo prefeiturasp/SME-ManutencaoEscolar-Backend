@@ -1052,13 +1052,14 @@ def test_dre_edicao_rejeita_usuario_de_outra_dre(
             codigo="DRE98", nome="Outra DRE", abreviacao="OUT"
         ),
     )
+    dados = _dados_solicitacao_dre(usuario_outra_dre)
 
     with pytest.raises(
         PermissionDenied, match=MSG_EDICAO_PERMITIDA_APENAS_A_MESMA_DRE
     ):
         SolicitacaoManutencaoDreService().atualizar(
             solicitacao,
-            _dados_solicitacao_dre(usuario_outra_dre),
+            dados,
             usuario_outra_dre,
         )
 
@@ -1078,12 +1079,13 @@ def test_dre_edicao_rejeita_solicitacao_nao_criada_por_usuario_dre(
         criado_por=usuario_ue,
     )
     solicitacao = {"id": criada.id, "situacao": criada.situacao}
+    dados = _dados_solicitacao_dre(usuario_dre)
 
     with pytest.raises(
         PermissionDenied, match=MSG_EDICAO_PERMITIDA_APENAS_A_MESMA_DRE
     ):
         SolicitacaoManutencaoDreService().atualizar(
-            solicitacao, _dados_solicitacao_dre(usuario_dre), usuario_dre
+            solicitacao, dados, usuario_dre
         )
 
     assert not HistoricoAnaliseSolicitacao.objects.exists()
@@ -1094,10 +1096,11 @@ def test_dre_edicao_rejeita_solicitacao_ja_enviada_para_gme_sme(
 ) -> None:
     """Impede editar a solicitação aguardando análise da GME/SME."""
     solicitacao = _criar_solicitacao_dre(usuario_dre, enviar=True)
+    dados = _dados_solicitacao_dre(usuario_dre)
 
     with pytest.raises(ValidationError) as erro:
         SolicitacaoManutencaoDreService().atualizar(
-            solicitacao, _dados_solicitacao_dre(usuario_dre), usuario_dre
+            solicitacao, dados, usuario_dre
         )
 
     assert "situacao" in erro.value.message_dict
