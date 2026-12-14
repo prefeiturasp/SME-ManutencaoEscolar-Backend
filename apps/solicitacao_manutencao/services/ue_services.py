@@ -96,6 +96,9 @@ class SolicitacaoManutencaoUeService(SolicitacaoManutencaoBaseService):
     def deletar(self, solicitacao: dict[str, Any], usuario: Usuario) -> None:
         """Exclui logicamente uma solicitação.
 
+        A exclusão é delegada ao repositório da UE, que usa o método
+        ``deletar`` herdado de ``SolicitacaoManutencaoBaseRepository``.
+
         Args:
             solicitacao: Dados da solicitação a excluir.
             usuario: Usuário responsável pela exclusão.
@@ -113,6 +116,7 @@ class SolicitacaoManutencaoUeService(SolicitacaoManutencaoBaseService):
                 }
             )
         try:
+            # Repositório da UE (herda ``deletar`` da base).
             self.repository.deletar(solicitacao["id"], usuario)
         except Exception:
             logger.exception(

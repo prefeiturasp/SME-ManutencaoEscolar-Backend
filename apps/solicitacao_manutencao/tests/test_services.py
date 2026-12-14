@@ -1114,6 +1114,46 @@ def test_detalhes_propaga_erro_inesperado_na_consulta(
         )
 
 
+def test_ue_exclui_logicamente_solicitacao_com_servico_e_foto(
+    usuario_ue: Usuario,
+) -> None:
+    """Exclui a solicitação da UE junto com seus serviços e fotos."""
+    criada = SolicitacaoManutencao.objects.create(
+        codigo="SOL-UE-EXCLUIR",
+        tipo_atendimento="comum",
+        situacao=SituacaoSolicitacao.NAO_ENVIADO_DRE,
+        criado_por=usuario_ue,
+    )
+    servico = ServicoManutencao.objects.create(
+        solicitacao_manutencao=criada,
+        descricao="Reparo",
+        criado_por=usuario_ue,
+    )
+    anexo = ArquivoServicoManutencaoUeRepository().criar(
+        {
+            "nome_original": "excluir.jpg",
+            "arquivo": SimpleUploadedFile(
+                "excluir.jpg", b"imagem", content_type="image/jpeg"
+            ),
+            "tipo": "imagem",
+            "tipo_mime": "image/jpeg",
+            "tamanho_bytes": 6,
+        },
+        servico.id,
+        usuario_ue,
+    )
+    solicitacao = {"id": criada.id, "situacao": criada.situacao}
+
+    SolicitacaoManutencaoUeService().deletar(solicitacao, usuario_ue)
+
+    assert not SolicitacaoManutencao.objects.filter(pk=criada.pk).exists()
+    assert SolicitacaoManutencao.dm_objects.get(pk=criada.pk).deletado_por == (
+        usuario_ue
+    )
+    assert ServicoManutencao.dm_objects.get(pk=servico.pk).deletado_em
+    assert FotoLocalReparo.dm_objects.get(pk=anexo["id"]).deletado_em
+
+
 def test_ue_exclusao_propaga_erro_inesperado(usuario_ue: Usuario) -> None:
     """Registra e propaga a falha ao excluir solicitação inexistente."""
     solicitacao = {
