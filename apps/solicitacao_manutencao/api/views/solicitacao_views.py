@@ -203,6 +203,37 @@ class SolicitacaoManutencaoBaseViewSet(GenericViewSet):
             status=status.HTTP_200_OK,
         )
 
+    def _deletar_solicitacao(
+        self,
+        uuid: str,
+        deletar: Callable[[dict[str, Any], Usuario], None],
+    ) -> Response:
+        """Executa o fluxo comum de exclusão de uma solicitação.
+
+        Args:
+            uuid: UUID da solicitação.
+            deletar: Método do serviço que exclui a solicitação.
+
+        Returns:
+            Resposta sem conteúdo após a exclusão.
+
+        Raises:
+            NotAuthenticated: Se o usuário autenticado não for identificado.
+            Http404: Se a solicitação não existir ou não estiver visível.
+            DRFValidationError: Se o serviço rejeitar a exclusão.
+        """
+        usuario = self._usuario_logado()
+        if usuario is None:
+            raise NotAuthenticated(MSG_USUARIO_NAO_IDENTIFICADO)
+        solicitacao = self.service.get_detalhes_solicitacao(usuario, uuid)
+        if solicitacao is None:
+            raise Http404(MSG_SOLICITACAO_NAO_ENCONTRADA)
+        try:
+            deletar(solicitacao, usuario)
+        except DjangoValidationError as exc:
+            raise DRFValidationError(exc.message_dict) from exc
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
 
 @SOLICITACAO_MANUTENCAO_SCHEMA
 class SolicitacaoManutencaoViewSet(
