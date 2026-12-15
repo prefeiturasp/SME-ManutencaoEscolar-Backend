@@ -20,6 +20,7 @@ from apps.solicitacao_manutencao.constants import (
     MSG_DECISAO_DRE_DEVE_SER_REPROVADA,
     MSG_DECISAO_DRE_DEVE_SER_REVISAO,
     MSG_DECISAO_GME_SME_DEVE_SER_APROVADA,
+    MSG_DECISAO_GME_SME_DEVE_SER_REPROVADA,
     MSG_SERVIDOR_RESPONSAVEL_UE_OBRIGATORIO,
     MSG_SERVIDOR_RESPONSAVEL_UE_SEM_UNIDADE,
     PerfisSolicitacao,
@@ -348,6 +349,24 @@ class HistoricoAprovacaoGmeSmeSerializer(
         ],
         error_messages={
             "invalid_choice": MSG_DECISAO_GME_SME_DEVE_SER_APROVADA
+        },
+    )
+
+
+class HistoricoReprovacaoGmeSmeSerializer(
+    HistoricoAnaliseSolicitacaoSerializer
+):
+    """Valida e serializa a reprovação de uma solicitação pela GME/SME."""
+
+    decisao = serializers.ChoiceField(
+        choices=[
+            (
+                SituacaoSolicitacao.REPROVADA_GME_SME.value,
+                SituacaoSolicitacao.REPROVADA_GME_SME.label,
+            )
+        ],
+        error_messages={
+            "invalid_choice": MSG_DECISAO_GME_SME_DEVE_SER_REPROVADA
         },
     )
 
