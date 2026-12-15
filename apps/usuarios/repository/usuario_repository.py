@@ -181,16 +181,17 @@ class UsuarioRepository:
             - ``perfil_acesso``: Informações do cargo e perfil de acesso.
             - ``funcionalidades``: Funcionalidades liberadas ao perfil.
         """
+        perfil_codigo = usuario.perfil
         perfil = {}
-        if usuario.cargo:
-            cargo = usuario.cargo.nome
+        if usuario.cargo or perfil_codigo is not None:
+            cargo = usuario.cargo.nome if usuario.cargo else None
             perfil = {
                 "cargo": cargo,
                 "perfil": {
-                    "codigo": usuario.perfil,
+                    "codigo": perfil_codigo,
                     "descricao": (
-                        PerfilAcesso(usuario.perfil).label
-                        if usuario.perfil is not None
+                        PerfilAcesso(perfil_codigo).label
+                        if perfil_codigo is not None
                         else None
                     ),
                 },
