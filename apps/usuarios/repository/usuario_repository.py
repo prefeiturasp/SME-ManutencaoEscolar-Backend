@@ -231,8 +231,8 @@ class UsuarioRepository:
             logger.exception("Erro ao atualizar a senha do usuário.")
             raise
 
-    @staticmethod
-    def obter_diretoria_regional(username: str) -> dict[str, Any] | None:
+    @classmethod
+    def obter_diretoria_regional(cls, username: str) -> dict[str, Any] | None:
         """Retorna os dados da diretoria regional vinculada ao usuário.
 
         Args:
@@ -241,16 +241,13 @@ class UsuarioRepository:
         Returns:
             Dados da diretoria regional ou ``None`` quando não possui vínculo.
         """
-        usuario = (
-            Usuario.objects.filter(username=username)
-            .select_related("diretoria_regional__dados")
-            .first()
-        )
-        if usuario is None:
+        acesso = cls.obter_acesso_ativo(username)
+
+        if acesso is None or acesso.diretoria_regional is None:
             return None
 
         return DiretoriaRegionalRepository.serializar(
-            usuario.diretoria_regional
+            acesso.diretoria_regional
         )
 
     @staticmethod

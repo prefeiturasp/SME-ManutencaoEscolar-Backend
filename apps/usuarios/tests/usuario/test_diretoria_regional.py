@@ -44,7 +44,6 @@ def test_me_retorna_a_dre_do_usuario_dre(
     usuario = _criar_usuario(
         "1000003",
         cargo=cargo_dre,
-        diretoria_regional=diretoria_regional_centro,
     )
 
     HistoricoAcessoUsuario.objects.create(
