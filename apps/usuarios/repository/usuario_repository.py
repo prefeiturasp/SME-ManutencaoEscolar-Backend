@@ -266,8 +266,10 @@ class UsuarioRepository:
         gestores = (
             Usuario.objects.filter(
                 is_active=True,
-                cargo__perfil=PerfilAcesso.DRE,
-                diretoria_regional_id=diretoria_regional_id,
+                historicos_acesso__perfil=PerfilAcesso.DRE,
+                historicos_acesso__diretoria_regional_id=diretoria_regional_id,
+                historicos_acesso__data_fim__isnull=True,
+                historicos_acesso__deletado_em__isnull=True,
             )
             .exclude(email__regex=REGEX_EMAIL_VAZIO)
             .values("nome", "email", "registro_funcional")
@@ -289,8 +291,10 @@ class UsuarioRepository:
         return list(
             Usuario.objects.filter(
                 is_active=True,
-                cargo__perfil=PerfilAcesso.DRE,
-                diretoria_regional_id=diretoria_regional_id,
+                historicos_acesso__perfil=PerfilAcesso.DRE,
+                historicos_acesso__diretoria_regional_id=diretoria_regional_id,
+                historicos_acesso__data_fim__isnull=True,
+                historicos_acesso__deletado_em__isnull=True,
             ).values_list("id", flat=True)
         )
 
