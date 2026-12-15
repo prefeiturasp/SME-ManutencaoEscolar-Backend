@@ -18,8 +18,7 @@ from apps.escola.models.tipos_escola import TipoEscola
 from apps.escola.models.unidade_educacional import Unidadeeducacional
 from apps.lote.models import Lote, LoteDiretoriaRegional
 from apps.usuarios.constants import PerfilAcesso
-from apps.usuarios.models.cargo_eol import CargoEOL
-from apps.usuarios.models.usuario import Usuario
+from apps.usuarios.models import CargoEOL, HistoricoAcessoUsuario, Usuario
 from config.celery import app as celery_app
 
 
@@ -65,10 +64,15 @@ def api_cliente(usuario_ativo: Usuario) -> APIClient:
 
 
 @pytest.fixture
-def api_cliente_perfil(db: Any) -> Callable[[str | None], APIClient]:
+def api_cliente_perfil(
+    db: Any,
+    unidade_educacional_emef: Unidadeeducacional,
+    diretoria_regional_centro: DiretoriaRegional,
+    empresa: Empresa,
+) -> Callable[[str | None], APIClient]:
     """Retorna uma fábrica de clientes autenticados com o perfil informado.
 
-    Com ``None`` cria um usuário sem cargo vinculado.
+    Com ``None`` cria um usuário sem histórico de acesso.
     """
 
     def _criar(perfil: str | None) -> APIClient:
@@ -79,12 +83,29 @@ def api_cliente_perfil(db: Any) -> Callable[[str | None], APIClient]:
                 nome=f"Cargo {perfil}",
                 perfil=perfil,
             )
+
         usuario = Usuario.objects.create(
             username=f"usuario-{perfil}",
             nome=f"Usuário {perfil}",
             cargo=cargo,
             is_active=True,
         )
+
+        if perfil is not None:
+            dados_acesso = {
+                "usuario": usuario,
+                "perfil": perfil,
+            }
+
+            if perfil == PerfilAcesso.UE:
+                dados_acesso["unidade_educacional"] = unidade_educacional_emef
+            elif perfil == PerfilAcesso.DRE:
+                dados_acesso["diretoria_regional"] = diretoria_regional_centro
+            elif perfil == PerfilAcesso.EMPRESA:
+                dados_acesso["empresa"] = empresa
+
+            HistoricoAcessoUsuario.objects.create(**dados_acesso)
+
         cliente = APIClient()
         cliente.force_authenticate(user=usuario)
         return cliente
@@ -114,8 +135,8 @@ def cargo_perfil_sme() -> CargoEOL:
 
 @pytest.fixture
 def usuario_ativo(cargo_perfil_sme: CargoEOL) -> Usuario:
-    """Fixture de usuario ativo, com perfil GME/SME."""
-    return Usuario.objects.create(
+    """Fixture de usuário ativo, com perfil GME/SME."""
+    usuario = Usuario.objects.create(
         username="9876543219",
         nome="João da Silva",
         registro_funcional=None,
@@ -125,11 +146,21 @@ def usuario_ativo(cargo_perfil_sme: CargoEOL) -> Usuario:
         is_active=True,
     )
 
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario,
+        perfil=PerfilAcesso.SME,
+    )
+
+    return usuario
+
 
 @pytest.fixture
-def usuario_ue(cargo_perfil_diretor: CargoEOL) -> Usuario:
-    """Fixture de usuario ativo com perfil de Unidade Educacional (UE)."""
-    return Usuario.objects.create(
+def usuario_ue(
+    cargo_perfil_diretor: CargoEOL,
+    unidade_educacional_emef: Unidadeeducacional,
+) -> Usuario:
+    """Fixture de usuário ativo com perfil de Unidade Educacional (UE)."""
+    usuario = Usuario.objects.create(
         username="11122233344",
         nome="Maria Diretora",
         registro_funcional=None,
@@ -138,6 +169,14 @@ def usuario_ue(cargo_perfil_diretor: CargoEOL) -> Usuario:
         cargo=cargo_perfil_diretor,
         is_active=True,
     )
+
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario,
+        perfil=PerfilAcesso.UE,
+        unidade_educacional=unidade_educacional_emef,
+    )
+
+    return usuario
 
 
 @pytest.fixture
@@ -149,9 +188,12 @@ def api_cliente_ue(usuario_ue: Usuario) -> APIClient:
 
 
 @pytest.fixture
-def usuario_inativo(cargo_perfil_diretor: CargoEOL) -> Usuario:
-    """Fixture de usuario inativo."""
-    return Usuario.objects.create(
+def usuario_inativo(
+    cargo_perfil_diretor: CargoEOL,
+    unidade_educacional_emef: Unidadeeducacional,
+) -> Usuario:
+    """Fixture de usuário inativo."""
+    usuario = Usuario.objects.create(
         username="9876543211",
         nome="Pedro da Silva",
         registro_funcional=None,
@@ -160,6 +202,14 @@ def usuario_inativo(cargo_perfil_diretor: CargoEOL) -> Usuario:
         cargo=cargo_perfil_diretor,
         is_active=False,
     )
+
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario,
+        perfil=PerfilAcesso.UE,
+        unidade_educacional=unidade_educacional_emef,
+    )
+
+    return usuario
 
 
 @pytest.fixture
@@ -192,7 +242,7 @@ def usuario_ativo_dict(usuario_ativo: Usuario) -> dict[str, object]:
 @pytest.fixture
 def usuario_sincronizacao(cargo_perfil_sme: CargoEOL) -> Usuario:
     """Configura o usuário global como responsável pela sincronização."""
-    return Usuario.objects.create(
+    usuario = Usuario.objects.create(
         username="sincronizacao_eol",
         nome="Sincronizador Dados do EOL",
         registro_funcional=None,
@@ -200,6 +250,13 @@ def usuario_sincronizacao(cargo_perfil_sme: CargoEOL) -> Usuario:
         cargo=cargo_perfil_sme,
         is_active=False,
     )
+
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario,
+        perfil=PerfilAcesso.SME,
+    )
+
+    return usuario
 
 
 @pytest.fixture

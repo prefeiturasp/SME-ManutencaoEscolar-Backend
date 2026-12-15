@@ -57,16 +57,21 @@ class Usuario(AbstractUser):
 
     @property
     def perfil(self) -> str | None:
-        """Retorna o perfil de acesso através do cargo."""
-        if self.cargo is None:
-            return None
-        return self.cargo.perfil or None
+        """Retorna o perfil de acesso atual do usuário."""
+        return (
+            self.historicos_acesso.filter(
+                data_fim__isnull=True,
+                deletado_em__isnull=True,
+            )
+            .values_list("perfil", flat=True)
+            .first()
+        )
 
     @property
     def funcionalidades(self) -> list[str]:
         """Retorna as funcionalidades liberadas para o perfil do usuário.
 
-        Usuários sem cargo, ou com cargo sem perfil de acesso, não têm
+        Usuários sem histórico de acesso ativo não têm, não têm
         nenhuma funcionalidade liberada.
         """
         liberadas: frozenset[str] = FUNCIONALIDADES_POR_PERFIL.get(

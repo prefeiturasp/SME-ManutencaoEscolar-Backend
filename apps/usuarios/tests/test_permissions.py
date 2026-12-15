@@ -9,8 +9,7 @@ from apps.usuarios.constants import (
     Funcionalidade,
     PerfilAcesso,
 )
-from apps.usuarios.models.cargo_eol import CargoEOL
-from apps.usuarios.models.usuario import Usuario
+from apps.usuarios.models import CargoEOL, HistoricoAcessoUsuario, Usuario
 from apps.usuarios.permissions import PermissaoCadastros
 
 pytestmark = pytest.mark.django_db
@@ -116,9 +115,16 @@ class TestUsuarioFuncionalidades:
         ]
         assert usuario_ativo.tem_acesso(Funcionalidade.SOLICITACAO_MANUTENCAO)
 
-    def test_usuario_ue_nao_tem_acesso_a_cadastros(self, cargo_perfil_diretor):
+    def test_usuario_ue_nao_tem_acesso_a_cadastros(
+        self, cargo_perfil_diretor, unidade_educacional_emef
+    ):
         usuario = Usuario.objects.create(
             username="ue", nome="UE", cargo=cargo_perfil_diretor
+        )
+        HistoricoAcessoUsuario.objects.create(
+            usuario=usuario,
+            perfil=PerfilAcesso.UE,
+            unidade_educacional=unidade_educacional_emef,
         )
         assert not usuario.tem_acesso(Funcionalidade.CADASTROS)
         assert usuario.tem_acesso(Funcionalidade.RELATORIOS)

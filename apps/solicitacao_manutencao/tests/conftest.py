@@ -12,7 +12,7 @@ from apps.escola.models import Unidadeeducacional
 from apps.servico.models import Servico
 from apps.solicitacao_manutencao.models import FotoLocalReparo
 from apps.usuarios.constants import PerfilAcesso
-from apps.usuarios.models import CargoEOL, Usuario
+from apps.usuarios.models import CargoEOL, HistoricoAcessoUsuario, Usuario
 
 
 @pytest.fixture(autouse=True)
@@ -42,13 +42,22 @@ def usuario_dre(unidade_educacional_emef: Unidadeeducacional) -> Usuario:
         nome="Gestor DRE",
         perfil=PerfilAcesso.DRE,
     )
-    return Usuario.objects.create(
+
+    usuario = Usuario.objects.create(
         username="usuario-dre-solicitacao",
         nome="Gestor DRE",
         cargo=cargo,
         is_active=True,
         diretoria_regional=unidade_educacional_emef.diretoria_regional,
     )
+
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario,
+        perfil=PerfilAcesso.DRE,
+        diretoria_regional=unidade_educacional_emef.diretoria_regional,
+    )
+
+    return usuario
 
 
 @pytest.fixture

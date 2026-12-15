@@ -7,10 +7,12 @@ import pytest
 from django.core.management import CommandError, call_command
 
 from apps.escola.management.commands.sincronizar_diretores import Command
-from apps.escola.models import HistoricoResponsavel, ResponsavelUnidade
-from apps.escola.models.unidade_educacional import Unidadeeducacional
-from apps.usuarios.models.cargo_eol import CargoEOL
-from apps.usuarios.models.usuario import Usuario
+from apps.escola.models import (
+    HistoricoResponsavel,
+    ResponsavelUnidade,
+    Unidadeeducacional,
+)
+from apps.usuarios.models import CargoEOL, HistoricoAcessoUsuario, Usuario
 
 pytestmark = pytest.mark.django_db
 
@@ -1345,6 +1347,9 @@ class TestSincronizarDiretores:
             "_coletar_registros",
             return_value=[],
         ):
+            HistoricoAcessoUsuario.objects.filter(
+                usuario__username="sincronizacao_eol",
+            ).delete()
             Usuario.objects.filter(
                 username="sincronizacao_eol",
             ).delete()

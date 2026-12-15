@@ -14,7 +14,7 @@ from apps.usuarios.constants import REGEX_EMAIL_VAZIO, PerfilAcesso
 from apps.usuarios.exceptions import (
     UsuarioNaoEncontradoError,
 )
-from apps.usuarios.models import Usuario
+from apps.usuarios.models import HistoricoAcessoUsuario, Usuario
 
 logger = get_logger(__name__)
 
@@ -388,3 +388,19 @@ class UsuarioRepository:
             .values("nome", "email", "username")
         )
         return cast(list[dict[str, Any]], list(usuarios))
+
+    @staticmethod
+    def obter_acesso_ativo(username: str) -> HistoricoAcessoUsuario | None:
+        """Retorna o histórico de acesso ativo do usuário."""
+        return (
+            HistoricoAcessoUsuario.objects.filter(
+                usuario__username=username,
+                data_fim__isnull=True,
+                deletado_em__isnull=True,
+            )
+            .select_related(
+                "unidade_educacional__diretoria_regional",
+                "diretoria_regional__dados",
+            )
+            .first()
+        )

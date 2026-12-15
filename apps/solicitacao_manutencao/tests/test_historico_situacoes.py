@@ -28,7 +28,7 @@ from apps.solicitacao_manutencao.services.solicitacao_service import (
     SolicitacaoManutencaoService,
 )
 from apps.usuarios.constants import PerfilAcesso
-from apps.usuarios.models import CargoEOL, Usuario
+from apps.usuarios.models import CargoEOL, HistoricoAcessoUsuario, Usuario
 
 pytestmark = pytest.mark.django_db
 
@@ -335,6 +335,11 @@ def test_dre_visualiza_o_historico_da_sua_diretoria(
         registro_funcional="7777777",
         nome="Ana Gestora",
         cargo=cargo,
+        diretoria_regional=diretoria_regional_centro,
+    )
+    HistoricoAcessoUsuario.objects.create(
+        usuario=gestor,
+        perfil=PerfilAcesso.DRE,
         diretoria_regional=diretoria_regional_centro,
     )
     solicitacao = _nova_solicitacao(unidade_educacional_emef, usuario_ue)

@@ -4,7 +4,7 @@ import pytest
 
 from apps.escola.models import DiretoriaRegional
 from apps.usuarios.constants import PerfilAcesso
-from apps.usuarios.models import CargoEOL, Usuario
+from apps.usuarios.models import CargoEOL, HistoricoAcessoUsuario, Usuario
 from apps.usuarios.repository.usuario_repository import UsuarioRepository
 from apps.usuarios.services.usuario_service import UsuarioService
 
@@ -41,9 +41,15 @@ def test_me_retorna_a_dre_do_usuario_dre(
     cargo_dre: CargoEOL, diretoria_regional_centro: DiretoriaRegional
 ) -> None:
     """Usa o vínculo do usuário para informar a DRE no /me."""
-    _criar_usuario(
+    usuario = _criar_usuario(
         "1000003",
         cargo=cargo_dre,
+        diretoria_regional=diretoria_regional_centro,
+    )
+
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario,
+        perfil=PerfilAcesso.DRE,
         diretoria_regional=diretoria_regional_centro,
     )
 

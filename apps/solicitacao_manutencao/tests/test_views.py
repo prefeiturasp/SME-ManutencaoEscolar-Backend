@@ -69,7 +69,7 @@ from apps.solicitacao_manutencao.serializers import (
     SolicitacaoManutencaoListSerializer,
 )
 from apps.usuarios.constants import PerfilAcesso
-from apps.usuarios.models import CargoEOL, Usuario
+from apps.usuarios.models import CargoEOL, HistoricoAcessoUsuario, Usuario
 
 pytestmark = pytest.mark.django_db
 
@@ -162,13 +162,20 @@ def test_seleciona_serializer_conforme_acao(usuario_ue: Usuario) -> None:
     )
 
 
-def test_seleciona_serializer_de_analise_para_perfil_dre() -> None:
+def test_seleciona_serializer_de_analise_para_perfil_dre(
+    diretoria_regional_centro,
+) -> None:
     """Seleciona o serializer pela ação, independentemente do perfil."""
     cargo = CargoEOL.objects.create(
         codigo="perfil-dre", nome="Cargo DRE", perfil=PerfilAcesso.DRE
     )
     usuario = Usuario.objects.create(
         username="usuario-dre", nome="Usuário DRE", cargo=cargo, is_active=True
+    )
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario,
+        perfil=PerfilAcesso.DRE,
+        diretoria_regional=diretoria_regional_centro,
     )
     requisicao = APIRequestFactory().put(URL_SOLICITACOES)
     force_authenticate(requisicao, user=usuario)
@@ -2160,6 +2167,11 @@ def test_dre_edicao_permite_outro_usuario_da_mesma_dre(
         nome="Outro Gestor DRE",
         cargo=usuario_dre.cargo,
         is_active=True,
+        diretoria_regional=usuario_dre.diretoria_regional,
+    )
+    HistoricoAcessoUsuario.objects.create(
+        usuario=outro_usuario,
+        perfil=PerfilAcesso.DRE,
         diretoria_regional=usuario_dre.diretoria_regional,
     )
     api_cliente.force_authenticate(user=outro_usuario)

@@ -54,8 +54,7 @@ from apps.solicitacao_manutencao.services.ue_services import (
     SolicitacaoManutencaoUeService,
 )
 from apps.usuarios.constants import PerfilAcesso
-from apps.usuarios.models import Usuario
-from apps.usuarios.models.cargo_eol import CargoEOL
+from apps.usuarios.models import CargoEOL, HistoricoAcessoUsuario, Usuario
 
 pytestmark = pytest.mark.django_db
 
@@ -120,6 +119,11 @@ def test_lista_e_detalha_solicitacoes_para_usuario_dre(
         username="usuario-dre-service",
         nome="Usuário DRE",
         cargo=cargo_dre,
+        diretoria_regional=unidade_educacional_emef.diretoria_regional,
+    )
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario_dre,
+        perfil=PerfilAcesso.DRE,
         diretoria_regional=unidade_educacional_emef.diretoria_regional,
     )
     solicitacao = SolicitacaoManutencao.objects.create(
