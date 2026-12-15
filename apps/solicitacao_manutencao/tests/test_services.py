@@ -24,6 +24,7 @@ from apps.solicitacao_manutencao.constants import (
     MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_DRE,
     MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_GME_SME,
     MSG_SOLICITACAO_REPROVADA_DRE,
+    MSG_SOLICITACAO_REPROVADA_GME_SME,
     MSG_SOLICITACAO_REVISAO_DRE,
     MSG_UNIDADE_FORA_DA_DRE_DO_USUARIO,
     FaseSolicitacao,
@@ -1389,7 +1390,7 @@ def test_sme_aprova_solicitacao_e_envia_para_vistoria(
         situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
     )
 
-    resultado = SolicitacaoManutencaoUeService().aprovar_pela_sme(
+    resultado = SolicitacaoManutencaoDreService().aprovar_pela_sme(
         {
             "id": solicitacao.id,
             "codigo": solicitacao.codigo,
@@ -1457,7 +1458,7 @@ def test_sme_aprovacao_propaga_erro_inesperado(
     )
 
     with pytest.raises(KeyError):
-        SolicitacaoManutencaoUeService().aprovar_pela_sme(
+        SolicitacaoManutencaoDreService().aprovar_pela_sme(
             {
                 "id": solicitacao.id,
                 "codigo": solicitacao.codigo,
@@ -1528,7 +1529,7 @@ def test_sme_aprovacao_rejeita_solicitacao_que_nao_aguarda_analise(
     )
 
     with pytest.raises(ValidationError) as erro:
-        SolicitacaoManutencaoUeService().aprovar_pela_sme(
+        SolicitacaoManutencaoDreService().aprovar_pela_sme(
             {
                 "id": solicitacao.id,
                 "codigo": solicitacao.codigo,
@@ -1587,3 +1588,111 @@ def test_dre_nao_exclui_solicitacao_com_registro_de_envio(
         "situacao": [MSG_SOLICITACAO_COM_REGISTRO_DE_ENVIO_GME_SME]
     }
     assert SolicitacaoManutencao.objects.filter(pk=solicitacao["id"]).exists()
+
+
+@pytest.mark.parametrize(
+    "solicitante", [PerfisSolicitacao.UE, PerfisSolicitacao.DRE]
+)
+def test_sme_reprova_solicitacao(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ativo: Usuario,
+    solicitante: str,
+) -> None:
+    """Reprova pela GME/SME solicitações de origem UE e DRE."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="sme-reprovacao",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
+        solicitante=solicitante,
+    )
+
+    resultado = SolicitacaoManutencaoDreService().reprovar_pela_sme(
+        {
+            "id": solicitacao.id,
+            "codigo": solicitacao.codigo,
+            "situacao": solicitacao.situacao,
+        },
+        {"decisao": SituacaoSolicitacao.REPROVADA_GME_SME},
+        usuario_ativo,
+    )
+
+    solicitacao.refresh_from_db()
+    assert resultado["analise"]["decisao"] == (
+        SituacaoSolicitacao.REPROVADA_GME_SME
+    )
+    assert resultado["mensagem"] == MSG_SOLICITACAO_REPROVADA_GME_SME.format(
+        codigo=solicitacao.codigo
+    )
+    assert solicitacao.fase == FaseSolicitacao.SOLICITACAO
+    assert solicitacao.situacao == SituacaoSolicitacao.REPROVADA_GME_SME
+
+
+@pytest.mark.parametrize(
+    "situacao",
+    [
+        SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
+        SituacaoSolicitacao.APROVADA_GME_SME,
+        SituacaoSolicitacao.REPROVADA_GME_SME,
+    ],
+)
+def test_sme_reprovacao_rejeita_solicitacao_que_nao_aguarda_analise(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ativo: Usuario,
+    situacao: str,
+) -> None:
+    """Rejeita a reprovação fora da situação de análise da GME/SME."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="sme-reprovacao-2",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        situacao=situacao,
+    )
+
+    with pytest.raises(ValidationError) as erro:
+        SolicitacaoManutencaoDreService().reprovar_pela_sme(
+            {
+                "id": solicitacao.id,
+                "codigo": solicitacao.codigo,
+                "situacao": solicitacao.situacao,
+            },
+            {"decisao": SituacaoSolicitacao.REPROVADA_GME_SME},
+            usuario_ativo,
+        )
+
+    assert erro.value.message_dict == {
+        "situacao": [MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_GME_SME]
+    }
+    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    solicitacao.refresh_from_db()
+    assert solicitacao.situacao == situacao
+
+
+def test_sme_reprovacao_propaga_erro_inesperado(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ativo: Usuario,
+) -> None:
+    """Registra e propaga a falha ao reprovar sem informar a decisão."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="sme-reprovacao-3",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
+    )
+
+    with pytest.raises(KeyError):
+        SolicitacaoManutencaoDreService().reprovar_pela_sme(
+            {
+                "id": solicitacao.id,
+                "codigo": solicitacao.codigo,
+                "situacao": solicitacao.situacao,
+            },
+            {},
+            usuario_ativo,
+        )
+
+    solicitacao.refresh_from_db()
+    assert solicitacao.situacao == (
+        SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    )
+    assert not HistoricoAnaliseSolicitacao.objects.exists()
