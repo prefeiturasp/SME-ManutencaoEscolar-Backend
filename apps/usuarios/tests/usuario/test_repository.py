@@ -12,8 +12,7 @@ from apps.escola.models import (
 )
 from apps.usuarios.constants import PerfilAcesso
 from apps.usuarios.exceptions import UsuarioNaoEncontradoError
-from apps.usuarios.models import CargoEOL
-from apps.usuarios.models.usuario import Usuario
+from apps.usuarios.models import CargoEOL, HistoricoAcessoUsuario, Usuario
 from apps.usuarios.repository.usuario_repository import UsuarioRepository
 
 pytestmark = pytest.mark.django_db
@@ -456,3 +455,25 @@ class TestUsuarioRepository:
             UsuarioRepository.atualizar_senha_usuario("1234567", "nova-senha")
 
         consulta_mock.assert_called_once_with("1234567")
+
+    def test_deve_retornar_perfil_mesmo_sem_cargo(self):
+        usuario = Usuario.objects.create(
+            username="usuario-sem-cargo",
+            nome="Usuário sem cargo",
+            email="usuario@email.com",
+        )
+
+        HistoricoAcessoUsuario.objects.create(
+            usuario=usuario,
+            perfil=PerfilAcesso.SME,
+        )
+
+        resultado = UsuarioRepository._retorna_usuario_em_dicionario(usuario)
+
+        assert resultado["perfil_acesso"] == {
+            "cargo": None,
+            "perfil": {
+                "codigo": PerfilAcesso.SME,
+                "descricao": PerfilAcesso(PerfilAcesso.SME).label,
+            },
+        }
