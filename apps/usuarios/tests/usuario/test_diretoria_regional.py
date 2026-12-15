@@ -27,28 +27,39 @@ def outra_dre() -> DiretoriaRegional:
     )
 
 
-def _criar_usuario(username: str, **campos: object) -> Usuario:
+def _criar_usuario(
+    username: str,
+    perfil_acesso: str | None = PerfilAcesso.DRE,
+    **campos: object,
+) -> Usuario:
     dados: dict[str, object] = {
         "username": username,
         "nome": f"Usuário {username}",
         "email": f"{username}@teste.com",
     }
+
+    diretoria_regional = campos.pop("diretoria_regional", None)
     dados.update(campos)
-    return Usuario.objects.create(**dados)
+
+    usuario = Usuario.objects.create(**dados)
+
+    if perfil_acesso == PerfilAcesso.DRE and diretoria_regional is not None:
+        HistoricoAcessoUsuario.objects.create(
+            usuario=usuario,
+            perfil=PerfilAcesso.DRE,
+            diretoria_regional=diretoria_regional,
+        )
+
+    return usuario
 
 
 def test_me_retorna_a_dre_do_usuario_dre(
     cargo_dre: CargoEOL, diretoria_regional_centro: DiretoriaRegional
 ) -> None:
     """Usa o vínculo do usuário para informar a DRE no /me."""
-    usuario = _criar_usuario(
+    _criar_usuario(
         "1000003",
         cargo=cargo_dre,
-    )
-
-    HistoricoAcessoUsuario.objects.create(
-        usuario=usuario,
-        perfil=PerfilAcesso.DRE,
         diretoria_regional=diretoria_regional_centro,
     )
 
@@ -67,7 +78,7 @@ def test_me_retorna_a_dre_do_usuario_dre(
 
 def test_obter_diretoria_regional_retorna_nulo_sem_vinculo() -> None:
     """Retorna ``None`` quando o usuário não tem DRE vinculada."""
-    _criar_usuario("1000004", diretoria_regional=None)
+    _criar_usuario("1000004")
 
     assert UsuarioRepository.obter_diretoria_regional("1000004") is None
 
@@ -92,8 +103,17 @@ def test_lista_apenas_gestores_dre_elegiveis(
     _criar_usuario("1000012", cargo=cargo_dre, email="", **centro)
     _criar_usuario("1000013", cargo=cargo_dre, email="  ", **centro)
     _criar_usuario("1000014", cargo=cargo_dre, diretoria_regional=outra_dre)
-    _criar_usuario("1000015", cargo=cargo_perfil_diretor, **centro)
-    _criar_usuario("1000016", cargo=None, **centro)
+    _criar_usuario(
+        "1000015",
+        perfil_acesso=None,
+        cargo=cargo_perfil_diretor,
+        diretoria_regional=diretoria_regional_centro,
+    )
+    _criar_usuario(
+        "1000016",
+        cargo=None,
+        diretoria_regional=diretoria_regional_centro,
+    )
 
     gestores = UsuarioRepository.listar_gestores_dre(
         diretoria_regional_centro.id
@@ -104,7 +124,12 @@ def test_lista_apenas_gestores_dre_elegiveis(
             "nome": "Usuário 1000010",
             "email": "1000010@teste.com",
             "registro_funcional": "1000010",
-        }
+        },
+        {
+            "nome": "Usuário 1000016",
+            "email": "1000016@teste.com",
+            "registro_funcional": None,
+        },
     ]
 
 
@@ -120,7 +145,12 @@ def test_lista_ids_de_usuarios_dre_ativos_sem_exigir_email(
     sem_email = _criar_usuario("1000021", cargo=cargo_dre, email="", **centro)
     _criar_usuario("1000022", cargo=cargo_dre, is_active=False, **centro)
     _criar_usuario("1000023", cargo=cargo_dre, diretoria_regional=outra_dre)
-    _criar_usuario("1000024", cargo=cargo_perfil_diretor, **centro)
+    _criar_usuario(
+        "1000024",
+        perfil_acesso=None,
+        cargo=cargo_perfil_diretor,
+        diretoria_regional=diretoria_regional_centro,
+    )
 
     ids = UsuarioRepository.listar_ids_usuarios_dre(
         diretoria_regional_centro.id

@@ -66,6 +66,14 @@ def _dados_envio(diretoria_id: int, usuario_id: int) -> dict[str, Any]:
     }
 
 
+def _diretoria_regional_id(usuario: Usuario) -> int:
+    """Retorna a diretoria regional do histórico de acesso ativo."""
+    return usuario.historicos_acesso.get(
+        data_fim__isnull=True,
+        deletado_em__isnull=True,
+    ).diretoria_regional_id
+
+
 def _envelope_envio(diretoria_id: int, usuario_id: int) -> dict[str, Any]:
     return _envelope(
         "solicitacao.enviada_para_dre", _dados_envio(diretoria_id, usuario_id)
@@ -287,7 +295,7 @@ def test_endpoint_cria_notificacao_para_os_usuarios_dre(
 ) -> None:
     """Valida a assinatura, processa o evento e responde 202."""
     envelope = _envelope_envio(
-        usuario_dre.diretoria_regional_id, usuario_ue.id
+        _diretoria_regional_id(usuario_dre), usuario_ue.id
     )
 
     resposta = _post(Client(), envelope)
@@ -305,7 +313,7 @@ def test_endpoint_nao_duplica_a_reentrega_do_evento(
 ) -> None:
     """Reentregas do mesmo evento não criam outra notificação."""
     envelope = _envelope_envio(
-        usuario_dre.diretoria_regional_id, usuario_ue.id
+        _diretoria_regional_id(usuario_dre), usuario_ue.id
     )
 
     assert _post(Client(), envelope).status_code == 202
@@ -329,7 +337,7 @@ def test_endpoint_rejeita_assinatura_invalida(
 ) -> None:
     """Responde 401 e não cria notificações sem assinatura válida."""
     envelope = _envelope_envio(
-        usuario_dre.diretoria_regional_id, usuario_dre.id
+        _diretoria_regional_id(usuario_dre), usuario_dre.id
     )
 
     resposta = _post(Client(), envelope, **ajuste)

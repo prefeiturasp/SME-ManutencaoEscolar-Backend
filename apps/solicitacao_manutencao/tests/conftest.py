@@ -1,16 +1,22 @@
 """Fixtures para solicitações de manutenção."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 from django.core.files.storage import InMemoryStorage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models import FileField
+from django.utils import timezone
 
 from apps.escola.models import Unidadeeducacional
+from apps.escola.models.diretoria_regional import DiretoriaRegional
 from apps.servico.models import Servico
-from apps.solicitacao_manutencao.models import FotoLocalReparo
+from apps.solicitacao_manutencao.models import (
+    FotoLocalReparo,
+    SolicitacaoManutencao,
+)
 from apps.usuarios.constants import PerfilAcesso
 from apps.usuarios.models import CargoEOL, HistoricoAcessoUsuario, Usuario
 
@@ -89,3 +95,60 @@ def solicitacao_payload(
             }
         ],
     }
+
+
+@pytest.fixture
+def gestor_dre(
+    diretoria_regional_centro: DiretoriaRegional,
+) -> Usuario:
+    """Cria um gestor de DRE com e-mail na DRE da unidade de teste."""
+    cargo = CargoEOL.objects.create(
+        codigo="7001", nome="Gestor DRE", perfil=PerfilAcesso.DRE
+    )
+    usuario = Usuario.objects.create(
+        username="1234567",
+        registro_funcional="1234567",
+        nome="Ana Gestora",
+        email="ana.gestora@dre.com",
+        cargo=cargo,
+    )
+
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario,
+        perfil=PerfilAcesso.DRE,
+        diretoria_regional=diretoria_regional_centro,
+    )
+
+    return usuario
+
+
+@pytest.fixture
+def solicitacao(
+    unidade_educacional_emef: Unidadeeducacional, usuario_ue: Usuario
+) -> Callable[..., dict[str, Any]]:
+    """Fábrica de solicitações enviadas, no formato retornado pelo serviço."""
+
+    def _criar(tipo: str = "comum") -> dict[str, Any]:
+        instancia = SolicitacaoManutencao.objects.create(
+            codigo="0000007",
+            tipo_atendimento=tipo,
+            unidade_educacional=unidade_educacional_emef,
+            situacao="aguardando_analise_dre",
+            data_envio=timezone.now(),
+            criado_por=usuario_ue,
+        )
+        return {
+            "uuid": instancia.uuid,
+            "codigo": instancia.codigo,
+            "tipo_atendimento": instancia.tipo_atendimento,
+            "unidade_educacional": unidade_educacional_emef,
+            "data_envio": instancia.data_envio,
+        }
+
+    return _criar
+
+
+@pytest.fixture
+def email_service() -> MagicMock:
+    """Dublê do serviço de envio de e-mails."""
+    return MagicMock()
