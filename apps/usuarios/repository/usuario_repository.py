@@ -6,7 +6,6 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 from sme_sidecar_sdk import get_logger
 
-from apps.escola.models import HistoricoResponsavel
 from apps.escola.repository.diretoria_regional_repository import (
     DiretoriaRegionalRepository,
 )
@@ -309,8 +308,13 @@ class UsuarioRepository:
         """
         return list(
             Usuario.objects.filter(
-                is_active=True, cargo__perfil=PerfilAcesso.SME
-            ).values_list("id", flat=True)
+                is_active=True,
+                historicos_acesso__perfil=PerfilAcesso.SME,
+                historicos_acesso__data_fim__isnull=True,
+                historicos_acesso__deletado_em__isnull=True,
+            )
+            .distinct()
+            .values_list("id", flat=True)
         )
 
     @staticmethod
@@ -324,11 +328,14 @@ class UsuarioRepository:
         usuarios = (
             Usuario.objects.filter(
                 is_active=True,
-                cargo__perfil=PerfilAcesso.SME,
+                historicos_acesso__perfil=PerfilAcesso.SME,
+                historicos_acesso__data_fim__isnull=True,
+                historicos_acesso__deletado_em__isnull=True,
             )
             .exclude(email__regex=REGEX_EMAIL_VAZIO)
             .order_by("nome")
             .values("nome", "email", "registro_funcional")
+            .distinct()
         )
         return cast(list[dict[str, Any]], list(usuarios))
 
@@ -346,16 +353,18 @@ class UsuarioRepository:
         Returns:
             IDs dos usuários com perfil UE vinculados à unidade.
         """
-        registros_funcionais = HistoricoResponsavel.objects.filter(
-            unidade_educacional_id=unidade_educacional_id,
-            ativo=True,
-        ).values("responsavel__registro_funcional")
         return list(
             Usuario.objects.filter(
                 is_active=True,
-                cargo__perfil=PerfilAcesso.UE,
-                username__in=registros_funcionais,
-            ).values_list("id", flat=True)
+                historicos_acesso__perfil=PerfilAcesso.UE,
+                historicos_acesso__unidade_educacional_id=(
+                    unidade_educacional_id
+                ),
+                historicos_acesso__data_fim__isnull=True,
+                historicos_acesso__deletado_em__isnull=True,
+            )
+            .distinct()
+            .values_list("id", flat=True)
         )
 
     @staticmethod
@@ -375,19 +384,20 @@ class UsuarioRepository:
             Lista com ``nome``, ``email`` e ``username`` dos usuários com
             perfil UE vinculados à unidade educacional.
         """
-        registros_funcionais = HistoricoResponsavel.objects.filter(
-            unidade_educacional_id=unidade_educacional_id,
-            ativo=True,
-        ).values("responsavel__registro_funcional")
         usuarios = (
             Usuario.objects.filter(
                 is_active=True,
-                cargo__perfil=PerfilAcesso.UE,
-                username__in=registros_funcionais,
+                historicos_acesso__perfil=PerfilAcesso.UE,
+                historicos_acesso__unidade_educacional_id=(
+                    unidade_educacional_id
+                ),
+                historicos_acesso__data_fim__isnull=True,
+                historicos_acesso__deletado_em__isnull=True,
             )
             .exclude(email__regex=REGEX_EMAIL_VAZIO)
             .order_by("nome")
             .values("nome", "email", "username")
+            .distinct()
         )
         return cast(list[dict[str, Any]], list(usuarios))
 
