@@ -338,7 +338,6 @@ def test_dre_visualiza_o_historico_da_sua_diretoria(
         registro_funcional="7777777",
         nome="Ana Gestora",
         cargo=cargo,
-        diretoria_regional=diretoria_regional_centro,
     )
     HistoricoAcessoUsuario.objects.create(
         usuario=gestor,

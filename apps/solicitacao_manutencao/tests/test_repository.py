@@ -308,7 +308,6 @@ def test_lista_solicitacoes_de_todas_as_unidades_da_dre(
         username="usuario-dre",
         nome="Usuário DRE",
         cargo=cargo_dre,
-        diretoria_regional=unidade_educacional_emef.diretoria_regional,
     )
     HistoricoAcessoUsuario.objects.create(
         usuario=usuario_dre,

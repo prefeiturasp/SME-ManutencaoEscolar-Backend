@@ -119,7 +119,6 @@ def test_lista_e_detalha_solicitacoes_para_usuario_dre(
         username="usuario-dre-service",
         nome="Usuário DRE",
         cargo=cargo_dre,
-        diretoria_regional=unidade_educacional_emef.diretoria_regional,
     )
     HistoricoAcessoUsuario.objects.create(
         usuario=usuario_dre,
@@ -906,7 +905,6 @@ def _outro_usuario_dre(usuario_dre: Usuario) -> Usuario:
         nome="Outro Gestor DRE",
         cargo=usuario_dre.cargo,
         is_active=True,
-        diretoria_regional=usuario_dre.diretoria_regional,
     )
     acesso = usuario_dre.historicos_acesso.filter(
         perfil=PerfilAcesso.DRE,
@@ -1080,7 +1078,6 @@ def test_dre_edicao_rejeita_usuario_de_outra_dre(
         nome="Gestor Outra DRE",
         cargo=usuario_dre.cargo,
         is_active=True,
-        diretoria_regional=outra_diretoria,
     )
     HistoricoAcessoUsuario.objects.create(
         usuario=usuario_outra_dre,

@@ -2167,7 +2167,6 @@ def test_dre_edicao_permite_outro_usuario_da_mesma_dre(
         nome="Outro Gestor DRE",
         cargo=usuario_dre.cargo,
         is_active=True,
-        diretoria_regional=usuario_dre.diretoria_regional,
     )
     HistoricoAcessoUsuario.objects.create(
         usuario=outro_usuario,

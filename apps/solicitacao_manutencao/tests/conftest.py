@@ -54,7 +54,6 @@ def usuario_dre(unidade_educacional_emef: Unidadeeducacional) -> Usuario:
         nome="Gestor DRE",
         cargo=cargo,
         is_active=True,
-        diretoria_regional=unidade_educacional_emef.diretoria_regional,
     )
 
     HistoricoAcessoUsuario.objects.create(
