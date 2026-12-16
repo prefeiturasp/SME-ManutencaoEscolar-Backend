@@ -4,7 +4,6 @@ from typing import Any, cast
 
 from django.db.models import QuerySet
 
-from apps.escola.models import HistoricoResponsavel
 from apps.solicitacao_manutencao.constants import SituacaoSolicitacao
 from apps.solicitacao_manutencao.models import (
     SolicitacaoManutencao,
@@ -14,6 +13,7 @@ from apps.solicitacao_manutencao.repositories.solicitacao_repository import (
     ServicoManutencaoBaseRepository,
     SolicitacaoManutencaoBaseRepository,
 )
+from apps.usuarios.constants import PerfilAcesso
 from apps.usuarios.models import Usuario
 
 
@@ -34,19 +34,18 @@ class SolicitacaoManutencaoUeRepository(SolicitacaoManutencaoBaseRepository):
         Returns:
             Queryset de dicionários com dados resumidos.
         """
-        if usuario is None:
+        if usuario is None or not usuario.username:
             queryset = self.model.objects.none()
-        elif usuario.username:
-            # Pegar a unidade do usuário da tabela de usuários.
-            unidades_do_usuario = HistoricoResponsavel.objects.filter(
-                ativo=True,
-                responsavel__registro_funcional=usuario.username,
-            ).values("unidade_educacional_id")
+        else:
+            unidades_do_usuario = usuario.historicos_acesso.filter(
+                perfil=PerfilAcesso.UE,
+                data_fim__isnull=True,
+                deletado_em__isnull=True,
+            ).values_list("unidade_educacional_id", flat=True)
+
             queryset = self.model.objects.filter(
                 unidade_educacional_id__in=unidades_do_usuario
             )
-        else:
-            queryset = self.model.objects.none()
 
         return cast(
             QuerySet[SolicitacaoManutencao, dict[str, Any]],
