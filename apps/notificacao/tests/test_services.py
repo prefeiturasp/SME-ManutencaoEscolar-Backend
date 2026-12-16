@@ -207,6 +207,10 @@ def test_envio_para_gme_notifica_os_usuarios_sme_ativos(
     gme = Usuario.objects.create(
         username="5550001", nome="Carla GME", cargo=cargo_perfil_sme
     )
+    HistoricoAcessoUsuario.objects.create(
+        usuario=gme,
+        perfil=PerfilAcesso.SME,
+    )
     Usuario.objects.create(
         username="5550002",
         nome="Inativo",

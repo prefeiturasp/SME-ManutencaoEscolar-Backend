@@ -11,8 +11,6 @@ from django.test import Client, override_settings
 from django.utils import timezone
 
 from apps.escola.models import (
-    HistoricoResponsavel,
-    ResponsavelUnidade,
     Unidadeeducacional,
 )
 from apps.notificacao import tasks
@@ -38,7 +36,8 @@ from apps.solicitacao_manutencao.models import SolicitacaoManutencao
 from apps.solicitacao_manutencao.services.ue_services import (
     SolicitacaoManutencaoUeService,
 )
-from apps.usuarios.models import CargoEOL, Usuario
+from apps.usuarios.constants import PerfilAcesso
+from apps.usuarios.models import CargoEOL, HistoricoAcessoUsuario, Usuario
 
 SEGREDO = "segredo-de-teste"
 URL = "/api/v1/webhooks/notificacoes/"
@@ -411,7 +410,6 @@ def test_endpoint_rejeita_evento_invalido(envelope: dict[str, Any]) -> None:
 def test_analise_da_dre_notifica_o_usuario_ue_pelo_webhook(
     monkeypatch: pytest.MonkeyPatch,
     unidade_educacional_emef: Unidadeeducacional,
-    cargo_perfil_diretor: CargoEOL,
     cargo_perfil_sme: CargoEOL,
     usuario_ue: Usuario,
     usuario_dre: Usuario,
@@ -430,14 +428,9 @@ def test_analise_da_dre_notifica_o_usuario_ue_pelo_webhook(
         nome="Carla GME",
         cargo=cargo_perfil_sme,
     )
-    responsavel = ResponsavelUnidade.objects.create(
-        registro_funcional=usuario_ue.username, nome=usuario_ue.nome
-    )
-    HistoricoResponsavel.objects.create(
-        responsavel=responsavel,
-        unidade_educacional=unidade_educacional_emef,
-        cargo=cargo_perfil_diretor,
-        ativo=True,
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario_sme,
+        perfil=PerfilAcesso.SME,
     )
     solicitacao = SolicitacaoManutencao.objects.create(
         codigo="0000009",
