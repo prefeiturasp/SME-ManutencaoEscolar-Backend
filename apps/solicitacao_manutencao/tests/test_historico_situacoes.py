@@ -294,11 +294,14 @@ def test_ue_visualiza_o_historico_da_solicitacao(
 
 def test_historico_de_solicitacao_invisivel_retorna_404(
     api_cliente_ue: APIClient,
-    unidade_educacional_emef: Unidadeeducacional,
+    unidade_educacional_cemei: Unidadeeducacional,
     usuario_ativo: Usuario,
 ) -> None:
     """Retorna 404 para solicitação de outra unidade ou inexistente."""
-    alheia = _nova_solicitacao(unidade_educacional_emef, usuario_ativo)
+    alheia = _nova_solicitacao(
+        unidade_educacional_cemei,
+        usuario_ativo,
+    )
 
     assert (
         api_cliente_ue.get(URL_HISTORICO.format(alheia.uuid)).status_code

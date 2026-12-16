@@ -372,13 +372,13 @@ def test_nao_exclui_solicitacao_em_outra_situacao(
 
 def test_nao_exclui_solicitacao_invisivel_a_ue(
     api_cliente_ue: APIClient,
-    unidade_educacional_emef: Unidadeeducacional,
+    unidade_educacional_cemei: Unidadeeducacional,
 ) -> None:
     """Impede excluir uma solicitação fora das unidades visíveis."""
     solicitacao = SolicitacaoManutencao.objects.create(
         codigo="0000001",
         tipo_atendimento="comum",
-        unidade_educacional=unidade_educacional_emef,
+        unidade_educacional=unidade_educacional_cemei,
     )
 
     resposta = api_cliente_ue.delete(
@@ -814,14 +814,14 @@ def test_ue_recebe_dados_da_ultima_analise_no_detalhe(
 
 def test_ue_nao_pode_consultar_solicitacao_fora_do_escopo(
     api_cliente_ue: APIClient,
-    unidade_educacional_emef: Any,
+    unidade_educacional_cemei: Any,
     usuario_inativo: Usuario,
 ) -> None:
     """Oculta solicitações fora do escopo do usuário UE."""
     solicitacao = SolicitacaoManutencao.objects.create(
         codigo="0000004",
         tipo_atendimento="comum",
-        unidade_educacional=unidade_educacional_emef,
+        unidade_educacional=unidade_educacional_cemei,
         criado_por=usuario_inativo,
     )
 
