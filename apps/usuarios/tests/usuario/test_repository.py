@@ -1,13 +1,13 @@
+from datetime import timedelta
 from unittest.mock import Mock, patch
 
 import pytest
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.db.models import ObjectDoesNotExist
+from django.utils import timezone
 
 from apps.escola.models import (
     DiretoriaRegional,
-    HistoricoResponsavel,
-    ResponsavelUnidade,
     Unidadeeducacional,
 )
 from apps.usuarios.constants import PerfilAcesso
@@ -16,6 +16,26 @@ from apps.usuarios.models import CargoEOL, HistoricoAcessoUsuario, Usuario
 from apps.usuarios.repository.usuario_repository import UsuarioRepository
 
 pytestmark = pytest.mark.django_db
+
+
+def _criar_usuario_sme(**campos: object) -> Usuario:
+    perfil = campos.pop("perfil_acesso", PerfilAcesso.SME)
+
+    dados: dict[str, object] = {
+        "username": campos.pop("username"),
+        "nome": campos.pop("nome", "Usuário SME"),
+        "email": campos.pop("email", "usuario@sme.com"),
+    }
+    dados.update(campos)
+
+    usuario = Usuario.objects.create(**dados)
+
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario,
+        perfil=perfil,
+    )
+
+    return usuario
 
 
 class TestUsuarioRepository:
@@ -211,14 +231,10 @@ class TestUsuarioRepository:
 
     def test_listar_usuarios_ue_retorna_apenas_usuarios_da_unidade(
         self,
-        cargo_perfil_diretor: CargoEOL,
         unidade_educacional_emef: Unidadeeducacional,
         diretoria_regional_centro: DiretoriaRegional,
     ) -> None:
         """Lista usuários UE ativos, com e-mail, vinculados à unidade."""
-        cargo_dre = CargoEOL.objects.create(
-            codigo="7001", nome="Gestor DRE", perfil=PerfilAcesso.DRE
-        )
         outra_unidade = Unidadeeducacional.objects.create(
             codigo_eol="100002",
             nome="EMEF OUTRA",
@@ -228,44 +244,58 @@ class TestUsuarioRepository:
             status=True,
         )
 
-        def _criar_usuario(username: str, **campos: object) -> None:
+        def _criar_usuario(
+            username: str,
+            unidade: Unidadeeducacional | None = None,
+            perfil: str = PerfilAcesso.UE,
+            **campos: object,
+        ) -> None:
             dados: dict[str, object] = {
                 "username": username,
                 "nome": f"Usuário {username}",
                 "email": f"{username}@teste.com",
-                "cargo": cargo_perfil_diretor,
             }
             dados.update(campos)
-            Usuario.objects.create(**dados)
+            usuario = Usuario.objects.create(**dados)
 
-        def _vincular(
-            username: str, unidade: Unidadeeducacional, ativo: bool
-        ) -> None:
-            responsavel = ResponsavelUnidade.objects.create(
-                registro_funcional=username, nome=f"Responsável {username}"
-            )
-            HistoricoResponsavel.objects.create(
-                responsavel=responsavel,
-                unidade_educacional=unidade,
-                cargo=cargo_perfil_diretor,
-                ativo=ativo,
-            )
+            if unidade is not None:
+                HistoricoAcessoUsuario.objects.create(
+                    usuario=usuario,
+                    perfil=perfil,
+                    unidade_educacional=unidade,
+                )
 
         unidade = unidade_educacional_emef
-        cenarios: list[tuple[str, dict[str, object], Unidadeeducacional, bool]]
-        cenarios = [
-            ("1000021", {}, unidade, True),
-            ("1000020", {}, unidade, True),
-            ("1000022", {"is_active": False}, unidade, True),
-            ("1000023", {"email": " "}, unidade, True),
-            ("1000024", {}, unidade, False),
-            ("1000025", {}, outra_unidade, True),
-            ("1000026", {"cargo": cargo_dre}, unidade, True),
-        ]
-        for username, campos, unidade_vinculo, ativo in cenarios:
-            _criar_usuario(username, **campos)
-            _vincular(username, unidade_vinculo, ativo)
+        _criar_usuario("1000021", unidade)
+        _criar_usuario("1000020", unidade)
+        _criar_usuario("1000022", unidade, is_active=False)
+        _criar_usuario("1000023", unidade, email=" ")
+        _criar_usuario("1000025", outra_unidade)
         _criar_usuario("1000027")
+        usuario_dre = Usuario.objects.create(
+            username="1000026",
+            nome="Usuário 1000026",
+            email="1000026@teste.com",
+        )
+
+        HistoricoAcessoUsuario.objects.create(
+            usuario=usuario_dre,
+            perfil=PerfilAcesso.DRE,
+            diretoria_regional=diretoria_regional_centro,
+        )
+        usuario_encerrado = Usuario.objects.create(
+            username="1000024",
+            nome="Usuário 1000024",
+            email="1000024@teste.com",
+        )
+
+        HistoricoAcessoUsuario.objects.create(
+            usuario=usuario_encerrado,
+            perfil=PerfilAcesso.UE,
+            unidade_educacional=unidade,
+            data_inicio=timezone.now() - timezone.timedelta(days=1),
+            data_fim=timezone.now(),
+        )
 
         usuarios = UsuarioRepository.listar_usuarios_ue(unidade.id)
 
@@ -284,7 +314,6 @@ class TestUsuarioRepository:
 
     def test_listar_ids_usuarios_ue_nao_exige_email(
         self,
-        cargo_perfil_diretor: CargoEOL,
         unidade_educacional_emef: Unidadeeducacional,
         diretoria_regional_centro: DiretoriaRegional,
     ) -> None:
@@ -303,24 +332,32 @@ class TestUsuarioRepository:
             ("1000033", unidade_educacional_emef, False, True, "a@b.com"),
             ("1000034", outra_unidade, True, True, "a@b.com"),
         ]
+
         usuarios = {}
-        for username, unidade, ativo, usuario_ativo, email in cenarios:
-            usuarios[username] = Usuario.objects.create(
+        for username, unidade, acesso_ativo, usuario_ativo, email in cenarios:
+            usuario = Usuario.objects.create(
                 username=username,
                 nome=username,
                 email=email,
-                cargo=cargo_perfil_diretor,
                 is_active=usuario_ativo,
             )
-            responsavel = ResponsavelUnidade.objects.create(
-                registro_funcional=username, nome=username
-            )
-            HistoricoResponsavel.objects.create(
-                responsavel=responsavel,
-                unidade_educacional=unidade,
-                cargo=cargo_perfil_diretor,
-                ativo=ativo,
-            )
+            usuarios[username] = usuario
+
+            if acesso_ativo:
+                HistoricoAcessoUsuario.objects.create(
+                    usuario=usuario,
+                    perfil=PerfilAcesso.UE,
+                    unidade_educacional=unidade,
+                )
+            else:
+                agora = timezone.now()
+                HistoricoAcessoUsuario.objects.create(
+                    usuario=usuario,
+                    perfil=PerfilAcesso.UE,
+                    unidade_educacional=unidade,
+                    data_inicio=agora - timedelta(days=1),
+                    data_fim=agora,
+                )
 
         ids = UsuarioRepository.listar_ids_usuarios_ue(
             unidade_educacional_emef.id
@@ -334,16 +371,20 @@ class TestUsuarioRepository:
         cargo_perfil_diretor: CargoEOL,
     ) -> None:
         """Lista os IDs dos usuários GME/SME ativos, com ou sem e-mail."""
-        sem_email = Usuario.objects.create(
+        sem_email = _criar_usuario_sme(
             username="3100001", cargo=cargo_perfil_sme, email=""
         )
-        com_email = Usuario.objects.create(
+        com_email = _criar_usuario_sme(
             username="3100002", cargo=cargo_perfil_sme, email="a@sme.com"
         )
-        Usuario.objects.create(
+        _criar_usuario_sme(
             username="3100003", cargo=cargo_perfil_sme, is_active=False
         )
-        Usuario.objects.create(username="3100004", cargo=cargo_perfil_diretor)
+        Usuario.objects.create(
+            username="3100004",
+            nome="Usuário DRE",
+            cargo=cargo_perfil_diretor,
+        )
 
         ids = UsuarioRepository.listar_ids_usuarios_gme_sme()
 
@@ -360,7 +401,6 @@ class TestUsuarioRepository:
             ("3000001", {"nome": "Alice GME"}),
             ("3000003", {"is_active": False}),
             ("3000004", {"email": " "}),
-            ("3000005", {"cargo": cargo_perfil_diretor}),
         ]
         for username, campos in cenarios:
             dados: dict[str, object] = {
@@ -371,7 +411,14 @@ class TestUsuarioRepository:
                 "cargo": cargo_perfil_sme,
             }
             dados.update(campos)
-            Usuario.objects.create(**dados)
+            _criar_usuario_sme(**dados)
+        Usuario.objects.create(
+            username="3000005",
+            registro_funcional="3000005",
+            nome="Usuário DRE",
+            email="3000005@sme.com",
+            cargo=cargo_perfil_diretor,
+        )
 
         usuarios = UsuarioRepository.listar_usuarios_gme_sme()
 
