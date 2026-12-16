@@ -2434,8 +2434,13 @@ def test_dre_nao_exclui_solicitacao_de_outra_dre(
     criada = _criar_solicitacao_dre_via_api(
         api_cliente, solicitacao_payload, usuario_dre
     )
-    usuario_dre.diretoria_regional = diretoria_regional_ipiranga
-    usuario_dre.save(update_fields=["diretoria_regional"])
+
+    historico_acesso = usuario_dre.historicos_acesso.get(
+        data_fim__isnull=True,
+        deletado_em__isnull=True,
+    )
+    historico_acesso.diretoria_regional = diretoria_regional_ipiranga
+    historico_acesso.save(update_fields=["diretoria_regional"])
 
     resposta = api_cliente.delete(
         URL_DELETE_SOLICITACAO_DRE.format(criada["uuid"])

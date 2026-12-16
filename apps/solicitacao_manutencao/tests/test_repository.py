@@ -3,6 +3,7 @@
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
+from django.utils import timezone
 
 from apps.escola.models import HistoricoResponsavel, Unidadeeducacional
 from apps.solicitacao_manutencao.constants import (
@@ -32,7 +33,7 @@ from apps.solicitacao_manutencao.repositories.ue_repository import (
     SolicitacaoManutencaoUeRepository,
 )
 from apps.usuarios.constants import PerfilAcesso
-from apps.usuarios.models import Usuario
+from apps.usuarios.models import HistoricoAcessoUsuario, Usuario
 from apps.usuarios.models.cargo_eol import CargoEOL
 
 pytestmark = pytest.mark.django_db
@@ -307,6 +308,11 @@ def test_lista_solicitacoes_de_todas_as_unidades_da_dre(
         username="usuario-dre",
         nome="Usuário DRE",
         cargo=cargo_dre,
+        diretoria_regional=unidade_educacional_emef.diretoria_regional,
+    )
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario_dre,
+        perfil=PerfilAcesso.DRE,
         diretoria_regional=unidade_educacional_emef.diretoria_regional,
     )
     solicitacoes_dre = [
@@ -963,19 +969,20 @@ def test_dre_nao_pode_editar_solicitacao_criada_pela_ue(
     )
 
 
-def test_usuario_sem_diretoria_regional_nao_pode_editar_solicitacao(
+def test_usuario_sem_acesso_dre_ativo_nao_pode_editar_solicitacao(
     unidade_educacional_emef: Unidadeeducacional,
     usuario_dre: Usuario,
 ) -> None:
-    """Impede a edição quando o usuário não possui diretoria regional."""
+    """Impede a edição sem acesso DRE ativo, mesmo com campo legado."""
     solicitacao = SolicitacaoManutencao.objects.create(
         codigo="0000103",
         tipo_atendimento="comum",
         unidade_educacional=unidade_educacional_emef,
         criado_por=usuario_dre,
     )
-    usuario_dre.diretoria_regional = None
-    usuario_dre.save(update_fields=["diretoria_regional"])
+    usuario_dre.historicos_acesso.filter(
+        data_fim__isnull=True, deletado_em__isnull=True
+    ).update(data_fim=timezone.now())
 
     assert not (
         SolicitacaoManutencaoDreRepository().pode_ser_editada_pelo_usuario(
