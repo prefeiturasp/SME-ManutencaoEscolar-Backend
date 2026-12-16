@@ -10,6 +10,7 @@ from apps.solicitacao_manutencao.constants import (
     SITUACOES_VISIVEIS_GME_SME,
     FaseSolicitacao,
     FaseVistoria,
+    SituacaoSolicitacao,
 )
 from apps.solicitacao_manutencao.models import SolicitacaoManutencao
 from apps.solicitacao_manutencao.repositories.solicitacao_repository import (
@@ -90,5 +91,42 @@ class SolicitacaoManutencaoSmeRepository(SolicitacaoManutencaoBaseRepository):
         )
         self.registrar_situacao(
             solicitacao["id"], FaseVistoria.VISTORIA_AGUARDANDO, usuario
+        )
+        return analise
+
+    @transaction.atomic
+    def registrar_reprovacao(
+        self,
+        solicitacao: dict[str, Any],
+        dados_analise: dict[str, Any],
+        usuario: Usuario,
+    ) -> dict[str, Any]:
+        """Registra a reprovação da GME/SME na solicitação.
+
+        A solicitação permanece na fase de solicitação com a situação
+        "Reprovada (GME/SME)", que é registrada no histórico junto com as
+        observações da análise.
+
+        Args:
+            solicitacao: Dados da solicitação reprovada.
+            dados_analise: Decisão e observações da análise.
+            usuario: Usuário GME/SME responsável pela reprovação.
+
+        Returns:
+            Dados da análise registrada.
+        """
+        self._atualizar_campos(
+            solicitacao,
+            {"situacao": SituacaoSolicitacao.REPROVADA_GME_SME},
+            usuario,
+        )
+        analise = self.criar_historico_analise(
+            solicitacao, dados_analise, usuario
+        )
+        self.registrar_situacao(
+            solicitacao["id"],
+            dados_analise["decisao"],
+            usuario,
+            dados_analise.get("observacoes", ""),
         )
         return analise

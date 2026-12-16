@@ -36,6 +36,7 @@ from apps.solicitacao_manutencao.constants import (
     MSG_DECISAO_DRE_DEVE_SER_REPROVADA,
     MSG_DECISAO_DRE_DEVE_SER_REVISAO,
     MSG_DECISAO_GME_SME_DEVE_SER_APROVADA,
+    MSG_DECISAO_GME_SME_DEVE_SER_REPROVADA,
     MSG_DRE_DIFERENTE_DO_USUARIO,
     MSG_SERVIDOR_RESPONSAVEL_UE_OBRIGATORIO,
     MSG_SERVIDOR_RESPONSAVEL_UE_SEM_UNIDADE,
@@ -44,6 +45,7 @@ from apps.solicitacao_manutencao.constants import (
     MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_DRE,
     MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_GME_SME,
     MSG_SOLICITACAO_REPROVADA_DRE,
+    MSG_SOLICITACAO_REPROVADA_GME_SME,
     MSG_SOLICITACAO_REVISAO_DRE,
     MSG_UNIDADE_FORA_DA_DRE_DO_USUARIO,
     FaseExecucao,
@@ -98,6 +100,9 @@ URL_SOLICITAR_REVISAO_PELA_DRE = (
 )
 URL_APROVAR_SOLICITACAO_PELA_SME = (
     "/api/v1/solicitacoes-manutencao/aprovar-solicitacao-pela-sme/{}/"
+)
+URL_REPROVAR_SOLICITACAO_PELA_SME = (
+    "/api/v1/solicitacoes-manutencao/reprovar-solicitacao-pela-sme/{}/"
 )
 URL_SOLICITACOES = "/api/v1/solicitacoes-manutencao/"
 UUID_INEXISTENTE = "00000000-0000-0000-0000-000000000000"
@@ -2341,6 +2346,172 @@ def test_sme_aprovacao_rejeita_outros_perfis(
     resposta = cliente.put(
         URL_APROVAR_SOLICITACAO_PELA_SME.format(UUID_INEXISTENTE),
         {"decisao": SituacaoSolicitacao.APROVADA_GME_SME},
+        format="json",
+    )
+
+    assert resposta.status_code == status.HTTP_403_FORBIDDEN
+
+
+def test_sme_reprova_solicitacao(
+    api_cliente_perfil,
+    unidade_educacional_emef: Any,
+    usuario_ativo: Usuario,
+) -> None:
+    """Registra a reprovação da GME/SME e atualiza a situação."""
+    cliente = api_cliente_perfil(PerfilAcesso.SME)
+    solicitacao = _criar_solicitacao_gme_sme(
+        unidade_educacional_emef, usuario_ativo, "gme-reprovacao"
+    )
+
+    resposta = cliente.put(
+        URL_REPROVAR_SOLICITACAO_PELA_SME.format(solicitacao.uuid),
+        {
+            "decisao": SituacaoSolicitacao.REPROVADA_GME_SME,
+            "observacoes": "Serviço não procede.",
+        },
+        format="json",
+    )
+
+    assert resposta.status_code == status.HTTP_200_OK, resposta.json()
+    analise = HistoricoAnaliseSolicitacao.objects.get(
+        solicitacao_manutencao=solicitacao
+    )
+    assert resposta.json() == {
+        "dados": {
+            "uuid": str(analise.uuid),
+            "usuario": analise.usuario_id,
+            "decisao": SituacaoSolicitacao.REPROVADA_GME_SME,
+            "observacoes": "Serviço não procede.",
+            "data_alteracao": None,
+        },
+        "detail": MSG_SOLICITACAO_REPROVADA_GME_SME.format(
+            codigo=solicitacao.codigo
+        ),
+    }
+    solicitacao.refresh_from_db()
+    assert solicitacao.fase == FaseSolicitacao.SOLICITACAO
+    assert solicitacao.situacao == SituacaoSolicitacao.REPROVADA_GME_SME
+    detalhe = cliente.get(URL_SOLICITACAO.format(solicitacao.uuid))
+    assert detalhe.status_code == status.HTTP_200_OK
+
+
+def test_sme_reprova_solicitacao_de_origem_dre(
+    api_cliente_perfil,
+    unidade_educacional_emef: Any,
+    usuario_ativo: Usuario,
+) -> None:
+    """Reprova pela GME/SME uma solicitação criada com origem DRE."""
+    cliente = api_cliente_perfil(PerfilAcesso.SME)
+    solicitacao = _criar_solicitacao_gme_sme(
+        None,
+        usuario_ativo,
+        "gme-reprovacao-dre",
+        solicitante=PerfisSolicitacao.DRE,
+        diretoria_regional=unidade_educacional_emef.diretoria_regional,
+    )
+
+    resposta = cliente.put(
+        URL_REPROVAR_SOLICITACAO_PELA_SME.format(solicitacao.uuid),
+        {"decisao": SituacaoSolicitacao.REPROVADA_GME_SME},
+        format="json",
+    )
+
+    assert resposta.status_code == status.HTTP_200_OK, resposta.json()
+    assert resposta.json()["detail"] == (
+        MSG_SOLICITACAO_REPROVADA_GME_SME.format(codigo=solicitacao.codigo)
+    )
+    solicitacao.refresh_from_db()
+    assert solicitacao.situacao == SituacaoSolicitacao.REPROVADA_GME_SME
+
+
+def test_sme_reprovacao_rejeita_decisao_diferente_de_reprovada(
+    api_cliente_perfil,
+    unidade_educacional_emef: Any,
+    usuario_ativo: Usuario,
+) -> None:
+    """Retorna 400 quando a decisão informada não é de reprovação."""
+    cliente = api_cliente_perfil(PerfilAcesso.SME)
+    solicitacao = _criar_solicitacao_gme_sme(
+        unidade_educacional_emef, usuario_ativo, "gme-reprovacao-decisao"
+    )
+
+    resposta = cliente.put(
+        URL_REPROVAR_SOLICITACAO_PELA_SME.format(solicitacao.uuid),
+        {"decisao": SituacaoSolicitacao.APROVADA_GME_SME},
+        format="json",
+    )
+
+    assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+    assert resposta.json() == {
+        "decisao": [MSG_DECISAO_GME_SME_DEVE_SER_REPROVADA]
+    }
+    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    solicitacao.refresh_from_db()
+    assert (
+        solicitacao.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    )
+
+
+def test_sme_reprovacao_rejeita_solicitacao_ja_reprovada(
+    api_cliente_perfil,
+    unidade_educacional_emef: Any,
+    usuario_ativo: Usuario,
+) -> None:
+    """Retorna 400 quando a solicitação não aguarda análise da GME/SME."""
+    cliente = api_cliente_perfil(PerfilAcesso.SME)
+    solicitacao = _criar_solicitacao_gme_sme(
+        unidade_educacional_emef,
+        usuario_ativo,
+        "gme-ja-reprovada",
+        SituacaoSolicitacao.REPROVADA_GME_SME,
+    )
+
+    resposta = cliente.put(
+        URL_REPROVAR_SOLICITACAO_PELA_SME.format(solicitacao.uuid),
+        {"decisao": SituacaoSolicitacao.REPROVADA_GME_SME},
+        format="json",
+    )
+
+    assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+    assert resposta.json() == {
+        "situacao": [MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_GME_SME]
+    }
+    assert not HistoricoAnaliseSolicitacao.objects.exists()
+
+
+def test_sme_reprovacao_retorna_404_para_solicitacao_invisivel(
+    api_cliente_perfil,
+    unidade_educacional_emef: Any,
+    usuario_ativo: Usuario,
+) -> None:
+    """Retorna 404 para solicitação que ainda não chegou à GME/SME."""
+    cliente = api_cliente_perfil(PerfilAcesso.SME)
+    solicitacao = _criar_solicitacao_gme_sme(
+        unidade_educacional_emef,
+        usuario_ativo,
+        "gme-reprovacao-na-dre",
+        SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
+    )
+
+    resposta = cliente.put(
+        URL_REPROVAR_SOLICITACAO_PELA_SME.format(solicitacao.uuid),
+        {"decisao": SituacaoSolicitacao.REPROVADA_GME_SME},
+        format="json",
+    )
+
+    assert resposta.status_code == status.HTTP_404_NOT_FOUND
+
+
+@pytest.mark.parametrize("perfil", [PerfilAcesso.UE, PerfilAcesso.DRE])
+def test_sme_reprovacao_rejeita_outros_perfis(
+    api_cliente_perfil, perfil: str
+) -> None:
+    """Retorna 403 quando um perfil diferente de GME/SME tenta reprovar."""
+    cliente = api_cliente_perfil(perfil)
+
+    resposta = cliente.put(
+        URL_REPROVAR_SOLICITACAO_PELA_SME.format(UUID_INEXISTENTE),
+        {"decisao": SituacaoSolicitacao.REPROVADA_GME_SME},
         format="json",
     )
 

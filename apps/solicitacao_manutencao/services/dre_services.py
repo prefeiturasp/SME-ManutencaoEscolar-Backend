@@ -29,6 +29,7 @@ from apps.solicitacao_manutencao.services.solicitacao_service import (
     SolicitacaoManutencaoBaseService,
     aprovar_pela_gme_sme,
     registrar_envio,
+    reprovar_pela_gme_sme,
     validar_situacao_editavel,
 )
 from apps.usuarios.models import Usuario
@@ -189,7 +190,9 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
         dados: dict[str, Any],
         usuario: Usuario,
     ) -> dict[str, Any]:
-        """Aprova pela GME/SME uma solicitação da DRE e a envia à vistoria.
+        """Aprova pela GME/SME uma solicitação e a envia à vistoria.
+
+        Atende solicitações de origem UE e DRE.
 
         Args:
             solicitacao: Solicitação a ser aprovada.
@@ -201,6 +204,29 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
             mensagem de confirmação da aprovação (`mensagem`).
         """
         return aprovar_pela_gme_sme(
+            solicitacao, dados, usuario, self.sme_repository
+        )
+
+    def reprovar_pela_sme(
+        self,
+        solicitacao: dict[str, Any],
+        dados: dict[str, Any],
+        usuario: Usuario,
+    ) -> dict[str, Any]:
+        """Reprova pela GME/SME uma solicitação.
+
+        Atende solicitações de origem UE e DRE.
+
+        Args:
+            solicitacao: Solicitação a ser reprovada.
+            dados: Dados validados da análise.
+            usuario: Usuário GME/SME responsável pela reprovação.
+
+        Returns:
+            Dicionário com os dados da análise registrada (`analise`) e a
+            mensagem de confirmação da reprovação (`mensagem`).
+        """
+        return reprovar_pela_gme_sme(
             solicitacao, dados, usuario, self.sme_repository
         )
 
