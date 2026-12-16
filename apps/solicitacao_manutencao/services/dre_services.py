@@ -31,7 +31,6 @@ from apps.solicitacao_manutencao.services.solicitacao_service import (
     registrar_envio,
     validar_situacao_editavel,
 )
-from apps.usuarios.constants import PerfilAcesso
 from apps.usuarios.models import Usuario
 
 
@@ -264,14 +263,9 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
             ValidationError: Se a unidade educacional não pertencer à DRE do
                 usuário ou se a diretoria regional não for a do usuário.
         """
+        diretoria_regional = usuario.diretoria_regional
         diretoria_regional_id = (
-            usuario.historicos_acesso.filter(
-                perfil=PerfilAcesso.DRE,
-                data_fim__isnull=True,
-                deletado_em__isnull=True,
-            )
-            .values_list("diretoria_regional_id", flat=True)
-            .first()
+            diretoria_regional.id if diretoria_regional is not None else None
         )
 
         unidade = dados.get("unidade_educacional")

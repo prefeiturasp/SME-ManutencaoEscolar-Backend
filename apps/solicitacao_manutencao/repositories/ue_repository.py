@@ -13,7 +13,6 @@ from apps.solicitacao_manutencao.repositories.solicitacao_repository import (
     ServicoManutencaoBaseRepository,
     SolicitacaoManutencaoBaseRepository,
 )
-from apps.usuarios.constants import PerfilAcesso
 from apps.usuarios.models import Usuario
 
 
@@ -34,17 +33,17 @@ class SolicitacaoManutencaoUeRepository(SolicitacaoManutencaoBaseRepository):
         Returns:
             Queryset de dicionários com dados resumidos.
         """
-        if usuario is None or not usuario.username:
+        unidade_educacional = (
+            usuario.unidade_educacional
+            if usuario is not None and usuario.username
+            else None
+        )
+
+        if unidade_educacional is None:
             queryset = self.model.objects.none()
         else:
-            unidades_do_usuario = usuario.historicos_acesso.filter(
-                perfil=PerfilAcesso.UE,
-                data_fim__isnull=True,
-                deletado_em__isnull=True,
-            ).values_list("unidade_educacional_id", flat=True)
-
             queryset = self.model.objects.filter(
-                unidade_educacional_id__in=unidades_do_usuario
+                unidade_educacional=unidade_educacional
             )
 
         return cast(

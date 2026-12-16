@@ -33,17 +33,12 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
         Returns:
             Queryset de dicionários com dados resumidos.
         """
-        diretoria_regional_id = None
-        if usuario is not None:
-            diretoria_regional_id = (
-                usuario.historicos_acesso.filter(
-                    perfil=PerfilAcesso.DRE,
-                    data_fim__isnull=True,
-                    deletado_em__isnull=True,
-                )
-                .values_list("diretoria_regional_id", flat=True)
-                .first()
-            )
+        diretoria_regional = (
+            usuario.diretoria_regional if usuario is not None else None
+        )
+        diretoria_regional_id = (
+            diretoria_regional.id if diretoria_regional is not None else None
+        )
 
         if diretoria_regional_id is None:
             queryset = self.model.objects.none()
@@ -79,17 +74,11 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
             ``True`` se a solicitação foi criada por um usuário DRE e
             pertence à DRE do usuário.
         """
-        diretoria_regional_id = (
-            usuario.historicos_acesso.filter(
-                perfil=PerfilAcesso.DRE,
-                data_fim__isnull=True,
-                deletado_em__isnull=True,
-            )
-            .values_list("diretoria_regional_id", flat=True)
-            .first()
-        )
-        if diretoria_regional_id is None:
+        diretoria_regional = usuario.diretoria_regional
+        if diretoria_regional is None:
             return False
+
+        diretoria_regional_id = diretoria_regional.id
 
         return self.model.objects.filter(
             Q(diretoria_regional_id=diretoria_regional_id)
