@@ -787,9 +787,7 @@ def test_dre_cria_solicitacao_para_ela_mesma_sem_enviar(
     solicitacao = SolicitacaoManutencao.objects.get(uuid=resultado["uuid"])
     assert resultado["codigo"] == "0000001"
     assert solicitacao.unidade_educacional is None
-    assert solicitacao.diretoria_regional_id == (
-        usuario_dre.diretoria_regional_id
-    )
+    assert solicitacao.diretoria_regional == (usuario_dre.diretoria_regional)
     assert solicitacao.solicitante == "dre"
     assert solicitacao.situacao == SituacaoSolicitacao.NAO_ENVIADO_GME_SME
     assert solicitacao.data_envio is None
@@ -821,9 +819,7 @@ def test_dre_cria_solicitacao_para_unidade_e_envia_para_gme_sme(
     assert solicitacao.solicitante == "ue"
     assert solicitacao.servidor_responsavel_ue == responsavel_unidade
     assert solicitacao.unidade_educacional == unidade_educacional_emef
-    assert solicitacao.diretoria_regional_id == (
-        usuario_dre.diretoria_regional_id
-    )
+    assert solicitacao.diretoria_regional == (usuario_dre.diretoria_regional)
     assert solicitacao.situacao == (
         SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
     )

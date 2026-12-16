@@ -180,8 +180,6 @@ class TestMeView:
             PerfilAcesso.DRE,
             diretoria_regional=diretoria_regional_centro,
         )
-        usuario.diretoria_regional = diretoria_regional_centro
-        usuario.save(update_fields=["diretoria_regional"])
         request = api_factory.get("/usuarios/me/")
         force_authenticate(request, user=usuario)
 
@@ -208,8 +206,6 @@ class TestMeView:
             PerfilAcesso.DRE,
             diretoria_regional=diretoria_regional_centro,
         )
-        usuario.diretoria_regional = diretoria_regional_centro
-        usuario.save(update_fields=["diretoria_regional"])
         request = api_factory.get("/usuarios/me/")
         force_authenticate(request, user=usuario)
 
@@ -227,8 +223,6 @@ class TestMeView:
             PerfilAcesso.DRE,
             diretoria_regional=diretoria_regional_centro,
         )
-        usuario.diretoria_regional = diretoria_regional_centro
-        usuario.save(update_fields=["diretoria_regional"])
         request = api_factory.get("/usuarios/me/")
         force_authenticate(request, user=usuario)
 

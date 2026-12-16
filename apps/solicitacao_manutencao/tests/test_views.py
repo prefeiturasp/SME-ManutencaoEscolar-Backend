@@ -473,10 +473,13 @@ def test_lista_solicitacoes_com_perfil_dre(
     """Permite à DRE listar solicitações de todas as unidades vinculadas."""
     cliente = api_cliente_perfil(PerfilAcesso.DRE)
     usuario_dre = Usuario.objects.get(username="usuario-DRE")
-    usuario_dre.diretoria_regional = (
-        unidade_educacional_emef.diretoria_regional
+    usuario_dre.historicos_acesso.filter(
+        perfil=PerfilAcesso.DRE,
+        data_fim__isnull=True,
+        deletado_em__isnull=True,
+    ).update(
+        diretoria_regional=unidade_educacional_emef.diretoria_regional,
     )
-    usuario_dre.save(update_fields=["diretoria_regional"])
     cliente.force_authenticate(user=usuario_dre)
     solicitacao_dre = SolicitacaoManutencao.objects.create(
         codigo="dre-lista-1",
@@ -598,10 +601,13 @@ def test_lista_retorna_rotulo_do_solicitante(
 
     cliente = api_cliente_perfil(PerfilAcesso.DRE)
     usuario_dre = Usuario.objects.get(username="usuario-DRE")
-    usuario_dre.diretoria_regional = (
-        unidade_educacional_emef.diretoria_regional
+    usuario_dre.historicos_acesso.filter(
+        perfil=PerfilAcesso.DRE,
+        data_fim__isnull=True,
+        deletado_em__isnull=True,
+    ).update(
+        diretoria_regional=unidade_educacional_emef.diretoria_regional,
     )
-    usuario_dre.save(update_fields=["diretoria_regional"])
     cliente.force_authenticate(user=usuario_dre)
 
     resposta = cliente.get(
@@ -634,10 +640,13 @@ def test_busca_solicitacao_por_uuid(
     usuario_ue.save(update_fields=["username"])
     cliente = api_cliente_perfil(PerfilAcesso.DRE)
     usuario_dre = Usuario.objects.get(username="usuario-DRE")
-    usuario_dre.diretoria_regional = (
-        unidade_educacional_emef.diretoria_regional
+    usuario_dre.historicos_acesso.filter(
+        perfil=PerfilAcesso.DRE,
+        data_fim__isnull=True,
+        deletado_em__isnull=True,
+    ).update(
+        diretoria_regional=unidade_educacional_emef.diretoria_regional,
     )
-    usuario_dre.save(update_fields=["diretoria_regional"])
     cliente.force_authenticate(user=usuario_dre)
     solicitacao = SolicitacaoManutencao.objects.create(
         codigo="0000003",
@@ -864,10 +873,13 @@ def test_busca_solicitacao_inexistente_por_uuid(
     """Retorna 404 quando não existe solicitação com o UUID informado."""
     cliente = api_cliente_perfil(PerfilAcesso.DRE)
     usuario_dre = Usuario.objects.get(username="usuario-DRE")
-    usuario_dre.diretoria_regional = (
-        unidade_educacional_emef.diretoria_regional
+    usuario_dre.historicos_acesso.filter(
+        perfil=PerfilAcesso.DRE,
+        data_fim__isnull=True,
+        deletado_em__isnull=True,
+    ).update(
+        diretoria_regional=unidade_educacional_emef.diretoria_regional,
     )
-    usuario_dre.save(update_fields=["diretoria_regional"])
     cliente.force_authenticate(user=usuario_dre)
     resposta = cliente.get(
         URL_SOLICITACAO.format("00000000-0000-0000-0000-000000000000")
@@ -1320,9 +1332,15 @@ def _cliente_dre(api_cliente_perfil, unidade_educacional: Any) -> APIClient:
     """Retorna um cliente DRE vinculado à diretoria da unidade."""
     cliente = api_cliente_perfil(PerfilAcesso.DRE)
     usuario_dre = Usuario.objects.get(username="usuario-DRE")
-    usuario_dre.diretoria_regional = unidade_educacional.diretoria_regional
-    usuario_dre.save(update_fields=["diretoria_regional"])
-    cliente.force_authenticate(user=usuario_dre)
+
+    usuario_dre.historicos_acesso.filter(
+        perfil=PerfilAcesso.DRE,
+        data_fim__isnull=True,
+        deletado_em__isnull=True,
+    ).update(
+        diretoria_regional=unidade_educacional.diretoria_regional,
+    )
+
     return cliente
 
 
@@ -1848,10 +1866,13 @@ def test_dre_enviar_para_gme_sme_mantem_a_data_de_envio_da_ue(
     """A aprovação pela DRE mantém a data de envio feita pela UE."""
     cliente = api_cliente_perfil(PerfilAcesso.DRE)
     usuario_dre = Usuario.objects.get(username="usuario-DRE")
-    usuario_dre.diretoria_regional = (
-        unidade_educacional_emef.diretoria_regional
+    usuario_dre.historicos_acesso.filter(
+        perfil=PerfilAcesso.DRE,
+        data_fim__isnull=True,
+        deletado_em__isnull=True,
+    ).update(
+        diretoria_regional=unidade_educacional_emef.diretoria_regional,
     )
-    usuario_dre.save(update_fields=["diretoria_regional"])
     cliente.force_authenticate(user=usuario_dre)
     data_envio_ue = timezone.make_aware(datetime(2026, 1, 5, 9))
     solicitacao = _criar_solicitacao_gme_sme(
@@ -1907,7 +1928,7 @@ def test_dre_cria_solicitacao_e_envia_para_gme_sme(
     )
     assert solicitacao.unidade_educacional == unidade_educacional_emef
     assert solicitacao.diretoria_regional_id == (
-        usuario_dre.diretoria_regional_id
+        usuario_dre.diretoria_regional.id
     )
     assert solicitacao.situacao == (
         SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
