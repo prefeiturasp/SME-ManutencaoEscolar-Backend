@@ -1,6 +1,6 @@
 """Serviços gerais do domínio de solicitações de manutenção."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from django.core.exceptions import ValidationError
@@ -12,6 +12,7 @@ from apps.core.services.anexo_service import AnexoService
 from apps.solicitacao_manutencao.constants import (
     MSG_SOLICITACAO_APROVADA_GME_SME,
     MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_GME_SME,
+    MSG_SOLICITACAO_REPROVADA_GME_SME,
     SituacaoSolicitacao,
 )
 from apps.solicitacao_manutencao.repositories.dre_repository import (
@@ -76,6 +77,53 @@ def registrar_envio(
     return {**dados, "situacao": situacao, "data_envio": timezone.now()}
 
 
+def _registrar_analise_gme_sme(
+    solicitacao: dict[str, Any],
+    dados: dict[str, Any],
+    usuario: Usuario,
+    registrar: Callable[
+        [dict[str, Any], dict[str, Any], Usuario], dict[str, Any]
+    ],
+    mensagem: str,
+) -> dict[str, Any]:
+    """Valida e registra a análise da GME/SME de uma solicitação.
+
+    Args:
+        solicitacao: Solicitação analisada.
+        dados: Dados validados da análise.
+        usuario: Usuário GME/SME responsável pela análise.
+        registrar: Método do repositório que registra a análise.
+        mensagem: Mensagem de confirmação com o marcador `{codigo}`.
+
+    Returns:
+        Dicionário com os dados da análise registrada (`analise`) e a
+        mensagem de confirmação (`mensagem`).
+
+    Raises:
+        ValidationError: Se a solicitação não estiver aguardando análise
+            da GME/SME.
+    """
+    if (
+        solicitacao["situacao"]
+        != SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    ):
+        raise ValidationError(
+            {"situacao": MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_GME_SME}
+        )
+    try:
+        analise = registrar(solicitacao, dados, usuario)
+    except Exception:
+        logger.exception(
+            "Falha ao registrar a análise da GME/SME da solicitação "
+            f"{solicitacao.get('codigo')} pelo usuário {usuario.uuid}."
+        )
+        raise
+    return {
+        "analise": analise,
+        "mensagem": mensagem.format(codigo=solicitacao["codigo"]),
+    }
+
+
 def aprovar_pela_gme_sme(
     solicitacao: dict[str, Any],
     dados: dict[str, Any],
@@ -98,29 +146,44 @@ def aprovar_pela_gme_sme(
         ValidationError: Se a solicitação não estiver aguardando análise
             da GME/SME.
     """
-    if (
-        solicitacao["situacao"]
-        != SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
-    ):
-        raise ValidationError(
-            {"situacao": MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_GME_SME}
-        )
-    try:
-        analise = sme_repository.registrar_aprovacao(
-            solicitacao, dados, usuario
-        )
-    except Exception:
-        logger.exception(
-            "Falha ao registrar a aprovação da GME/SME da solicitação "
-            f"{solicitacao.get('codigo')} pelo usuário {usuario.uuid}."
-        )
-        raise
-    return {
-        "analise": analise,
-        "mensagem": MSG_SOLICITACAO_APROVADA_GME_SME.format(
-            codigo=solicitacao["codigo"]
-        ),
-    }
+    return _registrar_analise_gme_sme(
+        solicitacao,
+        dados,
+        usuario,
+        sme_repository.registrar_aprovacao,
+        MSG_SOLICITACAO_APROVADA_GME_SME,
+    )
+
+
+def reprovar_pela_gme_sme(
+    solicitacao: dict[str, Any],
+    dados: dict[str, Any],
+    usuario: Usuario,
+    sme_repository: SolicitacaoManutencaoSmeRepository,
+) -> dict[str, Any]:
+    """Reprova uma solicitação pela GME/SME.
+
+    Args:
+        solicitacao: Solicitação a ser reprovada.
+        dados: Dados validados da análise.
+        usuario: Usuário GME/SME responsável pela reprovação.
+        sme_repository: Repositório que registra a reprovação da GME/SME.
+
+    Returns:
+        Dicionário com os dados da análise registrada (`analise`) e a
+        mensagem de confirmação da reprovação (`mensagem`).
+
+    Raises:
+        ValidationError: Se a solicitação não estiver aguardando análise
+            da GME/SME.
+    """
+    return _registrar_analise_gme_sme(
+        solicitacao,
+        dados,
+        usuario,
+        sme_repository.registrar_reprovacao,
+        MSG_SOLICITACAO_REPROVADA_GME_SME,
+    )
 
 
 class SolicitacaoManutencaoBaseService:

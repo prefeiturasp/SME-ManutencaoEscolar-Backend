@@ -1058,3 +1058,47 @@ def test_sme_registra_aprovacao_e_envia_para_vistoria(
         ),
         (FaseVistoria.VISTORIA_AGUARDANDO, FaseSolicitacao.VISTORIA, ""),
     ]
+
+
+def test_sme_registra_reprovacao(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ativo: Usuario,
+) -> None:
+    """Registra a análise e a situação de reprovação da GME/SME."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="sme-reprovacao",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
+    )
+
+    analise = SolicitacaoManutencaoSmeRepository().registrar_reprovacao(
+        {"id": solicitacao.id},
+        {
+            "decisao": SituacaoSolicitacao.REPROVADA_GME_SME,
+            "observacoes": "Reprovada.",
+        },
+        usuario_ativo,
+    )
+
+    solicitacao.refresh_from_db()
+    assert solicitacao.fase == FaseSolicitacao.SOLICITACAO
+    assert solicitacao.situacao == SituacaoSolicitacao.REPROVADA_GME_SME
+    assert solicitacao.atualizado_por == usuario_ativo
+    registro = HistoricoAnaliseSolicitacao.objects.get(
+        solicitacao_manutencao=solicitacao
+    )
+    assert analise["uuid"] == str(registro.uuid)
+    assert registro.decisao == SituacaoSolicitacao.REPROVADA_GME_SME
+    assert registro.observacoes == "Reprovada."
+    assert list(
+        HistoricoSituacaoSolicitacao.objects.filter(
+            solicitacao_manutencao=solicitacao
+        ).values_list("situacao", "fase", "observacoes")
+    ) == [
+        (
+            SituacaoSolicitacao.REPROVADA_GME_SME,
+            FaseSolicitacao.SOLICITACAO,
+            "Reprovada.",
+        ),
+    ]

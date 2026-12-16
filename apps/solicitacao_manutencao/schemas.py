@@ -17,6 +17,7 @@ from rest_framework import serializers
 from apps.solicitacao_manutencao.serializers import (
     HistoricoAnaliseSolicitacaoSerializer,
     HistoricoAprovacaoGmeSmeSerializer,
+    HistoricoReprovacaoGmeSmeSerializer,
     HistoricoReprovacaoSolicitacaoSerializer,
     HistoricoRevisaoSolicitacaoSerializer,
     HistoricoSituacaoSolicitacaoSerializer,
@@ -367,6 +368,29 @@ _APROVACAO_GME_SME_RESPOSTA_SERIALIZER = inline_serializer(
     name="HistoricoAprovacaoGmeSmeResposta",
     fields={
         "dados": HistoricoAprovacaoGmeSmeSerializer(),
+        "detail": serializers.CharField(),
+    },
+)
+
+_REPROVACAO_GME_SME_EXEMPLO_ENTRADA: dict[str, Any] = {
+    "decisao": "reprovada_gme_sme",
+    "observacoes": "Serviço não procede.",
+}
+
+_REPROVACAO_GME_SME_EXEMPLO_SAIDA: dict[str, Any] = {
+    "dados": {
+        "uuid": "9f4e4e4e-7c7c-4d4d-bfbf-890abcdef123",
+        "usuario": 1,
+        **_REPROVACAO_GME_SME_EXEMPLO_ENTRADA,
+        "data_alteracao": None,
+    },
+    "detail": "A solicitação nº 123 foi reprovada.",
+}
+
+_REPROVACAO_GME_SME_RESPOSTA_SERIALIZER = inline_serializer(
+    name="HistoricoReprovacaoGmeSmeResposta",
+    fields={
+        "dados": HistoricoReprovacaoGmeSmeSerializer(),
         "detail": serializers.CharField(),
     },
 )
@@ -891,6 +915,46 @@ SOLICITACAO_MANUTENCAO_SME_SCHEMA = extend_schema_view(
                 response_only=True,
                 status_codes=["200"],
                 value=_APROVACAO_GME_SME_EXEMPLO_SAIDA,
+            ),
+        ],
+    ),
+    reprovar_solicitacao_pela_sme=extend_schema(
+        tags=[_TAG_SOLICITACAO],
+        summary="Reprova uma solicitação pela GME/SME",
+        description=(
+            "Registra a reprovação do perfil GME/SME para uma solicitação "
+            "com situação `aguardando_analise_gme_sme`, que passa para a "
+            "situação `reprovada_gme_sme`. A `decisao` informada deve ser "
+            "`reprovada_gme_sme`. Retorna os dados da análise registrada em "
+            "`dados` e a confirmação para o usuário em `detail`."
+        ),
+        operation_id="reprovarSolicitacaoManutencaoPelaSme",
+        request=HistoricoReprovacaoGmeSmeSerializer,
+        responses={
+            200: _REPROVACAO_GME_SME_RESPOSTA_SERIALIZER,
+            400: OpenApiResponse(
+                description=(
+                    f"{_DADOS_INVALIDOS} Também retornado quando a decisão "
+                    "não é de reprovação ou quando a solicitação não está "
+                    "aguardando análise da GME/SME."
+                )
+            ),
+            401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
+            403: OpenApiResponse(description=_SOMENTE_PERFIL_SME),
+            404: OpenApiResponse(description=_SOLICITACAO_NAO_ENCONTRADA),
+            500: OpenApiResponse(description=_ERRO_SERVIDOR),
+        },
+        examples=[
+            OpenApiExample(
+                name="Reprovação da GME/SME",
+                request_only=True,
+                value=_REPROVACAO_GME_SME_EXEMPLO_ENTRADA,
+            ),
+            OpenApiExample(
+                name="Reprovação registrada",
+                response_only=True,
+                status_codes=["200"],
+                value=_REPROVACAO_GME_SME_EXEMPLO_SAIDA,
             ),
         ],
     ),
