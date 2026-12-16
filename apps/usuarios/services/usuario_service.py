@@ -131,32 +131,6 @@ class UsuarioService:
 
         return {**usuario, **vinculo}
 
-    # @classmethod
-    # def _vinculo_unidade_educacional(cls, username: str) -> dict[str, Any]:
-    #     """Retorna a unidade educacional e os dados da DRE do diretor."""
-    #     informacoes = (
-    #         ResponsavelUnidadeRepository.buscar_unidade_educacional_ativa(
-    #             username
-    #         )
-    #     )
-    #     if informacoes is None:
-    #         return {"unidade_educacional": None, "diretoria_regional": None}
-    #     return {
-    #         "unidade_educacional": informacoes["unidade_educacional"],
-    #         "diretoria_regional": DiretoriaRegionalRepository.serializar(
-    #             informacoes["unidade_educacional"].diretoria_regional
-    #         ),
-    #     }
-
-    # @staticmethod
-    # def _obter_dre_do_usuario(username: str) -> dict[str, Any] | None:
-    #     """Retorna os dados da DRE do usuário com perfil DRE.
-
-    #     Returns:
-    #         Dados da diretoria regional ou ``None`` quando não há vínculo.
-    #     """
-    #     return UsuarioRepository.obter_diretoria_regional(username)
-
     @staticmethod
     def enviar_email_recuperacao_senha(usuario: dict) -> None:
         """Envia um e-mail de recuperação de senha para o usuário.

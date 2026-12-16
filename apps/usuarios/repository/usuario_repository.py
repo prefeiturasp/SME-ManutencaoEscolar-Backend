@@ -343,9 +343,9 @@ class UsuarioRepository:
     def listar_ids_usuarios_ue(unidade_educacional_id: int) -> list[int]:
         """Lista os IDs dos usuários UE ativos de uma unidade educacional.
 
-        Diferente de ``listar_usuarios_ue``, não exige e-mail cadastrado. O
-        vínculo com a unidade é obtido pelos históricos ativos dos
-        responsáveis, cujo registro funcional corresponde ao ``username``.
+        Diferente de ``listar_usuarios_ue``, não exige e-mail cadastrado.O
+        vínculo com a unidade é obtido pelo histórico de acesso ativo do
+        usuário, cujo registro funcional corresponde ao ``username``.
 
         Args:
             unidade_educacional_id: ID da unidade educacional.
@@ -373,8 +373,7 @@ class UsuarioRepository:
     ) -> list[dict[str, Any]]:
         """Lista os usuários UE ativos com e-mail de uma unidade educacional.
 
-        O vínculo com a unidade é obtido pelos históricos ativos dos
-        responsáveis, cujo registro funcional corresponde ao ``username``
+        O vínculo com a unidade é obtido pelo histórico de acesso ativo
         do usuário.
 
         Args:
