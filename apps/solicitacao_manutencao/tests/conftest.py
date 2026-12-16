@@ -20,6 +20,8 @@ from apps.solicitacao_manutencao.models import (
 from apps.usuarios.constants import PerfilAcesso
 from apps.usuarios.models import CargoEOL, HistoricoAcessoUsuario, Usuario
 
+GESTOR_DRE = "Gestor DRE"
+
 
 @pytest.fixture(autouse=True)
 def storage_de_fotos_em_memoria() -> Iterator[None]:
@@ -45,13 +47,13 @@ def usuario_dre(unidade_educacional_emef: Unidadeeducacional) -> Usuario:
     """Cria um usuário DRE da diretoria regional da unidade de teste."""
     cargo = CargoEOL.objects.create(
         codigo="cargo-dre-solicitacao",
-        nome="Gestor DRE",
+        nome=GESTOR_DRE,
         perfil=PerfilAcesso.DRE,
     )
 
     usuario = Usuario.objects.create(
         username="usuario-dre-solicitacao",
-        nome="Gestor DRE",
+        nome=GESTOR_DRE,
         cargo=cargo,
         is_active=True,
     )
@@ -102,7 +104,7 @@ def gestor_dre(
 ) -> Usuario:
     """Cria um gestor de DRE com e-mail na DRE da unidade de teste."""
     cargo = CargoEOL.objects.create(
-        codigo="7001", nome="Gestor DRE", perfil=PerfilAcesso.DRE
+        codigo="7001", nome=GESTOR_DRE, perfil=PerfilAcesso.DRE
     )
     usuario = Usuario.objects.create(
         username="1234567",

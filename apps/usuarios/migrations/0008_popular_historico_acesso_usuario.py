@@ -1,18 +1,101 @@
 from django.db import migrations
 
 
+def _obter_dados_dre(usuario):
+    """Retorna o vínculo da DRE do usuário."""
+    if not usuario.diretoria_regional_id:
+        raise RuntimeError(
+            f"Usuário {usuario.username} possui perfil DRE, "
+            "mas não possui diretoria regional vinculada."
+        )
+
+    return {
+        "diretoria_regional_id": usuario.diretoria_regional_id,
+    }
+
+
+def _obter_dados_ue(
+    usuario,
+    responsavel_unidade,
+    historico_responsavel,
+    db_alias,
+):
+    """Retorna o vínculo da unidade educacional do usuário."""
+    try:
+        responsavel = responsavel_unidade.objects.using(db_alias).get(
+            registro_funcional=usuario.username,
+            deletado_em__isnull=True,
+        )
+    except responsavel_unidade.DoesNotExist as erro:
+        raise RuntimeError(
+            f"Não foi encontrado ResponsavelUnidade para "
+            f"o usuário {usuario.username}."
+        ) from erro
+
+    try:
+        historico = historico_responsavel.objects.using(db_alias).get(
+            responsavel_id=responsavel.pk,
+            ativo=True,
+            deletado_em__isnull=True,
+        )
+    except historico_responsavel.DoesNotExist as erro:
+        raise RuntimeError(
+            f"Não foi encontrado histórico ativo para o "
+            f"responsável do usuário {usuario.username}."
+        ) from erro
+
+    if not historico.unidade_educacional_id:
+        raise RuntimeError(
+            f"O histórico ativo do usuário {usuario.username} "
+            "não possui unidade educacional."
+        )
+
+    return {
+        "unidade_educacional_id": historico.unidade_educacional_id,
+    }
+
+
+def _montar_dados_acesso(
+    usuario,
+    responsavel_unidade,
+    historico_responsavel,
+    db_alias,
+):
+    """Monta os dados do histórico conforme o perfil do usuário."""
+    perfil = usuario.cargo.perfil
+
+    dados_acesso = {
+        "usuario_id": usuario.pk,
+        "perfil": perfil,
+    }
+
+    if perfil == "DRE":
+        dados_acesso.update(_obter_dados_dre(usuario))
+    elif perfil == "UE":
+        dados_acesso.update(
+            _obter_dados_ue(
+                usuario,
+                responsavel_unidade,
+                historico_responsavel,
+                db_alias,
+            )
+        )
+
+    return dados_acesso
+
+
 def popular_historico_acesso(apps, schema_editor):
     """Migra os acessos atuais dos usuários para o histórico."""
-    Usuario = apps.get_model("usuarios", "Usuario")
-    HistoricoAcessoUsuario = apps.get_model(
+    usuario = apps.get_model("usuarios", "Usuario")
+    historico_acesso_usuario = apps.get_model(
         "usuarios",
         "HistoricoAcessoUsuario",
     )
-    ResponsavelUnidade = apps.get_model(
+    responsavel_unidade = apps.get_model(
         "escola",
         "ResponsavelUnidade",
     )
-    HistoricoResponsavel = apps.get_model(
+    historico_responsavel = apps.get_model(
         "escola",
         "HistoricoResponsavel",
     )
@@ -20,67 +103,20 @@ def popular_historico_acesso(apps, schema_editor):
     db_alias = schema_editor.connection.alias
 
     usuarios = (
-        Usuario.objects.using(db_alias)
+        usuario.objects.using(db_alias)
         .filter(cargo__perfil__in=["UE", "DRE", "SME"])
         .select_related("cargo", "diretoria_regional")
     )
 
     for usuario in usuarios.iterator():
-        perfil = usuario.cargo.perfil
+        dados_acesso = _montar_dados_acesso(
+            usuario,
+            responsavel_unidade,
+            historico_responsavel,
+            db_alias,
+        )
 
-        dados_acesso = {
-            "usuario_id": usuario.pk,
-            "perfil": perfil,
-        }
-
-        if perfil == "DRE":
-            if not usuario.diretoria_regional_id:
-                raise RuntimeError(
-                    f"Usuário {usuario.username} possui perfil DRE, "
-                    "mas não possui diretoria regional vinculada."
-                )
-
-            dados_acesso["diretoria_regional_id"] = (
-                usuario.diretoria_regional_id
-            )
-
-        elif perfil == "UE":
-            try:
-                responsavel = ResponsavelUnidade.objects.using(db_alias).get(
-                    registro_funcional=usuario.username,
-                    deletado_em__isnull=True,
-                )
-            except ResponsavelUnidade.DoesNotExist as erro:
-                raise RuntimeError(
-                    f"Não foi encontrado ResponsavelUnidade para "
-                    f"o usuário {usuario.username}."
-                ) from erro
-
-            try:
-                historico_responsavel = HistoricoResponsavel.objects.using(
-                    db_alias
-                ).get(
-                    responsavel_id=responsavel.pk,
-                    ativo=True,
-                    deletado_em__isnull=True,
-                )
-            except HistoricoResponsavel.DoesNotExist as erro:
-                raise RuntimeError(
-                    f"Não foi encontrado histórico ativo para o "
-                    f"responsável do usuário {usuario.username}."
-                ) from erro
-
-            if not historico_responsavel.unidade_educacional_id:
-                raise RuntimeError(
-                    f"O histórico ativo do usuário {usuario.username} "
-                    "não possui unidade educacional."
-                )
-
-            dados_acesso["unidade_educacional_id"] = (
-                historico_responsavel.unidade_educacional_id
-            )
-
-        HistoricoAcessoUsuario.objects.using(db_alias).create(**dados_acesso)
+        historico_acesso_usuario.objects.using(db_alias).create(**dados_acesso)
 
 
 class Migration(migrations.Migration):

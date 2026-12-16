@@ -524,3 +524,45 @@ class TestUsuarioRepository:
                 "descricao": PerfilAcesso(PerfilAcesso.SME).label,
             },
         }
+
+    def test_obter_diretoria_regional_retorna_none_sem_acesso(
+        self,
+        monkeypatch,
+    ):
+        monkeypatch.setattr(
+            UsuarioRepository,
+            "obter_acesso_ativo",
+            Mock(return_value=None),
+        )
+
+        resultado = UsuarioRepository.obter_diretoria_regional("1234567")
+
+        assert resultado is None
+
+    def test_obter_diretoria_regional_serializa_diretoria(
+        self,
+        monkeypatch,
+    ):
+        diretoria = Mock()
+        acesso = Mock()
+        acesso.diretoria_regional = diretoria
+
+        monkeypatch.setattr(
+            UsuarioRepository,
+            "obter_acesso_ativo",
+            Mock(return_value=acesso),
+        )
+
+        serializado = {"id": 10, "nome": "DRE Teste"}
+        serializar_mock = Mock(return_value=serializado)
+
+        monkeypatch.setattr(
+            "apps.usuarios.repository.usuario_repository."
+            "DiretoriaRegionalRepository.serializar",
+            serializar_mock,
+        )
+
+        resultado = UsuarioRepository.obter_diretoria_regional("1234567")
+
+        assert resultado == serializado
+        serializar_mock.assert_called_once_with(diretoria)
