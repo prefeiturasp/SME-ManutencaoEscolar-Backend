@@ -93,8 +93,8 @@ CARGO_EOL = extend_schema_view(
         summary="Lista os cargos EOL",
         description=(
             "Retorna a lista paginada de cargos EOL cadastrados no sistema. "
-            "Permite filtrar os cargos pelo código, nome, perfil de acesso "
-            "e situação de atividade."
+            "Permite filtrar os cargos pelo código, nome e situação de "
+            "atividade."
         ),
         operation_id="listarCargosEol",
         parameters=[
@@ -125,33 +125,6 @@ CARGO_EOL = extend_schema_view(
                     OpenApiExample(
                         "Nome do cargo",
                         value="diretor",
-                    ),
-                ],
-            ),
-            OpenApiParameter(
-                name="perfil",
-                type=str,
-                location=OpenApiParameter.QUERY,
-                required=False,
-                description=(
-                    "Filtra pelo perfil de acesso associado ao cargo."
-                ),
-                examples=[
-                    OpenApiExample(
-                        "Perfil UE",
-                        value="UE",
-                    ),
-                    OpenApiExample(
-                        "Perfil DRE",
-                        value="DRE",
-                    ),
-                    OpenApiExample(
-                        "Perfil SME",
-                        value="SME",
-                    ),
-                    OpenApiExample(
-                        "Perfil Empresa",
-                        value="EMPRESA",
                     ),
                 ],
             ),
