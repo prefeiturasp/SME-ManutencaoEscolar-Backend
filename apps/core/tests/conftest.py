@@ -5,6 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 from django.apps import AppConfig
+from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection, models
 
@@ -117,3 +118,11 @@ def app_config(tmp_path: Path) -> AppConfig:
     config.label = "teste"
     config.path = str(tmp_path)
     return cast(AppConfig, config)
+
+
+@pytest.fixture
+def usuario_teste(db):
+    """Fixture que cria um usuário para os testes de auditoria."""
+    return get_user_model().objects.create_user(
+        username="teste", password="password"
+    )

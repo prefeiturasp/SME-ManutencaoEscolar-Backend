@@ -115,6 +115,7 @@ def test_nao_envia_quando_a_dre_nao_tem_gestores(
 
 def test_falha_em_um_envio_nao_impede_os_demais(
     diretoria_regional_centro: DiretoriaRegional,
+    gestor_dre: Usuario,
     solicitacao: Callable[..., dict[str, Any]],
     usuario_ue: Usuario,
     email_service: MagicMock,
@@ -123,16 +124,19 @@ def test_falha_em_um_envio_nao_impede_os_demais(
     """Segue enviando aos outros gestores quando um envio falha."""
     logger = MagicMock()
     monkeypatch.setattr(notificacao_service, "logger", logger)
+
     segundo_gestor = Usuario.objects.create(
         username="7654321",
         nome="Bia Gestora",
         email="bia.gestora@dre.com",
+        is_active=True,
     )
     HistoricoAcessoUsuario.objects.create(
         usuario=segundo_gestor,
         perfil=PerfilAcesso.DRE,
         diretoria_regional=diretoria_regional_centro,
     )
+
     email_service.enviar.side_effect = [RuntimeError("broker fora"), None]
 
     _service(email_service).notificar_envio_para_dre(solicitacao(), usuario_ue)

@@ -509,7 +509,6 @@ class TestUsuarioRepository:
         resultado = UsuarioRepository._retorna_usuario_em_dicionario(usuario)
 
         assert resultado["perfil_acesso"] == {
-            "cargo": None,
             "perfil": {
                 "codigo": PerfilAcesso.SME,
                 "descricao": PerfilAcesso(PerfilAcesso.SME).label,

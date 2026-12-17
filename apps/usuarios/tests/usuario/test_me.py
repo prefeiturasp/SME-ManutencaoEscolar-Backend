@@ -1,9 +1,13 @@
 """Testes dos dados de unidade e DRE no endpoint /usuarios/me."""
 
+from datetime import timedelta
+
 import pytest
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import force_authenticate
 
+from apps.empresa.models import Empresa
 from apps.escola.models import (
     DadosDiretoriaRegional,
     DiretoriaRegional,
@@ -27,6 +31,8 @@ def _criar_usuario(
     perfil: str | None,
     unidade_educacional: Unidadeeducacional | None = None,
     diretoria_regional: DiretoriaRegional | None = None,
+    empresa: Empresa | None = None,
+    acesso_encerrado: bool = False,
 ) -> Usuario:
     usuario = Usuario.objects.create(
         username=username,
@@ -35,11 +41,16 @@ def _criar_usuario(
     )
 
     if perfil is not None:
+        agora = timezone.now()
+        data_inicio = agora - timedelta(days=1) if acesso_encerrado else agora
         HistoricoAcessoUsuario.objects.create(
             usuario=usuario,
             perfil=perfil,
             unidade_educacional=unidade_educacional,
             diretoria_regional=diretoria_regional,
+            empresa=empresa,
+            data_inicio=data_inicio,
+            data_fim=agora if acesso_encerrado else None,
         )
 
     return usuario
@@ -74,8 +85,15 @@ class TestObterUsuarioAutenticado:
         }
         assert resultado["username"] == rf
 
-    def test_ue_sem_vinculo_ativo_retorna_nulos(self):
-        _criar_usuario("0000099", PerfilAcesso.UE)
+    def test_ue_sem_vinculo_ativo_retorna_nulos(
+        self, unidade_educacional_emef
+    ):
+        _criar_usuario(
+            "0000099",
+            PerfilAcesso.UE,
+            unidade_educacional=unidade_educacional_emef,
+            acesso_encerrado=True,
+        )
 
         resultado = UsuarioService.obter_usuario_autenticado("0000099")
 
@@ -102,8 +120,13 @@ class TestObterUsuarioAutenticado:
         }
         assert resultado["unidade_educacional"] is None
 
-    def test_dre_sem_vinculo_retorna_nulo(self):
-        _criar_usuario("0000095", PerfilAcesso.DRE)
+    def test_dre_sem_vinculo_retorna_nulo(self, diretoria_regional_centro):
+        _criar_usuario(
+            "0000095",
+            PerfilAcesso.DRE,
+            diretoria_regional=diretoria_regional_centro,
+            acesso_encerrado=True,
+        )
 
         resultado = UsuarioService.obter_usuario_autenticado("0000095")
 
@@ -113,11 +136,15 @@ class TestObterUsuarioAutenticado:
         "perfil", [PerfilAcesso.SME, PerfilAcesso.EMPRESA, None]
     )
     def test_sme_empresa_e_sem_cargo_nao_retornam_vinculo(
-        self, perfil, historico_responsavel
+        self, perfil, historico_responsavel, empresa
     ):
         # mesmo com RF vinculado a uma unidade, só o perfil UE recebe dados
         rf = historico_responsavel.responsavel.registro_funcional
-        _criar_usuario(rf, perfil)
+        _criar_usuario(
+            rf,
+            perfil,
+            empresa=empresa if perfil == PerfilAcesso.EMPRESA else None,
+        )
 
         resultado = UsuarioService.obter_usuario_autenticado(rf)
 
@@ -227,8 +254,14 @@ class TestMeView:
     @pytest.mark.parametrize(
         "perfil", [PerfilAcesso.SME, PerfilAcesso.EMPRESA]
     )
-    def test_me_sme_e_empresa_retornam_nulos(self, api_factory, perfil):
-        usuario = _criar_usuario("0000096", perfil)
+    def test_me_sme_e_empresa_retornam_nulos(
+        self, api_factory, perfil, empresa
+    ):
+        usuario = _criar_usuario(
+            "0000096",
+            perfil,
+            empresa=empresa if perfil == PerfilAcesso.EMPRESA else None,
+        )
         request = api_factory.get("/usuarios/me/")
         force_authenticate(request, user=usuario)
 
