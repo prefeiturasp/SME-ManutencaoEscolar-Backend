@@ -248,7 +248,38 @@ def test_detalha_solicitacao_sem_analise_para_ue_fora_de_revisao(
     assert detalhes is not None
     assert "nome_usuario" not in detalhes
     assert "username" not in detalhes
-    assert "observacoes" not in detalhes
+    assert "observacoes_ultima_analise" not in detalhes
+
+
+def test_detalha_solicitacao_reprovada_dre_inclui_analise_para_ue(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ue: Usuario,
+    usuario_ativo: Usuario,
+    historico_responsavel: HistoricoResponsavel,
+) -> None:
+    """Inclui a mensagem da DRE quando a solicitação foi reprovada."""
+    usuario_ue.username = historico_responsavel.responsavel.registro_funcional
+    usuario_ue.save(update_fields=["username"])
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="ue-service-reprovada-dre",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        criado_por=usuario_ue,
+        situacao=SituacaoSolicitacao.REPROVADA_DRE,
+    )
+    HistoricoAnaliseSolicitacao.objects.create(
+        solicitacao_manutencao=solicitacao,
+        usuario=usuario_ativo,
+        decisao=SituacaoSolicitacao.REPROVADA_DRE,
+        observacoes="Serviço não procede.",
+    )
+
+    detalhes = SolicitacaoManutencaoService().get_detalhes_solicitacao(
+        usuario_ue, str(solicitacao.uuid)
+    )
+
+    assert detalhes is not None
+    assert detalhes["observacoes_ultima_analise"] == "Serviço não procede."
 
 
 def test_inicializar_com_dependencias_informadas() -> None:
