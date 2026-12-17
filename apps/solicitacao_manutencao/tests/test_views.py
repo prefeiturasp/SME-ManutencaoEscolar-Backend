@@ -37,6 +37,7 @@ from apps.solicitacao_manutencao.constants import (
     MSG_DECISAO_DRE_DEVE_SER_REVISAO,
     MSG_DECISAO_GME_SME_DEVE_SER_APROVADA,
     MSG_DECISAO_GME_SME_DEVE_SER_REPROVADA,
+    MSG_DECISAO_GME_SME_DEVE_SER_REVISAO,
     MSG_DRE_DIFERENTE_DO_USUARIO,
     MSG_SERVIDOR_RESPONSAVEL_UE_OBRIGATORIO,
     MSG_SERVIDOR_RESPONSAVEL_UE_SEM_UNIDADE,
@@ -47,6 +48,7 @@ from apps.solicitacao_manutencao.constants import (
     MSG_SOLICITACAO_REPROVADA_DRE,
     MSG_SOLICITACAO_REPROVADA_GME_SME,
     MSG_SOLICITACAO_REVISAO_DRE,
+    MSG_SOLICITACAO_REVISAO_GME_SME,
     MSG_UNIDADE_FORA_DA_DRE_DO_USUARIO,
     FaseExecucao,
     FaseSolicitacao,
@@ -60,15 +62,19 @@ from apps.solicitacao_manutencao.models import (
     ServicoManutencao,
     SolicitacaoManutencao,
 )
-from apps.solicitacao_manutencao.serializers import (
-    HistoricoAnaliseSolicitacaoSerializer,
+from apps.solicitacao_manutencao.serializers.base_serializer import (
+    SolicitacaoManutencaoCriarEditarSerializer,
+    SolicitacaoManutencaoListSerializer,
+)
+from apps.solicitacao_manutencao.serializers.dre_serializer import (
+    HistoricoAprovacaoSolicitacaoSerializer,
     HistoricoReprovacaoSolicitacaoSerializer,
     HistoricoRevisaoSolicitacaoSerializer,
-    SolicitacaoManutencaoCriarEditarSerializer,
     SolicitacaoManutencaoDetalheDreSmeSerializer,
-    SolicitacaoManutencaoDetalheUeSerializer,
     SolicitacaoManutencaoDreCriarSerializer,
-    SolicitacaoManutencaoListSerializer,
+)
+from apps.solicitacao_manutencao.serializers.ue_serializer import (
+    SolicitacaoManutencaoDetalheUeSerializer,
 )
 from apps.usuarios.constants import PerfilAcesso
 from apps.usuarios.models import HistoricoAcessoUsuario, Usuario
@@ -103,6 +109,9 @@ URL_APROVAR_SOLICITACAO_PELA_SME = (
 )
 URL_REPROVAR_SOLICITACAO_PELA_SME = (
     "/api/v1/solicitacoes-manutencao/reprovar-solicitacao-pela-sme/{}/"
+)
+URL_SOLICITAR_REVISAO_PELA_SME = (
+    "/api/v1/solicitacoes-manutencao/solicitar-revisao-pela-sme/{}/"
 )
 URL_SOLICITACOES = "/api/v1/solicitacoes-manutencao/"
 UUID_INEXISTENTE = "00000000-0000-0000-0000-000000000000"
@@ -187,7 +196,7 @@ def test_seleciona_serializer_de_analise_para_perfil_dre(
     view_dre.action = "aprovar_solicitacao_pela_dre"
     assert (
         view_dre.get_serializer_class()
-        is HistoricoAnaliseSolicitacaoSerializer
+        is HistoricoAprovacaoSolicitacaoSerializer
     )
 
     view_dre.action = "reprovar_solicitacao_pela_dre"
@@ -2421,6 +2430,98 @@ def test_sme_reprova_solicitacao(
     assert solicitacao.situacao == SituacaoSolicitacao.REPROVADA_GME_SME
     detalhe = cliente.get(URL_SOLICITACAO.format(solicitacao.uuid))
     assert detalhe.status_code == status.HTTP_200_OK
+
+
+def test_sme_solicita_revisao_da_solicitacao(
+    api_cliente_perfil,
+    unidade_educacional_emef: Any,
+    usuario_ativo: Usuario,
+) -> None:
+    """Registra a revisão da GME/SME e atualiza a situação."""
+    cliente = api_cliente_perfil(PerfilAcesso.SME)
+    solicitacao = _criar_solicitacao_gme_sme(
+        unidade_educacional_emef, usuario_ativo, "gme-revisao"
+    )
+
+    resposta = cliente.put(
+        URL_SOLICITAR_REVISAO_PELA_SME.format(solicitacao.uuid),
+        {
+            "decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE,
+            "observacoes": "Complementar orçamento.",
+        },
+        format="json",
+    )
+
+    assert resposta.status_code == status.HTTP_200_OK, resposta.json()
+    analise = HistoricoAnaliseSolicitacao.objects.get(
+        solicitacao_manutencao=solicitacao
+    )
+    assert resposta.json() == {
+        "dados": {
+            "uuid": str(analise.uuid),
+            "usuario": analise.usuario_id,
+            "decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE,
+            "observacoes": "Complementar orçamento.",
+            "data_alteracao": None,
+        },
+        "detail": MSG_SOLICITACAO_REVISAO_GME_SME.format(
+            codigo=solicitacao.codigo
+        ),
+    }
+    solicitacao.refresh_from_db()
+    assert solicitacao.situacao == SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE
+    assert solicitacao.fase == FaseSolicitacao.SOLICITACAO
+
+
+def test_sme_revisao_rejeita_decisao_diferente_de_necessidade_revisao(
+    api_cliente_perfil,
+    unidade_educacional_emef: Any,
+    usuario_ativo: Usuario,
+) -> None:
+    """Retorna 400 quando a decisão informada não é de revisão."""
+    cliente = api_cliente_perfil(PerfilAcesso.SME)
+    solicitacao = _criar_solicitacao_gme_sme(
+        unidade_educacional_emef, usuario_ativo, "gme-revisao-decisao"
+    )
+
+    resposta = cliente.put(
+        URL_SOLICITAR_REVISAO_PELA_SME.format(solicitacao.uuid),
+        {"decisao": SituacaoSolicitacao.REPROVADA_GME_SME},
+        format="json",
+    )
+
+    assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+    assert resposta.json() == {
+        "decisao": [MSG_DECISAO_GME_SME_DEVE_SER_REVISAO]
+    }
+    assert not HistoricoAnaliseSolicitacao.objects.exists()
+
+
+def test_sme_revisao_rejeita_solicitacao_fora_da_analise(
+    api_cliente_perfil,
+    unidade_educacional_emef: Any,
+    usuario_ativo: Usuario,
+) -> None:
+    """Retorna 400 se a solicitação não aguarda análise da GME/SME."""
+    cliente = api_cliente_perfil(PerfilAcesso.SME)
+    solicitacao = _criar_solicitacao_gme_sme(
+        unidade_educacional_emef,
+        usuario_ativo,
+        "gme-revisao-ja-reprovada",
+        SituacaoSolicitacao.REPROVADA_GME_SME,
+    )
+
+    resposta = cliente.put(
+        URL_SOLICITAR_REVISAO_PELA_SME.format(solicitacao.uuid),
+        {"decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE},
+        format="json",
+    )
+
+    assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+    assert resposta.json() == {
+        "situacao": [MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_GME_SME]
+    }
+    assert not HistoricoAnaliseSolicitacao.objects.exists()
 
 
 def test_sme_reprova_solicitacao_de_origem_dre(

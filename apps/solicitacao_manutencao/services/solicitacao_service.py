@@ -13,6 +13,7 @@ from apps.solicitacao_manutencao.constants import (
     MSG_SOLICITACAO_APROVADA_GME_SME,
     MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_GME_SME,
     MSG_SOLICITACAO_REPROVADA_GME_SME,
+    MSG_SOLICITACAO_REVISAO_GME_SME,
     SituacaoSolicitacao,
 )
 from apps.solicitacao_manutencao.repositories.dre_repository import (
@@ -183,6 +184,32 @@ def reprovar_pela_gme_sme(
         usuario,
         sme_repository.registrar_reprovacao,
         MSG_SOLICITACAO_REPROVADA_GME_SME,
+    )
+
+
+def solicitar_revisao_pela_gme_sme(
+    solicitacao: dict[str, Any],
+    dados: dict[str, Any],
+    usuario: Usuario,
+    sme_repository: SolicitacaoManutencaoSmeRepository,
+) -> dict[str, Any]:
+    """Solicita revisão de uma solicitação pela GME/SME.
+
+    Args:
+        solicitacao: Solicitação analisada.
+        dados: Dados validados da análise.
+        usuario: Usuário GME/SME responsável.
+        sme_repository: Repositório que registra a revisão.
+
+    Returns:
+        Dados da análise e a mensagem de confirmação.
+    """
+    return _registrar_analise_gme_sme(
+        solicitacao,
+        dados,
+        usuario,
+        sme_repository.registrar_revisao,
+        MSG_SOLICITACAO_REVISAO_GME_SME,
     )
 
 

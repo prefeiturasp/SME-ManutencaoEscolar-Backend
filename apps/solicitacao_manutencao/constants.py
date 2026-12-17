@@ -15,11 +15,17 @@ MSG_SOLICITACAO_APROVADA_GME_SME = (
     "A solicitação nº {codigo} foi aprovada e enviada para a vistoria."
 )
 MSG_SOLICITACAO_REPROVADA_GME_SME = "A solicitação nº {codigo} foi reprovada."
+MSG_SOLICITACAO_REVISAO_GME_SME = (
+    "Solicitação de manutenção cód: {codigo} foi enviada para revisão da DRE."
+)
 MSG_DECISAO_GME_SME_DEVE_SER_APROVADA = (
     "A decisão informada deve ser de aprovação da GME/SME."
 )
 MSG_DECISAO_GME_SME_DEVE_SER_REPROVADA = (
     "A decisão informada deve ser de reprovação da GME/SME."
+)
+MSG_DECISAO_GME_SME_DEVE_SER_REVISAO = (
+    "A decisão informada deve ser de necessidade de revisão da GME/SME."
 )
 MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_GME_SME = (
     "Apenas solicitações aguardando análise da GME/SME podem ser analisadas."

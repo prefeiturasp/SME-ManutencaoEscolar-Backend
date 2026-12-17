@@ -1,34 +1,17 @@
-"""Serializers do domínio de solicitações de manutenção."""
+"""Serializers compartilhados da solicitação de manutenção."""
 
 from typing import Any, cast
 
 from rest_framework import serializers
 
-from apps.escola.models import ResponsavelUnidade
-from apps.escola.models.diretoria_regional import DiretoriaRegional
 from apps.escola.models.unidade_educacional import Unidadeeducacional
-from apps.escola.serializers.diretoria_regional_serializers import (
-    DiretoriaRegionalComDadosSerializer,
-)
 from apps.escola.serializers.unidade_educacional_serializers import (
-    UnidadeEducacionalResumoSerializer,
     UnidadeEducacionalSerializer,
 )
 from apps.servico.models import Servico
-from apps.solicitacao_manutencao.constants import (
-    MSG_DECISAO_DRE_DEVE_SER_APROVADA,
-    MSG_DECISAO_DRE_DEVE_SER_REPROVADA,
-    MSG_DECISAO_DRE_DEVE_SER_REVISAO,
-    MSG_DECISAO_GME_SME_DEVE_SER_APROVADA,
-    MSG_DECISAO_GME_SME_DEVE_SER_REPROVADA,
-    MSG_SERVIDOR_RESPONSAVEL_UE_OBRIGATORIO,
-    MSG_SERVIDOR_RESPONSAVEL_UE_SEM_UNIDADE,
-    PerfisSolicitacao,
-    SituacaoSolicitacao,
-)
+from apps.solicitacao_manutencao.constants import PerfisSolicitacao
 from apps.solicitacao_manutencao.models import (
     FotoLocalReparo,
-    HistoricoAnaliseSolicitacao,
     ServicoManutencao,
     SolicitacaoManutencao,
 )
@@ -44,7 +27,7 @@ class FotoLocalReparoSerializer(serializers.ModelSerializer):
         """Configura os campos da foto do reparo."""
 
         model = FotoLocalReparo
-        fields = (
+        fields: tuple[str, ...] = (
             "uuid",
             "nome_original",
             "arquivo",
@@ -86,14 +69,11 @@ class ServicoManutencaoSerializer(serializers.ModelSerializer):
         allow_empty=True,
     )
     servico_especifico = serializers.CharField(
-        required=False,
-        allow_blank=True,
+        required=False, allow_blank=True
     )
     uuid = serializers.UUIDField(required=False)
     arquivos = FotoLocalReparoSerializer(
-        many=True,
-        required=True,
-        allow_empty=False,
+        many=True, required=True, allow_empty=False
     )
 
     class Meta:
@@ -110,18 +90,7 @@ class ServicoManutencaoSerializer(serializers.ModelSerializer):
         )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        """Impede informar serviço catalogado e específico juntos.
-
-        Args:
-            attrs: Dados do serviço de manutenção.
-
-        Returns:
-            Dados validados do serviço de manutenção.
-
-        Raises:
-            serializers.ValidationError: Se as duas formas de serviço forem
-                informadas simultaneamente.
-        """
+        """Impede informar serviço catalogado e específico juntos."""
         if attrs.get("servico") == "":
             attrs["servico"] = None
         if attrs.get("servico") and attrs.get("servico_especifico"):
@@ -198,71 +167,6 @@ class SolicitacaoManutencaoCriarEditarSerializer(serializers.ModelSerializer):
         return value
 
 
-class SolicitacaoManutencaoDreCriarSerializer(
-    SolicitacaoManutencaoCriarEditarSerializer
-):
-    """Valida e serializa a criação e edição de solicitação pela DRE."""
-
-    diretoria_regional = serializers.SlugRelatedField(
-        slug_field="codigo",
-        queryset=DiretoriaRegional.objects.all(),
-        required=False,
-        allow_null=True,
-    )
-    servidor_responsavel_ue = serializers.SlugRelatedField(
-        slug_field="uuid",
-        queryset=ResponsavelUnidade.objects.all(),
-        required=False,
-        allow_null=True,
-    )
-
-    class Meta(SolicitacaoManutencaoCriarEditarSerializer.Meta):
-        """Inclui os campos exclusivos da DRE nos campos de entrada."""
-
-        fields = (
-            *SolicitacaoManutencaoCriarEditarSerializer.Meta.fields,
-            "diretoria_regional",
-            "servidor_responsavel_ue",
-        )
-
-    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        """Valida o servidor responsável conforme a unidade informada.
-
-        O servidor responsável é obrigatório quando a unidade educacional é
-        informada e deve ser nulo quando ela não é informada.
-
-        Args:
-            attrs: Dados validados da solicitação.
-
-        Returns:
-            Os dados validados da solicitação.
-
-        Raises:
-            serializers.ValidationError: Quando a unidade educacional é
-                informada sem o servidor responsável da UE, ou quando o
-                servidor é informado sem a unidade educacional.
-        """
-        possui_unidade = bool(attrs.get("unidade_educacional"))
-        possui_servidor = bool(attrs.get("servidor_responsavel_ue"))
-        if possui_unidade and not possui_servidor:
-            raise serializers.ValidationError(
-                {
-                    "servidor_responsavel_ue": [
-                        MSG_SERVIDOR_RESPONSAVEL_UE_OBRIGATORIO
-                    ]
-                }
-            )
-        if possui_servidor and not possui_unidade:
-            raise serializers.ValidationError(
-                {
-                    "servidor_responsavel_ue": [
-                        MSG_SERVIDOR_RESPONSAVEL_UE_SEM_UNIDADE
-                    ]
-                }
-            )
-        return attrs
-
-
 class HistoricoSituacaoSolicitacaoSerializer(serializers.Serializer):
     """Serializa um registro do histórico de situações da solicitação."""
 
@@ -273,102 +177,6 @@ class HistoricoSituacaoSolicitacaoSerializer(serializers.Serializer):
     nome = serializers.CharField(read_only=True, allow_null=True)
     registro_funcional = serializers.CharField(read_only=True, allow_null=True)
     observacoes = serializers.CharField(read_only=True, allow_blank=True)
-
-
-class HistoricoAnaliseSolicitacaoSerializer(serializers.ModelSerializer):
-    """Valida e serializa a análise de uma solicitação pelo perfil DRE."""
-
-    usuario = serializers.IntegerField(read_only=True)
-    decisao = serializers.ChoiceField(
-        choices=[
-            (
-                SituacaoSolicitacao.APROVADA_DRE.value,
-                SituacaoSolicitacao.APROVADA_DRE.label,
-            )
-        ],
-        error_messages={"invalid_choice": MSG_DECISAO_DRE_DEVE_SER_APROVADA},
-    )
-
-    class Meta:
-        """Configura os campos da análise da DRE."""
-
-        model = HistoricoAnaliseSolicitacao
-        fields = (
-            "uuid",
-            "usuario",
-            "decisao",
-            "observacoes",
-            "data_alteracao",
-        )
-        read_only_fields = ("uuid", "usuario")
-
-
-class HistoricoReprovacaoSolicitacaoSerializer(
-    HistoricoAnaliseSolicitacaoSerializer
-):
-    """Valida e serializa a reprovação de uma solicitação pela DRE."""
-
-    decisao = serializers.ChoiceField(
-        choices=[
-            (
-                SituacaoSolicitacao.REPROVADA_DRE.value,
-                SituacaoSolicitacao.REPROVADA_DRE.label,
-            )
-        ],
-        error_messages={"invalid_choice": MSG_DECISAO_DRE_DEVE_SER_REPROVADA},
-    )
-
-
-class HistoricoRevisaoSolicitacaoSerializer(
-    HistoricoAnaliseSolicitacaoSerializer
-):
-    """Valida e serializa a solicitação de revisão da DRE para a UE."""
-
-    decisao = serializers.ChoiceField(
-        choices=[
-            (
-                SituacaoSolicitacao.NECESSIDADE_REVISAO_UE.value,
-                SituacaoSolicitacao.NECESSIDADE_REVISAO_UE.label,
-            )
-        ],
-        error_messages={"invalid_choice": MSG_DECISAO_DRE_DEVE_SER_REVISAO},
-    )
-
-
-class HistoricoAprovacaoGmeSmeSerializer(
-    HistoricoAnaliseSolicitacaoSerializer
-):
-    """Valida e serializa a aprovação de uma solicitação pela GME/SME."""
-
-    decisao = serializers.ChoiceField(
-        choices=[
-            (
-                SituacaoSolicitacao.APROVADA_GME_SME.value,
-                SituacaoSolicitacao.APROVADA_GME_SME.label,
-            )
-        ],
-        error_messages={
-            "invalid_choice": MSG_DECISAO_GME_SME_DEVE_SER_APROVADA
-        },
-    )
-
-
-class HistoricoReprovacaoGmeSmeSerializer(
-    HistoricoAnaliseSolicitacaoSerializer
-):
-    """Valida e serializa a reprovação de uma solicitação pela GME/SME."""
-
-    decisao = serializers.ChoiceField(
-        choices=[
-            (
-                SituacaoSolicitacao.REPROVADA_GME_SME.value,
-                SituacaoSolicitacao.REPROVADA_GME_SME.label,
-            )
-        ],
-        error_messages={
-            "invalid_choice": MSG_DECISAO_GME_SME_DEVE_SER_REPROVADA
-        },
-    )
 
 
 class ServicoManutencaoDetalhesSerializer(serializers.ModelSerializer):
@@ -400,24 +208,12 @@ class ServicoManutencaoDetalhesSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
-class ServidorResponsavelUeSerializer(serializers.ModelSerializer):
-    """Serializa o servidor responsável da UE vinculado à solicitação."""
-
-    class Meta:
-        """Configura os campos exibidos do servidor responsável."""
-
-        model = ResponsavelUnidade
-        fields = ("uuid", "nome")
-
-
 class SolicitacaoManutencaoDetalheSerializer(serializers.ModelSerializer):
     """Serializa os dados de uma solicitação comuns a todos os perfis."""
 
-    # Serializer usado para a unidade educacional; definido por perfil.
     serializer_unidade_educacional: type[serializers.ModelSerializer] = (
         UnidadeEducacionalSerializer
     )
-
     unidade_educacional = serializers.SerializerMethodField()
     diretoria_regional = serializers.SerializerMethodField()
     servicos = serializers.SerializerMethodField()
@@ -440,11 +236,7 @@ class SolicitacaoManutencaoDetalheSerializer(serializers.ModelSerializer):
     def get_unidade_educacional(
         self, obj: dict[str, Any] | SolicitacaoManutencao
     ) -> dict[str, Any] | None:
-        """Serializa a unidade educacional associada à solicitação.
-
-        Retorna ``None`` quando a solicitação foi aberta pela DRE para ela
-        mesma, sem unidade educacional.
-        """
+        """Serializa a unidade educacional associada à solicitação."""
         unidade_id = (
             obj["unidade_educacional_id"]
             if isinstance(obj, dict)
@@ -466,10 +258,7 @@ class SolicitacaoManutencaoDetalheSerializer(serializers.ModelSerializer):
     def get_diretoria_regional(
         self, obj: dict[str, Any] | SolicitacaoManutencao
     ) -> dict[str, Any] | None:
-        """Serializa a diretoria regional associada à solicitação.
-
-        Retorna ``None`` quando a solicitação não possui diretoria regional.
-        """
+        """Serializa a diretoria regional associada à solicitação."""
         diretoria_id = (
             obj["diretoria_regional_id"]
             if isinstance(obj, dict)
@@ -477,6 +266,11 @@ class SolicitacaoManutencaoDetalheSerializer(serializers.ModelSerializer):
         )
         if diretoria_id is None:
             return None
+        from apps.escola.models.diretoria_regional import DiretoriaRegional
+        from apps.escola.serializers.diretoria_regional_serializers import (
+            DiretoriaRegionalComDadosSerializer,
+        )
+
         diretoria = DiretoriaRegional.objects.select_related("dados").get(
             pk=diretoria_id
         )
@@ -502,10 +296,7 @@ class SolicitacaoManutencaoDetalheSerializer(serializers.ModelSerializer):
     def get_servidor_responsavel_ue(
         self, obj: dict[str, Any] | SolicitacaoManutencao
     ) -> dict[str, Any] | None:
-        """Serializa o servidor responsável da UE associado à solicitação.
-
-        Retorna ``None`` quando a solicitação não possui servidor responsável.
-        """
+        """Serializa o servidor responsável da UE associado à solicitação."""
         responsavel_id = (
             obj["servidor_responsavel_ue_id"]
             if isinstance(obj, dict)
@@ -513,6 +304,11 @@ class SolicitacaoManutencaoDetalheSerializer(serializers.ModelSerializer):
         )
         if responsavel_id is None:
             return None
+        from apps.escola.models import ResponsavelUnidade
+        from apps.solicitacao_manutencao.serializers.ue_serializer import (
+            ServidorResponsavelUeSerializer,
+        )
+
         responsavel = ResponsavelUnidade.objects.get(pk=responsavel_id)
         return cast(
             dict[str, Any], ServidorResponsavelUeSerializer(responsavel).data
@@ -522,7 +318,7 @@ class SolicitacaoManutencaoDetalheSerializer(serializers.ModelSerializer):
         """Configura os campos exibidos da solicitação."""
 
         model = SolicitacaoManutencao
-        fields: tuple[str, ...] = (
+        fields = (
             "uuid",
             "codigo",
             "tipo_atendimento",
@@ -543,35 +339,3 @@ class SolicitacaoManutencaoDetalheSerializer(serializers.ModelSerializer):
             "criado_em",
             "atualizado_em",
         )
-
-
-class SolicitacaoManutencaoDetalheUeSerializer(
-    SolicitacaoManutencaoDetalheSerializer
-):
-    """Serializa os detalhes de uma solicitação para o perfil UE.
-
-    A unidade educacional é retornada sem identificador, status e
-    responsáveis.
-    """
-
-    serializer_unidade_educacional = UnidadeEducacionalResumoSerializer
-
-    nome_usuario = serializers.CharField(read_only=True)
-    username = serializers.CharField(read_only=True)
-    observacoes = serializers.CharField(read_only=True)
-
-    class Meta(SolicitacaoManutencaoDetalheSerializer.Meta):
-        """Inclui os dados da análise mais recente."""
-
-        fields = (
-            *SolicitacaoManutencaoDetalheSerializer.Meta.fields,
-            "nome_usuario",
-            "username",
-            "observacoes",
-        )
-
-
-class SolicitacaoManutencaoDetalheDreSmeSerializer(
-    SolicitacaoManutencaoDetalheSerializer
-):
-    """Serializa os detalhes de uma solicitação para os perfis DRE e SME."""

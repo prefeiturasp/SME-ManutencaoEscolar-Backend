@@ -1262,6 +1262,42 @@ def test_analise_dre_rejeita_solicitacao_que_nao_aguarda_analise(
     assert solicitacao.situacao == situacao
 
 
+def test_analise_dre_aceita_solicitacao_em_necessidade_revisao_dre(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ue: Usuario,
+    usuario_dre: Usuario,
+) -> None:
+    """Permite à DRE analisar solicitação devolvida para revisão."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="dre-analise-revisao",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        situacao=SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE,
+        criado_por=usuario_ue,
+    )
+
+    resultado = SolicitacaoManutencaoUeService().aprovar_pela_dre(
+        {
+            "id": solicitacao.id,
+            "codigo": solicitacao.codigo,
+            "situacao": solicitacao.situacao,
+        },
+        {"decisao": SituacaoSolicitacao.APROVADA_DRE},
+        usuario_dre,
+    )
+
+    solicitacao.refresh_from_db()
+    assert solicitacao.situacao == (
+        SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    )
+    assert resultado["analise"]["decisao"] == (
+        SituacaoSolicitacao.APROVADA_DRE
+    )
+    assert HistoricoAnaliseSolicitacao.objects.filter(
+        solicitacao_manutencao=solicitacao
+    ).exists()
+
+
 def test_analise_dre_propaga_erro_inesperado(
     unidade_educacional_emef: Unidadeeducacional,
     usuario_ue: Usuario,

@@ -16,6 +16,7 @@ from apps.solicitacao_manutencao.schemas import (
 from apps.solicitacao_manutencao.serializers import (
     HistoricoAprovacaoGmeSmeSerializer,
     HistoricoReprovacaoGmeSmeSerializer,
+    HistoricoRevisaoGmeSmeSerializer,
 )
 from apps.solicitacao_manutencao.services.dre_services import (
     SolicitacaoManutencaoDreService,
@@ -32,6 +33,7 @@ class SolicitacaoManutencaoSmeViewSet(SolicitacaoManutencaoBaseViewSet):
     serializer_classes: dict[str, type[BaseSerializer]] = {
         "aprovar_solicitacao_pela_sme": HistoricoAprovacaoGmeSmeSerializer,
         "reprovar_solicitacao_pela_sme": HistoricoReprovacaoGmeSmeSerializer,
+        "solicitar_revisao_pela_sme": HistoricoRevisaoGmeSmeSerializer,
     }
 
     def __init__(self, **kwargs: Any) -> None:
@@ -84,4 +86,25 @@ class SolicitacaoManutencaoSmeViewSet(SolicitacaoManutencaoBaseViewSet):
         """
         return self._analisar_solicitacao(
             request, uuid, self.dre_service.reprovar_pela_sme
+        )
+
+    @action(
+        detail=False,
+        methods=["put"],
+        url_path=r"solicitar-revisao-pela-sme/(?P<uuid>[^/.]+)",
+    )
+    def solicitar_revisao_pela_sme(
+        self, request: Request, uuid: str
+    ) -> Response:
+        """Solicita revisão de uma solicitação.
+
+        Args:
+            request: Requisição com os dados da análise.
+            uuid: UUID da solicitação a revisar.
+
+        Returns:
+            Resposta com os dados da análise e a mensagem de confirmação.
+        """
+        return self._analisar_solicitacao(
+            request, uuid, self.dre_service.solicitar_revisao_pela_sme
         )
