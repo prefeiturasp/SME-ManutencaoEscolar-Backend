@@ -114,7 +114,6 @@ def test_nao_envia_quando_a_dre_nao_tem_gestores(
 
 
 def test_falha_em_um_envio_nao_impede_os_demais(
-    gestor_dre: Usuario,
     diretoria_regional_centro: DiretoriaRegional,
     solicitacao: Callable[..., dict[str, Any]],
     usuario_ue: Usuario,
@@ -128,9 +127,7 @@ def test_falha_em_um_envio_nao_impede_os_demais(
         username="7654321",
         nome="Bia Gestora",
         email="bia.gestora@dre.com",
-        cargo=gestor_dre.cargo,
     )
-
     HistoricoAcessoUsuario.objects.create(
         usuario=segundo_gestor,
         perfil=PerfilAcesso.DRE,
@@ -887,7 +884,6 @@ def test_analise_da_dre_envia_e_mail_a_cada_usuario_da_ue(
     solicitacao_aguardando_dre: SolicitacaoManutencao,
     gestor_dre: Usuario,
     usuario_ue: Usuario,
-    cargo_perfil_diretor: CargoEOL,
     unidade_educacional_emef: Unidadeeducacional,
     diretoria_regional_centro: DiretoriaRegional,
     celery_sincrono: None,
@@ -900,7 +896,6 @@ def test_analise_da_dre_envia_e_mail_a_cada_usuario_da_ue(
             "username": username,
             "nome": f"Usuário {username}",
             "email": f"{username}@ue.com",
-            "cargo": cargo_perfil_diretor,
         }
         dados.update(campos)
         return Usuario.objects.create(**dados)
@@ -1069,14 +1064,13 @@ TEMPLATE_ENVIO_GME = "solicitacao_manutencao/solicitacao_enviada_gme.html"
 
 
 @pytest.fixture
-def usuario_gme(cargo_perfil_sme: CargoEOL) -> Usuario:
+def usuario_gme() -> Usuario:
     """Cria um usuário GME/SME ativo com e-mail cadastrado."""
     usuario = Usuario.objects.create(
         username="5550001",
         registro_funcional="5550001",
         nome="Carla GME",
         email="carla.gme@sme.com",
-        cargo=cargo_perfil_sme,
     )
     HistoricoAcessoUsuario.objects.create(
         usuario=usuario,
@@ -1160,7 +1154,6 @@ def test_aprovacao_envia_e_mail_a_cada_usuario_gme_elegivel(
         username="5550002",
         nome="Davi GME",
         email="davi@sme.com",
-        cargo=cargo_perfil_sme,
     )
     HistoricoAcessoUsuario.objects.create(
         usuario=usuario,
@@ -1170,7 +1163,6 @@ def test_aprovacao_envia_e_mail_a_cada_usuario_gme_elegivel(
         username="5550003",
         nome="Inativo",
         email="inativo@sme.com",
-        cargo=cargo_perfil_sme,
         is_active=False,
     )
     HistoricoAcessoUsuario.objects.create(
@@ -1181,7 +1173,6 @@ def test_aprovacao_envia_e_mail_a_cada_usuario_gme_elegivel(
         username="5550004",
         nome="Sem e-mail",
         email="",
-        cargo=cargo_perfil_sme,
     )
     HistoricoAcessoUsuario.objects.create(
         usuario=usuario_sem_email,

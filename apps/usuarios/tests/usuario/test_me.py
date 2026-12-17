@@ -12,7 +12,6 @@ from apps.escola.models import (
 from apps.usuarios.api.views.usuario_views import UsuarioViewSet
 from apps.usuarios.constants import PerfilAcesso
 from apps.usuarios.models import (
-    CargoEOL,
     HistoricoAcessoUsuario,
     Usuario,
 )
@@ -29,22 +28,13 @@ def _criar_usuario(
     unidade_educacional: Unidadeeducacional | None = None,
     diretoria_regional: DiretoriaRegional | None = None,
 ) -> Usuario:
-    cargo = None
-    if perfil is not None:
-        cargo = CargoEOL.objects.create(
-            codigo=f"cargo-{username}",
-            nome=f"Cargo {perfil}",
-            perfil=perfil,
-        )
-
     usuario = Usuario.objects.create(
         username=username,
         nome=f"Usuário {perfil}",
         email=f"{username}@teste.com",
-        cargo=cargo,
     )
 
-    if unidade_educacional or diretoria_regional:
+    if perfil is not None:
         HistoricoAcessoUsuario.objects.create(
             usuario=usuario,
             perfil=perfil,

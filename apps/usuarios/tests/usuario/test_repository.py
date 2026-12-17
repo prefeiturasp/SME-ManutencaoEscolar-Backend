@@ -68,7 +68,7 @@ class TestUsuarioRepository:
         usuario = Usuario.objects.get(cpf="12345678901")
 
         assert resultado["id"] == usuario.id
-        assert usuario.cargo is None
+        assert usuario.perfil is None
 
     def test_atualizar_ou_criar_atualiza_usuario_existente(
         self,
@@ -371,19 +371,12 @@ class TestUsuarioRepository:
         cargo_perfil_diretor: CargoEOL,
     ) -> None:
         """Lista os IDs dos usuários GME/SME ativos, com ou sem e-mail."""
-        sem_email = _criar_usuario_sme(
-            username="3100001", cargo=cargo_perfil_sme, email=""
-        )
-        com_email = _criar_usuario_sme(
-            username="3100002", cargo=cargo_perfil_sme, email="a@sme.com"
-        )
-        _criar_usuario_sme(
-            username="3100003", cargo=cargo_perfil_sme, is_active=False
-        )
+        sem_email = _criar_usuario_sme(username="3100001", email="")
+        com_email = _criar_usuario_sme(username="3100002", email="a@sme.com")
+        _criar_usuario_sme(username="3100003", is_active=False)
         Usuario.objects.create(
             username="3100004",
             nome="Usuário DRE",
-            cargo=cargo_perfil_diretor,
         )
 
         ids = UsuarioRepository.listar_ids_usuarios_gme_sme()
@@ -408,7 +401,6 @@ class TestUsuarioRepository:
                 "registro_funcional": username,
                 "nome": f"Usuário {username}",
                 "email": f"{username}@sme.com",
-                "cargo": cargo_perfil_sme,
             }
             dados.update(campos)
             _criar_usuario_sme(**dados)
@@ -417,7 +409,6 @@ class TestUsuarioRepository:
             registro_funcional="3000005",
             nome="Usuário DRE",
             email="3000005@sme.com",
-            cargo=cargo_perfil_diretor,
         )
 
         usuarios = UsuarioRepository.listar_usuarios_gme_sme()

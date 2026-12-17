@@ -71,7 +71,7 @@ from apps.solicitacao_manutencao.serializers import (
     SolicitacaoManutencaoListSerializer,
 )
 from apps.usuarios.constants import PerfilAcesso
-from apps.usuarios.models import CargoEOL, HistoricoAcessoUsuario, Usuario
+from apps.usuarios.models import HistoricoAcessoUsuario, Usuario
 
 pytestmark = pytest.mark.django_db
 
@@ -171,11 +171,8 @@ def test_seleciona_serializer_de_analise_para_perfil_dre(
     diretoria_regional_centro,
 ) -> None:
     """Seleciona o serializer pela ação, independentemente do perfil."""
-    cargo = CargoEOL.objects.create(
-        codigo="perfil-dre", nome="Cargo DRE", perfil=PerfilAcesso.DRE
-    )
     usuario = Usuario.objects.create(
-        username="usuario-dre", nome="Usuário DRE", cargo=cargo, is_active=True
+        username="usuario-dre", nome="Usuário DRE", is_active=True
     )
     HistoricoAcessoUsuario.objects.create(
         usuario=usuario,
@@ -2191,7 +2188,6 @@ def test_dre_edicao_permite_outro_usuario_da_mesma_dre(
     outro_usuario = Usuario.objects.create(
         username="outro-usuario-dre",
         nome="Outro Gestor DRE",
-        cargo=usuario_dre.cargo,
         is_active=True,
     )
     HistoricoAcessoUsuario.objects.create(

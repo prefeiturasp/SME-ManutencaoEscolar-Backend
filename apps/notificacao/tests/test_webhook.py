@@ -37,7 +37,7 @@ from apps.solicitacao_manutencao.services.ue_services import (
     SolicitacaoManutencaoUeService,
 )
 from apps.usuarios.constants import PerfilAcesso
-from apps.usuarios.models import CargoEOL, HistoricoAcessoUsuario, Usuario
+from apps.usuarios.models import HistoricoAcessoUsuario, Usuario
 
 SEGREDO = "segredo-de-teste"
 URL = "/api/v1/webhooks/notificacoes/"
@@ -410,7 +410,6 @@ def test_endpoint_rejeita_evento_invalido(envelope: dict[str, Any]) -> None:
 def test_analise_da_dre_notifica_o_usuario_ue_pelo_webhook(
     monkeypatch: pytest.MonkeyPatch,
     unidade_educacional_emef: Unidadeeducacional,
-    cargo_perfil_sme: CargoEOL,
     usuario_ue: Usuario,
     usuario_dre: Usuario,
     django_capture_on_commit_callbacks: Callable[..., Any],
@@ -426,7 +425,6 @@ def test_analise_da_dre_notifica_o_usuario_ue_pelo_webhook(
         username="5550001",
         registro_funcional="5550001",
         nome="Carla GME",
-        cargo=cargo_perfil_sme,
     )
     HistoricoAcessoUsuario.objects.create(
         usuario=usuario_sme,

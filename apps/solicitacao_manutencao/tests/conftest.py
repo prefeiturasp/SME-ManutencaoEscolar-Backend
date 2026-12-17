@@ -18,7 +18,7 @@ from apps.solicitacao_manutencao.models import (
     SolicitacaoManutencao,
 )
 from apps.usuarios.constants import PerfilAcesso
-from apps.usuarios.models import CargoEOL, HistoricoAcessoUsuario, Usuario
+from apps.usuarios.models import HistoricoAcessoUsuario, Usuario
 
 GESTOR_DRE = "Gestor DRE"
 
@@ -45,16 +45,9 @@ def servico() -> Servico:
 @pytest.fixture
 def usuario_dre(unidade_educacional_emef: Unidadeeducacional) -> Usuario:
     """Cria um usuário DRE da diretoria regional da unidade de teste."""
-    cargo = CargoEOL.objects.create(
-        codigo="cargo-dre-solicitacao",
-        nome=GESTOR_DRE,
-        perfil=PerfilAcesso.DRE,
-    )
-
     usuario = Usuario.objects.create(
         username="usuario-dre-solicitacao",
         nome=GESTOR_DRE,
-        cargo=cargo,
         is_active=True,
     )
 
@@ -103,15 +96,11 @@ def gestor_dre(
     diretoria_regional_centro: DiretoriaRegional,
 ) -> Usuario:
     """Cria um gestor de DRE com e-mail na DRE da unidade de teste."""
-    cargo = CargoEOL.objects.create(
-        codigo="7001", nome=GESTOR_DRE, perfil=PerfilAcesso.DRE
-    )
     usuario = Usuario.objects.create(
         username="1234567",
         registro_funcional="1234567",
         nome="Ana Gestora",
         email="ana.gestora@dre.com",
-        cargo=cargo,
     )
 
     HistoricoAcessoUsuario.objects.create(

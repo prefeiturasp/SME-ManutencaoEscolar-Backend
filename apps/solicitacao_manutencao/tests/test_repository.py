@@ -299,15 +299,9 @@ def test_lista_solicitacoes_de_todas_as_unidades_da_dre(
     usuario_ativo: Usuario,
 ) -> None:
     """Lista solicitações de todas as unidades vinculadas à DRE do usuário."""
-    cargo_dre = CargoEOL.objects.create(
-        codigo="7778",
-        nome="Diretor regional",
-        perfil=PerfilAcesso.DRE,
-    )
     usuario_dre = Usuario.objects.create(
         username="usuario-dre",
         nome="Usuário DRE",
-        cargo=cargo_dre,
     )
     HistoricoAcessoUsuario.objects.create(
         usuario=usuario_dre,
@@ -355,15 +349,9 @@ def test_dre_sem_diretoria_nao_lista_solicitacoes(
     unidade_educacional_emef: Unidadeeducacional,
 ) -> None:
     """Não lista solicitações para usuário DRE sem diretoria vinculada."""
-    cargo_dre = CargoEOL.objects.create(
-        codigo="7779",
-        nome="Diretor regional",
-        perfil=PerfilAcesso.DRE,
-    )
     usuario_dre = Usuario.objects.create(
         username="usuario-dre-sem-diretoria",
         nome="Usuário DRE",
-        cargo=cargo_dre,
     )
     SolicitacaoManutencao.objects.create(
         codigo="dre-sem-vinculo",

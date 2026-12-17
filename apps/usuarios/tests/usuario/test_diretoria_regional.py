@@ -54,12 +54,11 @@ def _criar_usuario(
 
 
 def test_me_retorna_a_dre_do_usuario_dre(
-    cargo_dre: CargoEOL, diretoria_regional_centro: DiretoriaRegional
+    diretoria_regional_centro: DiretoriaRegional,
 ) -> None:
     """Usa o vínculo do usuário para informar a DRE no /me."""
     _criar_usuario(
         "1000003",
-        cargo=cargo_dre,
         diretoria_regional=diretoria_regional_centro,
     )
 
@@ -96,22 +95,18 @@ def test_lista_apenas_gestores_dre_elegiveis(
 ) -> None:
     """Lista usuários DRE ativos, com e-mail, da diretoria regional."""
     centro = {"diretoria_regional": diretoria_regional_centro}
-    _criar_usuario(
-        "1000010", cargo=cargo_dre, registro_funcional="1000010", **centro
-    )
-    _criar_usuario("1000011", cargo=cargo_dre, is_active=False, **centro)
-    _criar_usuario("1000012", cargo=cargo_dre, email="", **centro)
-    _criar_usuario("1000013", cargo=cargo_dre, email="  ", **centro)
-    _criar_usuario("1000014", cargo=cargo_dre, diretoria_regional=outra_dre)
+    _criar_usuario("1000010", registro_funcional="1000010", **centro)
+    _criar_usuario("1000011", is_active=False, **centro)
+    _criar_usuario("1000012", email="", **centro)
+    _criar_usuario("1000013", email="  ", **centro)
+    _criar_usuario("1000014", diretoria_regional=outra_dre)
     _criar_usuario(
         "1000015",
         perfil_acesso=None,
-        cargo=cargo_perfil_diretor,
         diretoria_regional=diretoria_regional_centro,
     )
     _criar_usuario(
         "1000016",
-        cargo=None,
         diretoria_regional=diretoria_regional_centro,
     )
 
@@ -141,14 +136,13 @@ def test_lista_ids_de_usuarios_dre_ativos_sem_exigir_email(
 ) -> None:
     """Lista usuários DRE ativos da diretoria, com ou sem e-mail."""
     centro = {"diretoria_regional": diretoria_regional_centro}
-    com_email = _criar_usuario("1000020", cargo=cargo_dre, **centro)
-    sem_email = _criar_usuario("1000021", cargo=cargo_dre, email="", **centro)
-    _criar_usuario("1000022", cargo=cargo_dre, is_active=False, **centro)
-    _criar_usuario("1000023", cargo=cargo_dre, diretoria_regional=outra_dre)
+    com_email = _criar_usuario("1000020", **centro)
+    sem_email = _criar_usuario("1000021", email="", **centro)
+    _criar_usuario("1000022", is_active=False, **centro)
+    _criar_usuario("1000023", diretoria_regional=outra_dre)
     _criar_usuario(
         "1000024",
         perfil_acesso=None,
-        cargo=cargo_perfil_diretor,
         diretoria_regional=diretoria_regional_centro,
     )
 
