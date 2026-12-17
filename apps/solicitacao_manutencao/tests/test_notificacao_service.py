@@ -13,8 +13,6 @@ from django.utils import timezone
 
 from apps.escola.models import (
     DiretoriaRegional,
-    HistoricoResponsavel,
-    ResponsavelUnidade,
     Unidadeeducacional,
 )
 from apps.notificacao.constants import (
@@ -35,62 +33,12 @@ from apps.solicitacao_manutencao.services.ue_services import (
     SolicitacaoManutencaoUeService,
 )
 from apps.usuarios.constants import PerfilAcesso
-from apps.usuarios.models import CargoEOL, Usuario
+from apps.usuarios.models import CargoEOL, HistoricoAcessoUsuario, Usuario
 from config.celery import app as celery_app
 
 pytestmark = pytest.mark.django_db
 
 TEMPLATE = "solicitacao_manutencao/solicitacao_enviada_dre.html"
-
-
-@pytest.fixture
-def gestor_dre(
-    diretoria_regional_centro: DiretoriaRegional,
-) -> Usuario:
-    """Cria um gestor de DRE com e-mail na DRE da unidade de teste."""
-    cargo = CargoEOL.objects.create(
-        codigo="7001", nome="Gestor DRE", perfil=PerfilAcesso.DRE
-    )
-    return Usuario.objects.create(
-        username="1234567",
-        registro_funcional="1234567",
-        nome="Ana Gestora",
-        email="ana.gestora@dre.com",
-        cargo=cargo,
-        diretoria_regional=diretoria_regional_centro,
-    )
-
-
-@pytest.fixture
-def solicitacao(
-    unidade_educacional_emef: Unidadeeducacional, usuario_ue: Usuario
-) -> Callable[..., dict[str, Any]]:
-    """Fábrica de solicitações enviadas, no formato retornado pelo serviço."""
-
-    def _criar(tipo: str = "comum") -> dict[str, Any]:
-        instancia = SolicitacaoManutencao.objects.create(
-            codigo="0000007",
-            tipo_atendimento=tipo,
-            unidade_educacional=unidade_educacional_emef,
-            situacao="aguardando_analise_dre",
-            data_envio=timezone.now(),
-            criado_por=usuario_ue,
-        )
-        return {
-            "uuid": instancia.uuid,
-            "codigo": instancia.codigo,
-            "tipo_atendimento": instancia.tipo_atendimento,
-            "unidade_educacional": unidade_educacional_emef,
-            "data_envio": instancia.data_envio,
-        }
-
-    return _criar
-
-
-@pytest.fixture
-def email_service() -> MagicMock:
-    """Dublê do serviço de envio de e-mails."""
-    return MagicMock()
 
 
 def _service(email_service: MagicMock) -> NotificacaoSolicitacaoService:
@@ -176,11 +124,16 @@ def test_falha_em_um_envio_nao_impede_os_demais(
     """Segue enviando aos outros gestores quando um envio falha."""
     logger = MagicMock()
     monkeypatch.setattr(notificacao_service, "logger", logger)
-    Usuario.objects.create(
+    segundo_gestor = Usuario.objects.create(
         username="7654321",
         nome="Bia Gestora",
         email="bia.gestora@dre.com",
         cargo=gestor_dre.cargo,
+    )
+
+    HistoricoAcessoUsuario.objects.create(
+        usuario=segundo_gestor,
+        perfil=PerfilAcesso.DRE,
         diretoria_regional=diretoria_regional_centro,
     )
     email_service.enviar.side_effect = [RuntimeError("broker fora"), None]
@@ -318,7 +271,14 @@ def test_envio_publica_o_evento_para_a_notificacao_interna_da_dre(
         {
             "solicitacao_uuid": str(dados["uuid"]),
             "codigo": "0000007",
-            "diretoria_regional_id": gestor_dre.diretoria_regional_id,
+            "diretoria_regional_id": (
+                gestor_dre.historicos_acesso.filter(
+                    data_fim__isnull=True,
+                    deletado_em__isnull=True,
+                )
+                .values_list("diretoria_regional_id", flat=True)
+                .first()
+            ),
             "usuario_id": usuario_ue.id,
             "usuario_nome": usuario_ue.nome,
             "usuario_rf": usuario_ue.registro_funcional or "",
@@ -550,18 +510,18 @@ def celery_sincrono() -> Iterator[None]:
     celery_app.conf.task_always_eager = False
 
 
-def _vincular_a_unidade(
-    usuario: Usuario, unidade: Unidadeeducacional, cargo: CargoEOL
-) -> None:
+def _vincular_a_unidade(usuario: Usuario, unidade: Unidadeeducacional) -> None:
     """Vincula o usuário à unidade como responsável ativo."""
-    responsavel = ResponsavelUnidade.objects.create(
-        registro_funcional=usuario.username, nome=usuario.nome
-    )
-    HistoricoResponsavel.objects.create(
-        responsavel=responsavel,
-        unidade_educacional=unidade,
-        cargo=cargo,
-        ativo=True,
+    HistoricoAcessoUsuario.objects.update_or_create(
+        usuario=usuario,
+        defaults={
+            "perfil": PerfilAcesso.UE,
+            "unidade_educacional": unidade,
+            "diretoria_regional": None,
+            "empresa": None,
+            "data_fim": None,
+            "deletado_em": None,
+        },
     )
 
 
@@ -575,9 +535,7 @@ def solicitacao_aguardando_dre(
 
     O solicitante fica vinculado à unidade educacional da solicitação.
     """
-    _vincular_a_unidade(
-        usuario_ue, unidade_educacional_emef, cargo_perfil_diretor
-    )
+    _vincular_a_unidade(usuario_ue, unidade_educacional_emef)
     return SolicitacaoManutencao.objects.create(
         codigo="0000009",
         tipo_atendimento="urgente",
@@ -898,8 +856,7 @@ def test_revisao_pela_dre_envia_e_mail_aos_usuarios_da_ue(
     ) in html
     assert f"Hora:</strong> {data_alteracao.strftime('%H:%M')}" in html
     assert (
-        "Observações da solicitação de revisão:</strong> "
-        "Anexar o orçamento."
+        "Observações da solicitação de revisão:</strong> Anexar o orçamento."
     ) in html
     assert (
         'href="https://comapre.exemplo.gov.br/solicitacao_manutencao/'
@@ -949,15 +906,11 @@ def test_analise_da_dre_envia_e_mail_a_cada_usuario_da_ue(
         return Usuario.objects.create(**dados)
 
     colega = _usuario("2000001", nome="João Assistente")
-    _vincular_a_unidade(colega, unidade_educacional_emef, cargo_perfil_diretor)
+    _vincular_a_unidade(colega, unidade_educacional_emef)
     inativo = _usuario("2000002", is_active=False)
-    _vincular_a_unidade(
-        inativo, unidade_educacional_emef, cargo_perfil_diretor
-    )
+    _vincular_a_unidade(inativo, unidade_educacional_emef)
     sem_email = _usuario("2000003", email=" ")
-    _vincular_a_unidade(
-        sem_email, unidade_educacional_emef, cargo_perfil_diretor
-    )
+    _vincular_a_unidade(sem_email, unidade_educacional_emef)
     _usuario("2000004")
     outra_unidade = Unidadeeducacional.objects.create(
         codigo_eol="100002",
@@ -968,7 +921,7 @@ def test_analise_da_dre_envia_e_mail_a_cada_usuario_da_ue(
         status=True,
     )
     de_outra_unidade = _usuario("2000005")
-    _vincular_a_unidade(de_outra_unidade, outra_unidade, cargo_perfil_diretor)
+    _vincular_a_unidade(de_outra_unidade, outra_unidade)
 
     analisar(
         solicitacao_aguardando_dre,
@@ -1118,13 +1071,19 @@ TEMPLATE_ENVIO_GME = "solicitacao_manutencao/solicitacao_enviada_gme.html"
 @pytest.fixture
 def usuario_gme(cargo_perfil_sme: CargoEOL) -> Usuario:
     """Cria um usuário GME/SME ativo com e-mail cadastrado."""
-    return Usuario.objects.create(
+    usuario = Usuario.objects.create(
         username="5550001",
         registro_funcional="5550001",
         nome="Carla GME",
         email="carla.gme@sme.com",
         cargo=cargo_perfil_sme,
     )
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario,
+        perfil=PerfilAcesso.SME,
+    )
+
+    return usuario
 
 
 @override_settings(
@@ -1197,24 +1156,36 @@ def test_aprovacao_envia_e_mail_a_cada_usuario_gme_elegivel(
     django_capture_on_commit_callbacks: Any,
 ) -> None:
     """Envia um e-mail individual a cada usuário GME/SME ativo com e-mail."""
-    Usuario.objects.create(
+    usuario = Usuario.objects.create(
         username="5550002",
         nome="Davi GME",
         email="davi@sme.com",
         cargo=cargo_perfil_sme,
     )
-    Usuario.objects.create(
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario,
+        perfil=PerfilAcesso.SME,
+    )
+    usuario_inativo = Usuario.objects.create(
         username="5550003",
         nome="Inativo",
         email="inativo@sme.com",
         cargo=cargo_perfil_sme,
         is_active=False,
     )
-    Usuario.objects.create(
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario_inativo,
+        perfil=PerfilAcesso.SME,
+    )
+    usuario_sem_email = Usuario.objects.create(
         username="5550004",
         nome="Sem e-mail",
         email="",
         cargo=cargo_perfil_sme,
+    )
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario_sem_email,
+        perfil=PerfilAcesso.SME,
     )
 
     _aprovar(

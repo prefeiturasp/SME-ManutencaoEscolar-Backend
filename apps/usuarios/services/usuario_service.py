@@ -13,9 +13,6 @@ from apps.core.services.email_service import EmailService
 from apps.escola.repository.diretoria_regional_repository import (
     DiretoriaRegionalRepository,
 )
-from apps.escola.repository.responsavel_unidade_repository import (
-    ResponsavelUnidadeRepository,
-)
 from apps.usuarios.constants import PerfilAcesso
 from apps.usuarios.exceptions import (
     EmailUsuarioNaoEncontradoError,
@@ -108,44 +105,31 @@ class UsuarioService:
         """
         usuario = cls.obter_usuario_por_rf_cpf(rf_ou_cpf)
         perfil = usuario["perfil_acesso"].get("perfil", {}).get("codigo")
+        acesso = UsuarioRepository.obter_acesso_ativo(usuario["username"])
 
         vinculo: dict[str, Any] = {
             "unidade_educacional": None,
             "diretoria_regional": None,
         }
-        if perfil == PerfilAcesso.UE:
-            vinculo = cls._vinculo_unidade_educacional(usuario["username"])
-        elif perfil == PerfilAcesso.DRE:
-            vinculo["diretoria_regional"] = cls._obter_dre_do_usuario(
-                usuario["username"]
-            )
+        if acesso is not None:
+            if perfil == PerfilAcesso.UE and acesso.unidade_educacional:
+                unidade = acesso.unidade_educacional
+                vinculo = {
+                    "unidade_educacional": unidade,
+                    "diretoria_regional": (
+                        DiretoriaRegionalRepository.serializar(
+                            unidade.diretoria_regional
+                        )
+                    ),
+                }
+            elif perfil == PerfilAcesso.DRE and acesso.diretoria_regional:
+                vinculo["diretoria_regional"] = (
+                    DiretoriaRegionalRepository.serializar(
+                        acesso.diretoria_regional
+                    )
+                )
+
         return {**usuario, **vinculo}
-
-    @classmethod
-    def _vinculo_unidade_educacional(cls, username: str) -> dict[str, Any]:
-        """Retorna a unidade educacional e os dados da DRE do diretor."""
-        informacoes = (
-            ResponsavelUnidadeRepository.buscar_unidade_educacional_ativa(
-                username
-            )
-        )
-        if informacoes is None:
-            return {"unidade_educacional": None, "diretoria_regional": None}
-        return {
-            "unidade_educacional": informacoes["unidade_educacional"],
-            "diretoria_regional": DiretoriaRegionalRepository.serializar(
-                informacoes["unidade_educacional"].diretoria_regional
-            ),
-        }
-
-    @staticmethod
-    def _obter_dre_do_usuario(username: str) -> dict[str, Any] | None:
-        """Retorna os dados da DRE do usuário com perfil DRE.
-
-        Returns:
-            Dados da diretoria regional ou ``None`` quando não há vínculo.
-        """
-        return UsuarioRepository.obter_diretoria_regional(username)
 
     @staticmethod
     def enviar_email_recuperacao_senha(usuario: dict) -> None:

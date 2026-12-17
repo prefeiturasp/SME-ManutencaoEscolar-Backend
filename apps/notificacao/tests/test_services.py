@@ -15,7 +15,7 @@ from apps.escola.models import (
 from apps.notificacao.models import Notificacao
 from apps.notificacao.services.notificacao_service import NotificacaoService
 from apps.usuarios.constants import PerfilAcesso
-from apps.usuarios.models import CargoEOL, Usuario
+from apps.usuarios.models import CargoEOL, HistoricoAcessoUsuario, Usuario
 
 pytestmark = pytest.mark.django_db
 
@@ -61,18 +61,29 @@ def test_notifica_cada_usuario_dre_da_diretoria(
     """Notifica só usuários DRE ativos da diretoria, mesmo sem e-mail."""
     cargo = usuario_dre.cargo
     assert cargo is not None
-    Usuario.objects.create(
+    outro_usuario = Usuario.objects.create(
         username="9990001",
         nome="Outra",
         cargo=cargo,
+    )
+
+    HistoricoAcessoUsuario.objects.create(
+        usuario=outro_usuario,
+        perfil=PerfilAcesso.DRE,
         diretoria_regional=outra_dre,
     )
-    Usuario.objects.create(
+
+    usuario_inativo = Usuario.objects.create(
         username="9990002",
         nome="Inativo",
         cargo=cargo,
         is_active=False,
-        diretoria_regional=usuario_dre.diretoria_regional,
+    )
+
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario_inativo,
+        perfil=PerfilAcesso.DRE,
+        diretoria_regional=unidade_educacional_emef.diretoria_regional,
     )
 
     criadas = service.notificar_envio_para_dre(
@@ -114,13 +125,12 @@ def test_sem_usuarios_dre_nao_cria_notificacao(
 CASOS_ANALISE_DRE = [
     (
         "notificar_aprovacao_dre",
-        "alterou a manutenção n° 0000007 para a situação " '"Aprovada (DRE)".',
+        'alterou a manutenção n° 0000007 para a situação "Aprovada (DRE)".',
         "Acesse AQUI a solicitação para acompanhamento.",
     ),
     (
         "notificar_reprovacao_dre",
-        "alterou a manutenção n° 0000007 para a situação "
-        '"Reprovada (DRE)".',
+        'alterou a manutenção n° 0000007 para a situação "Reprovada (DRE)".',
         "Acesse AQUI a solicitação para análise.",
     ),
     (
@@ -196,6 +206,10 @@ def test_envio_para_gme_notifica_os_usuarios_sme_ativos(
     """Notifica todo usuário GME/SME ativo, mesmo sem e-mail."""
     gme = Usuario.objects.create(
         username="5550001", nome="Carla GME", cargo=cargo_perfil_sme
+    )
+    HistoricoAcessoUsuario.objects.create(
+        usuario=gme,
+        perfil=PerfilAcesso.SME,
     )
     Usuario.objects.create(
         username="5550002",

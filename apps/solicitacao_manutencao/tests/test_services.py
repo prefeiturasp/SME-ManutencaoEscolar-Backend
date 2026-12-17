@@ -55,8 +55,7 @@ from apps.solicitacao_manutencao.services.ue_services import (
     SolicitacaoManutencaoUeService,
 )
 from apps.usuarios.constants import PerfilAcesso
-from apps.usuarios.models import Usuario
-from apps.usuarios.models.cargo_eol import CargoEOL
+from apps.usuarios.models import CargoEOL, HistoricoAcessoUsuario, Usuario
 
 pytestmark = pytest.mark.django_db
 
@@ -121,6 +120,10 @@ def test_lista_e_detalha_solicitacoes_para_usuario_dre(
         username="usuario-dre-service",
         nome="Usuário DRE",
         cargo=cargo_dre,
+    )
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario_dre,
+        perfil=PerfilAcesso.DRE,
         diretoria_regional=unidade_educacional_emef.diretoria_regional,
     )
     solicitacao = SolicitacaoManutencao.objects.create(
@@ -744,9 +747,22 @@ def _dados_solicitacao_dre(
     unidade: Unidadeeducacional | None = None,
 ) -> dict[str, Any]:
     """Retorna os dados mínimos de uma solicitação criada pela DRE."""
+    diretoria_regional = (
+        usuario.historicos_acesso.filter(
+            perfil=PerfilAcesso.DRE,
+            data_fim__isnull=True,
+            deletado_em__isnull=True,
+        )
+        .select_related("diretoria_regional")
+        .first()
+    )
     dados: dict[str, Any] = {
         "tipo_atendimento": "comum",
-        "diretoria_regional": usuario.diretoria_regional,
+        "diretoria_regional": (
+            diretoria_regional.diretoria_regional
+            if diretoria_regional
+            else None
+        ),
         "servicos": [
             {
                 "servico_especifico": "Reparo hidráulico",
@@ -772,9 +788,7 @@ def test_dre_cria_solicitacao_para_ela_mesma_sem_enviar(
     solicitacao = SolicitacaoManutencao.objects.get(uuid=resultado["uuid"])
     assert resultado["codigo"] == "0000001"
     assert solicitacao.unidade_educacional is None
-    assert solicitacao.diretoria_regional_id == (
-        usuario_dre.diretoria_regional_id
-    )
+    assert solicitacao.diretoria_regional == (usuario_dre.diretoria_regional)
     assert solicitacao.solicitante == "dre"
     assert solicitacao.situacao == SituacaoSolicitacao.NAO_ENVIADO_GME_SME
     assert solicitacao.data_envio is None
@@ -806,9 +820,7 @@ def test_dre_cria_solicitacao_para_unidade_e_envia_para_gme_sme(
     assert solicitacao.solicitante == "ue"
     assert solicitacao.servidor_responsavel_ue == responsavel_unidade
     assert solicitacao.unidade_educacional == unidade_educacional_emef
-    assert solicitacao.diretoria_regional_id == (
-        usuario_dre.diretoria_regional_id
-    )
+    assert solicitacao.diretoria_regional == (usuario_dre.diretoria_regional)
     assert solicitacao.situacao == (
         SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
     )
@@ -885,13 +897,24 @@ def _criar_solicitacao_dre(
 
 def _outro_usuario_dre(usuario_dre: Usuario) -> Usuario:
     """Cria outro usuário da mesma DRE do usuário informado."""
-    return Usuario.objects.create(
+    usuario = Usuario.objects.create(
         username="outro-usuario-dre",
         nome="Outro Gestor DRE",
         cargo=usuario_dre.cargo,
         is_active=True,
-        diretoria_regional=usuario_dre.diretoria_regional,
     )
+    acesso = usuario_dre.historicos_acesso.filter(
+        perfil=PerfilAcesso.DRE,
+        data_fim__isnull=True,
+        deletado_em__isnull=True,
+    ).first()
+    assert acesso is not None
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario,
+        perfil=PerfilAcesso.DRE,
+        diretoria_regional=acesso.diretoria_regional,
+    )
+    return usuario
 
 
 def test_dre_edita_solicitacao_criada_por_ela_e_envia_para_gme_sme(
@@ -1044,14 +1067,19 @@ def test_dre_edicao_rejeita_usuario_de_outra_dre(
 ) -> None:
     """Impede que um usuário de outra DRE edite a solicitação."""
     solicitacao = _criar_solicitacao_dre(usuario_dre)
+    outra_diretoria = DiretoriaRegional.objects.create(
+        codigo="DRE98", nome="Outra DRE", abreviacao="OUT"
+    )
     usuario_outra_dre = Usuario.objects.create(
         username="usuario-outra-dre",
         nome="Gestor Outra DRE",
         cargo=usuario_dre.cargo,
         is_active=True,
-        diretoria_regional=DiretoriaRegional.objects.create(
-            codigo="DRE98", nome="Outra DRE", abreviacao="OUT"
-        ),
+    )
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario_outra_dre,
+        perfil=PerfilAcesso.DRE,
+        diretoria_regional=outra_diretoria,
     )
 
     with pytest.raises(
