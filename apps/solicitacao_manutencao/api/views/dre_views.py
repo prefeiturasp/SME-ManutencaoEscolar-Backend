@@ -13,8 +13,8 @@ from apps.solicitacao_manutencao.api.views.solicitacao_views import (
 from apps.solicitacao_manutencao.schemas import (
     SOLICITACAO_MANUTENCAO_DRE_SCHEMA,
 )
-from apps.solicitacao_manutencao.serializers import (
-    HistoricoAnaliseSolicitacaoSerializer,
+from apps.solicitacao_manutencao.serializers.dre_serializer import (
+    HistoricoAprovacaoSolicitacaoSerializer,
     HistoricoReprovacaoSolicitacaoSerializer,
     HistoricoRevisaoSolicitacaoSerializer,
     SolicitacaoManutencaoDreCriarSerializer,
@@ -37,7 +37,9 @@ class SolicitacaoManutencaoDreViewSet(SolicitacaoManutencaoBaseViewSet):
     serializer_classes: dict[str, type[BaseSerializer]] = {
         "criar_solicitacao_dre": SolicitacaoManutencaoDreCriarSerializer,
         "editar_solicitacao_dre": SolicitacaoManutencaoDreCriarSerializer,
-        "aprovar_solicitacao_pela_dre": HistoricoAnaliseSolicitacaoSerializer,
+        "aprovar_solicitacao_pela_dre": (
+            HistoricoAprovacaoSolicitacaoSerializer
+        ),
         "reprovar_solicitacao_pela_dre": (
             HistoricoReprovacaoSolicitacaoSerializer
         ),
