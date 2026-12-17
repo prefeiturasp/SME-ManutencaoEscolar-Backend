@@ -180,7 +180,7 @@ class TestUnidadeEducacionalRepository:
         self,
         unidade_educacional_emef,
         usuario_sincronizacao,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
     ):
         """Deve criar responsável e seu vínculo com a unidade."""
         dados = {
@@ -193,7 +193,7 @@ class TestUnidadeEducacionalRepository:
             {
                 "registro_funcional": "7654321",
                 "nome": "Novo Responsável",
-                "cargo": cargo_perfil_diretor.codigo,
+                "cargo": cargo_diretor_eol.codigo,
                 "email": "novo@email.com",
                 "telefone": "",
                 "celular": "",
@@ -222,7 +222,7 @@ class TestUnidadeEducacionalRepository:
         assert HistoricoResponsavel.objects.filter(
             responsavel=responsavel,
             unidade_educacional=unidade_educacional_emef,
-            cargo=cargo_perfil_diretor,
+            cargo=cargo_diretor_eol,
             ativo=True,
         ).exists()
 
@@ -241,7 +241,7 @@ class TestUnidadeEducacionalRepository:
         unidade_educacional_emef,
         dados_unidade_emef,
         historico_responsavel,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
         usuario_ativo,
     ):
         """Deve inativar o responsável que não foi enviado na atualização."""
@@ -259,7 +259,7 @@ class TestUnidadeEducacionalRepository:
         historico_removido = HistoricoResponsavel.objects.create(
             responsavel=responsavel_removido,
             unidade_educacional=unidade_educacional_emef,
-            cargo=cargo_perfil_diretor,
+            cargo=cargo_diretor_eol,
             ativo=True,
         )
 
