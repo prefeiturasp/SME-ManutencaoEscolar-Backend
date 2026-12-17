@@ -13,13 +13,15 @@ from apps.solicitacao_manutencao.constants import (
     SituacaoSolicitacao,
 )
 from apps.solicitacao_manutencao.models import SolicitacaoManutencao
-from apps.solicitacao_manutencao.serializers import (
+from apps.solicitacao_manutencao.serializers.base_serializer import (
     FotoLocalReparoSerializer,
-    HistoricoAnaliseSolicitacaoSerializer,
-    HistoricoReprovacaoSolicitacaoSerializer,
-    HistoricoRevisaoSolicitacaoSerializer,
     ServicoManutencaoSerializer,
     SolicitacaoManutencaoCriarEditarSerializer,
+)
+from apps.solicitacao_manutencao.serializers.dre_serializer import (
+    HistoricoAprovacaoSolicitacaoSerializer,
+    HistoricoReprovacaoSolicitacaoSerializer,
+    HistoricoRevisaoSolicitacaoSerializer,
     SolicitacaoManutencaoDetalheDreSmeSerializer,
 )
 
@@ -142,7 +144,7 @@ def test_valida_servico_catalogado_sem_servico_especifico(
 
 def test_analise_dre_valida_decisao_e_observacoes() -> None:
     """Aceita uma análise da DRE com decisão válida e observações."""
-    serializer = HistoricoAnaliseSolicitacaoSerializer(
+    serializer = HistoricoAprovacaoSolicitacaoSerializer(
         data={
             "decisao": SituacaoSolicitacao.APROVADA_DRE,
             "observacoes": "Solicitação aprovada.",
@@ -158,7 +160,7 @@ def test_analise_dre_valida_decisao_e_observacoes() -> None:
 
 def test_analise_dre_rejeita_decisao_invalida() -> None:
     """Rejeita uma análise da DRE com decisão fora das opções."""
-    serializer = HistoricoAnaliseSolicitacaoSerializer(
+    serializer = HistoricoAprovacaoSolicitacaoSerializer(
         data={"decisao": "invalida"}
     )
 
@@ -168,7 +170,7 @@ def test_analise_dre_rejeita_decisao_invalida() -> None:
 
 def test_analise_dre_rejeita_decisao_diferente_de_aprovada() -> None:
     """Rejeita uma análise da DRE cuja decisão não é de aprovação."""
-    serializer = HistoricoAnaliseSolicitacaoSerializer(
+    serializer = HistoricoAprovacaoSolicitacaoSerializer(
         data={"decisao": SituacaoSolicitacao.REPROVADA_DRE}
     )
 
@@ -222,7 +224,7 @@ def test_revisao_dre_rejeita_decisao_diferente_de_revisao() -> None:
 
 def test_analise_dre_exige_decisao() -> None:
     """Rejeita uma análise da DRE sem decisão."""
-    serializer = HistoricoAnaliseSolicitacaoSerializer(
+    serializer = HistoricoAprovacaoSolicitacaoSerializer(
         data={"observacoes": "Teste"}
     )
 
