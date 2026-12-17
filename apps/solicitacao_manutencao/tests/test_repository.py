@@ -831,7 +831,7 @@ def test_obtem_ultima_analise_da_solicitacao(
     assert resultado == {
         "nome_usuario": usuario_ativo.nome,
         "username": usuario_ativo.username,
-        "observacoes": "Última análise.",
+        "observacoes_ultima_analise": "Última análise.",
     }
 
 
@@ -852,7 +852,7 @@ def test_obtem_ultima_analise_vazia_quando_nao_ha_historico(
     assert resultado == {
         "nome_usuario": None,
         "username": None,
-        "observacoes": None,
+        "observacoes_ultima_analise": None,
     }
 
 

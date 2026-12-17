@@ -153,7 +153,7 @@ def test_lista_e_detalha_solicitacoes_para_usuario_dre(
     assert detalhes["unidade_educacional_id"] == unidade_educacional_emef.id
     assert "nome_usuario" not in detalhes
     assert "username" not in detalhes
-    assert "observacoes" not in detalhes
+    assert "observacoes_ultima_analise" not in detalhes
 
 
 def test_detalha_solicitacao_com_ultima_analise_para_usuario_ue(
@@ -192,7 +192,7 @@ def test_detalha_solicitacao_com_ultima_analise_para_usuario_ue(
     assert detalhes is not None
     assert detalhes["nome_usuario"] == usuario_ativo.nome
     assert detalhes["username"] == usuario_ativo.username
-    assert detalhes["observacoes"] == "Última análise."
+    assert detalhes["observacoes_ultima_analise"] == "Última análise."
 
 
 def test_detalha_solicitacao_com_servidor_responsavel_ue_para_usuario_sme(
