@@ -47,7 +47,6 @@ ME = extend_schema(
                 "cpf": "12345678901",
                 "username": "1234567",
                 "perfil_acesso": {
-                    "cargo": "DIRETOR DE ESCOLA",
                     "perfil": {
                         "codigo": "UE",
                         "descricao": "Diretor Unidade Educacional",
