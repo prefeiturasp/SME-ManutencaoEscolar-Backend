@@ -23,9 +23,15 @@ from apps.notificacao.models import Notificacao
 from apps.notificacao.services.webhook_service import (
     WebhookNotificacaoService,
 )
-from apps.solicitacao_manutencao.constants import SituacaoSolicitacao
+from apps.solicitacao_manutencao.constants import (
+    PerfisSolicitacao,
+    SituacaoSolicitacao,
+)
 from apps.solicitacao_manutencao.models import SolicitacaoManutencao
 from apps.solicitacao_manutencao.services import notificacao_service
+from apps.solicitacao_manutencao.services.dre_services import (
+    SolicitacaoManutencaoDreService,
+)
 from apps.solicitacao_manutencao.services.notificacao_service import (
     NotificacaoSolicitacaoService,
 )
@@ -1347,3 +1353,186 @@ def test_falha_na_consulta_dos_destinatarios_e_registrada(
         "Falha ao consultar os dados e destinatários da notificação "
         "da solicitação 123."
     )
+
+
+TEMPLATE_APROVACAO_GME_SME = (
+    "solicitacao_manutencao/solicitacao_aprovada_gme_sme.html"
+)
+ASSUNTO_APROVACAO_GME_SME = (
+    "Solicitação de manutenção escolar 0000009 APROVADA por GME/SME!"
+)
+
+
+def _aprovar_pela_sme(
+    solicitacao: SolicitacaoManutencao,
+    aprovador: Usuario,
+    capture: Any,
+) -> dict[str, Any]:
+    """Aprova a solicitação pela GME/SME executando os callbacks."""
+    situacao = SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    SolicitacaoManutencao.objects.filter(pk=solicitacao.pk).update(
+        situacao=situacao
+    )
+    with capture(execute=True):
+        return SolicitacaoManutencaoDreService().aprovar_pela_sme(
+            {
+                "id": solicitacao.id,
+                "codigo": solicitacao.codigo,
+                "situacao": situacao,
+            },
+            {
+                "decisao": SituacaoSolicitacao.APROVADA_GME_SME,
+                "observacoes": "Aprovada pela GME.",
+            },
+            aprovador,
+        )
+
+
+@override_settings(
+    FRONTEND_URL="https://comapre.exemplo.gov.br/",
+    DEFAULT_FROM_EMAIL="Manutenção Escolar <noreply@exemplo.gov.br>",
+)
+def test_aprovacao_pela_gme_sme_envia_e_mail_aos_usuarios_ue_e_dre(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    usuario_ue: Usuario,
+    usuario_gme: Usuario,
+    celery_sincrono: None,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    """Envia o e-mail de aprovação da GME/SME à UE e à DRE."""
+    resultado = _aprovar_pela_sme(
+        solicitacao_aguardando_dre,
+        usuario_gme,
+        django_capture_on_commit_callbacks,
+    )
+
+    assert all(
+        email.subject == ASSUNTO_APROVACAO_GME_SME for email in mail.outbox
+    )
+    htmls = {
+        email.to[0]: str(email.alternatives[0][0]) for email in mail.outbox
+    }
+    assert len(mail.outbox) == 2
+    assert set(htmls) == {usuario_ue.email, gestor_dre.email}
+    assert (
+        f"Prezado(a) Maria Diretora - RF{usuario_ue.username},"
+        in htmls[usuario_ue.email]
+    )
+    assert "Prezado(a) Ana Gestora - RF1234567," in htmls[gestor_dre.email]
+    data_registro = timezone.localtime(solicitacao_aguardando_dre.criado_em)
+    data_alteracao = timezone.localtime(resultado["analise"]["criado_em"])
+    for html in htmls.values():
+        assert "foi <strong>APROVADA</strong> por GME/SME." in html
+        assert "Número da Solicitação:</strong> 0000009" in html
+        assert (
+            "Data de registro da Solicitação:</strong> "
+            f"{data_registro.strftime('%d/%m/%Y')}"
+        ) in html
+        assert "Grau de Urgência:</strong> Urgente" in html
+        assert "Unidade Escolar (UE):</strong> EMEF ESCOLA TESTE" in html
+        assert (
+            f"Solicitante:</strong> Maria Diretora - RF {usuario_ue.username}"
+        ) in html
+        assert (
+            "Usuário DRE responsável pela aprovação:</strong> "
+            "Carla GME - RF 5550001"
+        ) in html
+        assert (
+            "Data da alteração de situação:</strong> "
+            f"{data_alteracao.strftime('%d/%m/%Y')}"
+        ) in html
+        assert f"Hora:</strong> {data_alteracao.strftime('%H:%M')}" in html
+        assert (
+            "Observações da situação de aprovação:</strong> Aprovada pela GME."
+        ) in html
+        assert (
+            'href="https://comapre.exemplo.gov.br/solicitacao_manutencao/'
+            f'visualizar/{solicitacao_aguardando_dre.uuid}"'
+        ) in html
+        assert ">AQUI</a>" in html
+
+
+@override_settings(
+    DEFAULT_FROM_EMAIL="Manutenção Escolar <noreply@exemplo.gov.br>"
+)
+@pytest.mark.parametrize(
+    ("com_dre", "destinatarios"),
+    [(True, ["ana.gestora@dre.com"]), (False, [])],
+)
+def test_aprovacao_pela_gme_sme_de_solicitacao_da_dre_sem_unidade(
+    com_dre: bool,
+    destinatarios: list[str],
+    gestor_dre: Usuario,
+    usuario_gme: Usuario,
+    celery_sincrono: None,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    """Notifica só a DRE quando a solicitação não tem unidade vinculada."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="0000009",
+        tipo_atendimento="comum",
+        solicitante=PerfisSolicitacao.DRE,
+        diretoria_regional=(
+            gestor_dre.historicos_acesso.get().diretoria_regional
+            if com_dre
+            else None
+        ),
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
+        criado_por=gestor_dre,
+    )
+
+    _aprovar_pela_sme(
+        solicitacao, usuario_gme, django_capture_on_commit_callbacks
+    )
+
+    assert [email.to[0] for email in mail.outbox] == destinatarios
+
+
+def test_falha_no_envio_da_aprovacao_pela_gme_sme_e_registrada(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Registra o erro de envio sem interromper quem aprovou."""
+    logger = MagicMock()
+    monkeypatch.setattr(notificacao_service, "logger", logger)
+    service = NotificacaoSolicitacaoService(
+        email_service=_EmailServiceComFalha  # type: ignore[arg-type]
+    )
+
+    service.notificar_aprovacao_gme_sme(
+        solicitacao_aguardando_dre.id,
+        {"data_alteracao": timezone.now(), "observacoes": None},
+        gestor_dre,
+    )
+
+    assert logger.exception.call_count == 2
+    logger.exception.assert_called_with(
+        "Erro ao enviar e-mail de %s da solicitação '%s' para '%s'.",
+        "aprovação pela GME/SME",
+        "0000009",
+        "ana.gestora@dre.com",
+    )
+
+
+def test_template_de_aprovacao_pela_gme_sme_exibe_rotulos_proprios() -> None:
+    """Exibe a mensagem e os rótulos da aprovação pela GME/SME."""
+    html = render_to_string(
+        TEMPLATE_APROVACAO_GME_SME,
+        {
+            "nome_destinatario": "Ana Gestora",
+            "rf_destinatario": "1234567",
+            "analisador": "Carla GME",
+            "rf_analisador": "5550001",
+            "observacoes": "Tudo certo.",
+        },
+    )
+
+    assert "Prezado(a) Ana Gestora - RF1234567," in html
+    assert "foi <strong>APROVADA</strong> por GME/SME." in html
+    assert (
+        "Usuário DRE responsável pela aprovação:</strong> "
+        "Carla GME - RF 5550001"
+    ) in html
+    assert "Observações da situação de aprovação:</strong> Tudo certo." in html

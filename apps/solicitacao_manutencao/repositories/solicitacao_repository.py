@@ -239,8 +239,9 @@ class SolicitacaoManutencaoBaseRepository:
             solicitacao_id: Identificador da solicitação.
 
         Returns:
-            Dicionário com dados da solicitação, da unidade, da DRE e do
-            usuário UE que a registrou, ou ``None`` se a solicitação não
+            Dicionário com dados da solicitação, da unidade, da DRE (da
+            unidade ou, na falta dela, da própria solicitação) e do
+            usuário que a registrou, ou ``None`` se a solicitação não
             existir.
         """
         dados = (
@@ -252,7 +253,9 @@ class SolicitacaoManutencaoBaseRepository:
                 "criado_em",
                 "unidade_educacional_id",
                 "unidade_educacional__nome",
+                "unidade_educacional__diretoria_regional_id",
                 "unidade_educacional__diretoria_regional__nome",
+                "diretoria_regional_id",
                 "criado_por__nome",
                 "criado_por__username",
             )
@@ -266,6 +269,10 @@ class SolicitacaoManutencaoBaseRepository:
             "tipo_atendimento": dados["tipo_atendimento"],
             "criado_em": dados["criado_em"],
             "unidade_educacional_id": dados["unidade_educacional_id"],
+            "diretoria_regional_id": (
+                dados["unidade_educacional__diretoria_regional_id"]
+                or dados["diretoria_regional_id"]
+            ),
             "unidade": dados["unidade_educacional__nome"],
             "dre": dados["unidade_educacional__diretoria_regional__nome"],
             "nome_solicitante": dados["criado_por__nome"],
