@@ -6,7 +6,7 @@ from typing import Any, cast
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import F, QuerySet
+from django.db.models import F, OuterRef, QuerySet, Subquery
 from django.db.models.functions import Coalesce
 
 from apps.solicitacao_manutencao.models import (
@@ -16,7 +16,7 @@ from apps.solicitacao_manutencao.models import (
     ServicoManutencao,
     SolicitacaoManutencao,
 )
-from apps.usuarios.models import Usuario
+from apps.usuarios.models import HistoricoAcessoUsuario, Usuario
 
 
 class SolicitacaoManutencaoBaseRepository:
@@ -79,7 +79,15 @@ class SolicitacaoManutencaoBaseRepository:
                 *self.campos_detalhes,
                 criado_por_nome=F("criado_por__nome"),
                 criado_por_username=F("criado_por__username"),
-                criado_por_perfil=F("criado_por__cargo__perfil"),
+                criado_por_perfil=Subquery(
+                    HistoricoAcessoUsuario.objects.filter(
+                        usuario_id=OuterRef("criado_por_id"),
+                        data_fim__isnull=True,
+                        deletado_em__isnull=True,
+                    )
+                    .order_by("-data_inicio", "-id")
+                    .values("perfil")[:1]
+                ),
                 atualizado_por_nome=F("atualizado_por__nome"),
                 atualizado_por_username=F("atualizado_por__username"),
             )

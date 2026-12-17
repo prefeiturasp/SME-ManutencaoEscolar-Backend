@@ -33,16 +33,23 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
         Returns:
             Queryset de dicionários com dados resumidos.
         """
-        if usuario is None or usuario.diretoria_regional_id is None:
+        diretoria_regional = (
+            usuario.diretoria_regional if usuario is not None else None
+        )
+        diretoria_regional_id = (
+            diretoria_regional.id if diretoria_regional is not None else None
+        )
+
+        if diretoria_regional_id is None:
             queryset = self.model.objects.none()
         else:
             queryset = self.model.objects.filter(
                 Q(
                     unidade_educacional__diretoria_regional_id=(
-                        usuario.diretoria_regional_id
+                        diretoria_regional_id
                     )
                 )
-                | Q(diretoria_regional_id=usuario.diretoria_regional_id),
+                | Q(diretoria_regional_id=diretoria_regional_id),
             ).exclude(situacao=SituacaoSolicitacao.NAO_ENVIADO_DRE)
 
         return cast(
@@ -67,17 +74,23 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
             ``True`` se a solicitação foi criada por um usuário DRE e
             pertence à DRE do usuário.
         """
-        if usuario.diretoria_regional_id is None:
+        diretoria_regional = usuario.diretoria_regional
+        if diretoria_regional is None:
             return False
+
+        diretoria_regional_id = diretoria_regional.id
+
         return self.model.objects.filter(
-            Q(diretoria_regional_id=usuario.diretoria_regional_id)
+            Q(diretoria_regional_id=diretoria_regional_id)
             | Q(
                 unidade_educacional__diretoria_regional_id=(
-                    usuario.diretoria_regional_id
+                    diretoria_regional_id
                 )
             ),
             pk=solicitacao_id,
-            criado_por__cargo__perfil=PerfilAcesso.DRE,
+            criado_por__historicos_acesso__perfil=PerfilAcesso.DRE,
+            criado_por__historicos_acesso__data_fim__isnull=True,
+            criado_por__historicos_acesso__deletado_em__isnull=True,
         ).exists()
 
     def possui_registro_de_envio_gme_sme(self, solicitacao_id: int) -> bool:

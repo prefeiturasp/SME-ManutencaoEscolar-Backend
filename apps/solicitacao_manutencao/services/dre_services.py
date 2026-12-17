@@ -289,15 +289,23 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
             ValidationError: Se a unidade educacional não pertencer à DRE do
                 usuário ou se a diretoria regional não for a do usuário.
         """
+        diretoria_regional = usuario.diretoria_regional
+        diretoria_regional_id = (
+            diretoria_regional.id if diretoria_regional is not None else None
+        )
+
         unidade = dados.get("unidade_educacional")
         if unidade:
-            if unidade.diretoria_regional_id != usuario.diretoria_regional_id:
+            if unidade.diretoria_regional_id != diretoria_regional_id:
                 raise ValidationError(
                     {"unidade_educacional": MSG_UNIDADE_FORA_DA_DRE_DO_USUARIO}
                 )
             return {**dados, "solicitante": PerfisSolicitacao.UE}
 
-        if dados["diretoria_regional"].id != usuario.diretoria_regional_id:
+        if (
+            diretoria_regional_id is None
+            or dados["diretoria_regional"].id != diretoria_regional_id
+        ):
             raise ValidationError(
                 {"diretoria_regional": MSG_DRE_DIFERENTE_DO_USUARIO}
             )
