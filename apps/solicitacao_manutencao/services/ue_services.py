@@ -360,9 +360,9 @@ class SolicitacaoManutencaoUeService(SolicitacaoManutencaoBaseService):
             ValidationError: Se a solicitação não estiver aguardando análise
                 da DRE.
         """
-        if (
-            solicitacao["situacao"]
-            != SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE
+        if solicitacao["situacao"] not in (
+            SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
+            SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE,
         ):
             raise ValidationError(
                 {"situacao": MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_DRE}

@@ -1,0 +1,47 @@
+"""Serializers de solicitações de manutenção organizados por perfil."""
+
+from apps.solicitacao_manutencao.serializers.base_serializer import (
+    FotoLocalReparoSerializer,
+    HistoricoSituacaoSolicitacaoSerializer,
+    ServicoManutencaoDetalhesSerializer,
+    ServicoManutencaoSerializer,
+    SolicitacaoManutencaoCriarEditarSerializer,
+    SolicitacaoManutencaoDetalheSerializer,
+    SolicitacaoManutencaoListSerializer,
+)
+from apps.solicitacao_manutencao.serializers.dre_serializer import (
+    HistoricoAprovacaoSolicitacaoSerializer,
+    HistoricoReprovacaoSolicitacaoSerializer,
+    HistoricoRevisaoSolicitacaoSerializer,
+    SolicitacaoManutencaoDetalheDreSmeSerializer,
+    SolicitacaoManutencaoDreCriarSerializer,
+)
+from apps.solicitacao_manutencao.serializers.sme_serializer import (
+    HistoricoAprovacaoGmeSmeSerializer,
+    HistoricoReprovacaoGmeSmeSerializer,
+    HistoricoRevisaoGmeSmeSerializer,
+)
+from apps.solicitacao_manutencao.serializers.ue_serializer import (
+    ServidorResponsavelUeSerializer,
+    SolicitacaoManutencaoDetalheUeSerializer,
+)
+
+__all__ = [
+    "FotoLocalReparoSerializer",
+    "HistoricoAprovacaoGmeSmeSerializer",
+    "HistoricoAprovacaoSolicitacaoSerializer",
+    "HistoricoReprovacaoGmeSmeSerializer",
+    "HistoricoReprovacaoSolicitacaoSerializer",
+    "HistoricoRevisaoGmeSmeSerializer",
+    "HistoricoRevisaoSolicitacaoSerializer",
+    "HistoricoSituacaoSolicitacaoSerializer",
+    "ServidorResponsavelUeSerializer",
+    "ServicoManutencaoDetalhesSerializer",
+    "ServicoManutencaoSerializer",
+    "SolicitacaoManutencaoCriarEditarSerializer",
+    "SolicitacaoManutencaoDetalheDreSmeSerializer",
+    "SolicitacaoManutencaoDetalheSerializer",
+    "SolicitacaoManutencaoDetalheUeSerializer",
+    "SolicitacaoManutencaoDreCriarSerializer",
+    "SolicitacaoManutencaoListSerializer",
+]

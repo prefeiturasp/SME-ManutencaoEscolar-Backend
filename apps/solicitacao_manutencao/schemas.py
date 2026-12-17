@@ -14,18 +14,25 @@ from drf_spectacular.utils import (
 )
 from rest_framework import serializers
 
-from apps.solicitacao_manutencao.serializers import (
-    HistoricoAnaliseSolicitacaoSerializer,
-    HistoricoAprovacaoGmeSmeSerializer,
-    HistoricoReprovacaoGmeSmeSerializer,
-    HistoricoReprovacaoSolicitacaoSerializer,
-    HistoricoRevisaoSolicitacaoSerializer,
+from apps.solicitacao_manutencao.serializers.base_serializer import (
     HistoricoSituacaoSolicitacaoSerializer,
     SolicitacaoManutencaoCriarEditarSerializer,
-    SolicitacaoManutencaoDetalheDreSmeSerializer,
-    SolicitacaoManutencaoDetalheUeSerializer,
-    SolicitacaoManutencaoDreCriarSerializer,
     SolicitacaoManutencaoListSerializer,
+)
+from apps.solicitacao_manutencao.serializers.dre_serializer import (
+    HistoricoAprovacaoSolicitacaoSerializer,
+    HistoricoReprovacaoSolicitacaoSerializer,
+    HistoricoRevisaoSolicitacaoSerializer,
+    SolicitacaoManutencaoDetalheDreSmeSerializer,
+    SolicitacaoManutencaoDreCriarSerializer,
+)
+from apps.solicitacao_manutencao.serializers.sme_serializer import (
+    HistoricoAprovacaoGmeSmeSerializer,
+    HistoricoReprovacaoGmeSmeSerializer,
+    HistoricoRevisaoGmeSmeSerializer,
+)
+from apps.solicitacao_manutencao.serializers.ue_serializer import (
+    SolicitacaoManutencaoDetalheUeSerializer,
 )
 
 _TAG_SOLICITACAO = "Solicitação de manutenção"
@@ -297,7 +304,7 @@ _ANALISE_DRE_EXEMPLO_SAIDA: dict[str, Any] = {
 _ANALISE_DRE_RESPOSTA_SERIALIZER = inline_serializer(
     name="HistoricoAnaliseSolicitacaoResposta",
     fields={
-        "dados": HistoricoAnaliseSolicitacaoSerializer(),
+        "dados": HistoricoAprovacaoSolicitacaoSerializer(),
         "detail": serializers.CharField(),
     },
 )
@@ -391,6 +398,27 @@ _REPROVACAO_GME_SME_RESPOSTA_SERIALIZER = inline_serializer(
     name="HistoricoReprovacaoGmeSmeResposta",
     fields={
         "dados": HistoricoReprovacaoGmeSmeSerializer(),
+        "detail": serializers.CharField(),
+    },
+)
+
+_REVISAO_GME_SME_EXEMPLO_ENTRADA: dict[str, Any] = {
+    "decisao": "necessidade_revisao_dre",
+    "observacoes": "Complementar as informações da solicitação.",
+}
+_REVISAO_GME_SME_EXEMPLO_SAIDA: dict[str, Any] = {
+    "dados": {
+        "uuid": "00000000-0000-0000-0000-000000000001",
+        "usuario": 123,
+        **_REVISAO_GME_SME_EXEMPLO_ENTRADA,
+        "data_alteracao": None,
+    },
+    "detail": "Solicitação de manutenção cód: 123 foi enviada para revisão.",
+}
+_REVISAO_GME_SME_RESPOSTA_SERIALIZER = inline_serializer(
+    name="HistoricoRevisaoGmeSmeResposta",
+    fields={
+        "dados": HistoricoRevisaoGmeSmeSerializer(),
         "detail": serializers.CharField(),
     },
 )
@@ -767,7 +795,7 @@ SOLICITACAO_MANUTENCAO_DRE_SCHEMA = extend_schema_view(
             "em `detail`."
         ),
         operation_id="aprovarSolicitacaoManutencaoPelaDre",
-        request=HistoricoAnaliseSolicitacaoSerializer,
+        request=HistoricoAprovacaoSolicitacaoSerializer,
         responses={
             200: _ANALISE_DRE_RESPOSTA_SERIALIZER,
             400: OpenApiResponse(
@@ -877,6 +905,40 @@ SOLICITACAO_MANUTENCAO_DRE_SCHEMA = extend_schema_view(
 )
 
 SOLICITACAO_MANUTENCAO_SME_SCHEMA = extend_schema_view(
+    solicitar_revisao_pela_sme=extend_schema(
+        tags=[_TAG_SOLICITACAO],
+        summary="Solicita revisão de uma solicitação pela GME/SME",
+        description=(
+            "Registra a solicitação de revisão para uma solicitação com "
+            "situação `aguardando_analise_gme_sme`, alterando sua situação "
+            "para `necessidade_revisao_dre`. A `decisao` informada deve ser "
+            "`necessidade_revisao_dre`. Retorna os dados da análise em "
+            "`dados` e a confirmação em `detail`."
+        ),
+        operation_id="solicitarRevisaoSolicitacaoManutencaoPelaSme",
+        request=HistoricoRevisaoGmeSmeSerializer,
+        responses={
+            200: _REVISAO_GME_SME_RESPOSTA_SERIALIZER,
+            400: OpenApiResponse(description=_DADOS_INVALIDOS),
+            401: OpenApiResponse(description=_CREDENCIAIS_INVALIDAS),
+            403: OpenApiResponse(description=_SOMENTE_PERFIL_SME),
+            404: OpenApiResponse(description=_SOLICITACAO_NAO_ENCONTRADA),
+            500: OpenApiResponse(description=_ERRO_SERVIDOR),
+        },
+        examples=[
+            OpenApiExample(
+                name="Revisão solicitada pela GME/SME",
+                request_only=True,
+                value=_REVISAO_GME_SME_EXEMPLO_ENTRADA,
+            ),
+            OpenApiExample(
+                name="Revisão registrada",
+                response_only=True,
+                status_codes=["200"],
+                value=_REVISAO_GME_SME_EXEMPLO_SAIDA,
+            ),
+        ],
+    ),
     aprovar_solicitacao_pela_sme=extend_schema(
         tags=[_TAG_SOLICITACAO],
         summary="Aprova uma solicitação pela GME/SME",
