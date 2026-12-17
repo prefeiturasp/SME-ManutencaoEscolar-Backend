@@ -177,22 +177,16 @@ class UsuarioRepository:
             - ``registro_funcional``: Registro funcional.
             - ``cpf``: CPF do usuário.
             - ``username``: Nome de usuário.
-            - ``perfil_acesso``: Informações do cargo e perfil de acesso.
+            - ``perfil_acesso``: Informações do perfil de acesso.
             - ``funcionalidades``: Funcionalidades liberadas ao perfil.
         """
         perfil_codigo = usuario.perfil
         perfil = {}
-        if usuario.cargo or perfil_codigo is not None:
-            cargo = usuario.cargo.nome if usuario.cargo else None
+        if perfil_codigo is not None:
             perfil = {
-                "cargo": cargo,
                 "perfil": {
                     "codigo": perfil_codigo,
-                    "descricao": (
-                        PerfilAcesso(perfil_codigo).label
-                        if perfil_codigo is not None
-                        else None
-                    ),
+                    "descricao": PerfilAcesso(perfil_codigo).label,
                 },
             }
         return {
