@@ -4,7 +4,6 @@ import httpx
 import pytest
 from django.core.management import CommandError, call_command
 
-from apps.usuarios.constants import PerfilAcesso
 from apps.usuarios.models.cargo_eol import CargoEOL
 
 pytestmark = pytest.mark.django_db
@@ -31,13 +30,11 @@ class TestSincronizarCargosEol:
         cargo = CargoEOL.objects.get(codigo="1000")
 
         assert cargo.nome == "ASSISTENTE ADMINISTRATIVO"
-        assert cargo.perfil == ""
         assert cargo.ativo is True
 
         cargo = CargoEOL.objects.get(codigo="2000")
 
         assert cargo.nome == "SUPERVISOR ESCOLAR"
-        assert cargo.perfil == ""
         assert cargo.ativo is True
 
     @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
@@ -93,37 +90,6 @@ class TestSincronizarCargosEol:
         ).exists()
 
     @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
-    def test_deve_preservar_perfil_do_cargo_existente(
-        self,
-        mock_get,
-        configurar_api_eol,
-    ):
-        """Deve preservar o perfil já definido para o cargo."""
-        CargoEOL.objects.create(
-            codigo="1000",
-            nome="Nome antigo",
-            perfil=PerfilAcesso.UE,
-        )
-
-        resposta = Mock()
-        resposta.raise_for_status.return_value = None
-        resposta.json.return_value = [
-            {
-                "codigoCargo": 1000,
-                "nomeCargo": "ASSISTENTE ADMINISTRATIVO ATUALIZADO",
-            },
-        ]
-
-        mock_get.return_value = resposta
-
-        call_command("sincronizar_cargos_eol")
-
-        cargo = CargoEOL.objects.get(codigo="1000")
-
-        assert cargo.nome == "ASSISTENTE ADMINISTRATIVO ATUALIZADO"
-        assert cargo.perfil == PerfilAcesso.UE
-
-    @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
     def test_deve_preservar_cargo_inativo(
         self,
         mock_get,
@@ -155,7 +121,7 @@ class TestSincronizarCargosEol:
         assert cargo.ativo is False
 
     @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
-    def test_deve_preservar_perfil_e_ativo_do_cargo_existente(
+    def test_deve_preservar_ativo_do_cargo_existente(
         self,
         mock_get,
         configurar_api_eol,
@@ -164,7 +130,6 @@ class TestSincronizarCargosEol:
         CargoEOL.objects.create(
             codigo="1000",
             nome="Nome antigo",
-            perfil=PerfilAcesso.UE,
             ativo=False,
         )
 
@@ -184,7 +149,6 @@ class TestSincronizarCargosEol:
         cargo = CargoEOL.objects.get(codigo="1000")
 
         assert cargo.nome == "ASSISTENTE ADMINISTRATIVO ATUALIZADO"
-        assert cargo.perfil == PerfilAcesso.UE
         assert cargo.ativo is False
 
     @patch("sme_sidecar_sdk.http.client.HTTPClient.get")
@@ -458,5 +422,4 @@ class TestSincronizarCargosEol:
         diretor = CargoEOL.objects.get(codigo="1000")
 
         assert diretor.nome == "ASSISTENTE ADMINISTRATIVO"
-        assert diretor.perfil == ""
         assert diretor.ativo is True

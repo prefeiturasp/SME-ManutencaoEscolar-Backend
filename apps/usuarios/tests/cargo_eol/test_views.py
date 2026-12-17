@@ -16,7 +16,7 @@ class TestCargoEOLViewSet:
     def test_deve_listar_cargos_eol(
         self,
         api_cliente,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
         cargo_eol_coordenador,
     ):
         """Deve retornar os cargos EOL cadastrados."""
@@ -28,38 +28,37 @@ class TestCargoEOLViewSet:
 
         assert len(resultados) == 10
         codigos = {resultado["codigo"] for resultado in resultados}
-        assert cargo_perfil_diretor.codigo in codigos
+        assert cargo_diretor_eol.codigo in codigos
         assert cargo_eol_coordenador.codigo in codigos
 
     def test_deve_buscar_cargo_eol_por_id(
         self,
         api_cliente,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
     ):
         """Deve retornar um cargo EOL pelo ID."""
         resposta = api_cliente.get(
-            f"{self.url}{cargo_perfil_diretor.id}/",
+            f"{self.url}{cargo_diretor_eol.id}/",
         )
 
         assert resposta.status_code == status.HTTP_200_OK
 
         assert resposta.data == {
-            "id": cargo_perfil_diretor.id,
-            "codigo": cargo_perfil_diretor.codigo,
-            "nome": cargo_perfil_diretor.nome,
-            "perfil": cargo_perfil_diretor.perfil,
-            "ativo": cargo_perfil_diretor.ativo,
+            "id": cargo_diretor_eol.id,
+            "codigo": cargo_diretor_eol.codigo,
+            "nome": cargo_diretor_eol.nome,
+            "ativo": cargo_diretor_eol.ativo,
         }
 
     def test_deve_filtrar_por_codigo(
         self,
         api_cliente,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
     ):
         """Deve filtrar cargos EOL pelo código."""
         resposta = api_cliente.get(
             self.url,
-            {"codigo": cargo_perfil_diretor.codigo},
+            {"codigo": cargo_diretor_eol.codigo},
         )
 
         assert resposta.status_code == status.HTTP_200_OK
@@ -67,12 +66,12 @@ class TestCargoEOLViewSet:
         resultados = resposta.data["results"]
 
         assert len(resultados) == 1
-        assert resultados[0]["id"] == cargo_perfil_diretor.id
+        assert resultados[0]["id"] == cargo_diretor_eol.id
 
     def test_deve_filtrar_por_nome(
         self,
         api_cliente,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
         cargo_eol_coordenador,
     ):
         """Deve filtrar cargos EOL pelo nome."""
@@ -88,34 +87,13 @@ class TestCargoEOLViewSet:
 
         assert len(resultados) == 3
         ids = {resultado["id"] for resultado in resultados}
-        assert cargo_perfil_diretor.id in ids
+        assert cargo_diretor_eol.id in ids
         assert cargo_eol_coordenador.id not in ids
-
-    def test_deve_filtrar_por_perfil(
-        self,
-        api_cliente,
-        cargo_perfil_diretor,
-        cargo_eol_coordenador,
-    ):
-        """Deve filtrar cargos EOL pelo perfil."""
-        resposta = api_cliente.get(
-            self.url,
-            {"perfil": cargo_perfil_diretor.perfil},
-        )
-
-        assert resposta.status_code == status.HTTP_200_OK
-
-        resultados = resposta.data["results"]
-
-        assert len(resultados) == 3
-        ids = {resultado["id"] for resultado in resultados}
-        assert cargo_perfil_diretor.id in ids
-        assert cargo_eol_coordenador.id in ids
 
     def test_deve_filtrar_por_ativo(
         self,
         api_cliente,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
         cargo_eol_coordenador,
     ):
         """Deve filtrar cargos EOL pelo status de atividade."""
@@ -149,7 +127,6 @@ class TestCargoEOLViewSet:
             data={
                 "codigo": "9999",
                 "nome": "CARGO TESTE",
-                "perfil": None,
                 "ativo": True,
             },
             format="json",
@@ -160,15 +137,14 @@ class TestCargoEOLViewSet:
     def test_nao_deve_permitir_atualizacao(
         self,
         api_cliente,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
     ):
         """Não deve permitir atualização de cargos EOL."""
         resposta = api_cliente.put(
-            f"{self.url}{cargo_perfil_diretor.id}/",
+            f"{self.url}{cargo_diretor_eol.id}/",
             data={
                 "codigo": "9999",
                 "nome": "CARGO ALTERADO",
-                "perfil": cargo_perfil_diretor.perfil,
                 "ativo": True,
             },
             format="json",
@@ -179,11 +155,11 @@ class TestCargoEOLViewSet:
     def test_nao_deve_permitir_atualizacao_parcial(
         self,
         api_cliente,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
     ):
         """Não deve permitir atualização parcial."""
         resposta = api_cliente.patch(
-            f"{self.url}{cargo_perfil_diretor.id}/",
+            f"{self.url}{cargo_diretor_eol.id}/",
             data={"nome": "CARGO ALTERADO"},
             format="json",
         )
@@ -193,15 +169,15 @@ class TestCargoEOLViewSet:
     def test_nao_deve_permitir_exclusao(
         self,
         api_cliente,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
     ):
         """Não deve permitir exclusão de cargos EOL."""
         resposta = api_cliente.delete(
-            f"{self.url}{cargo_perfil_diretor.id}/",
+            f"{self.url}{cargo_diretor_eol.id}/",
         )
 
         assert resposta.status_code == status.HTTP_405_METHOD_NOT_ALLOWED
 
         assert CargoEOL.objects.filter(
-            id=cargo_perfil_diretor.id,
+            id=cargo_diretor_eol.id,
         ).exists()

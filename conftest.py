@@ -105,22 +105,20 @@ def api_cliente_perfil(
 
 
 @pytest.fixture
-def cargo_perfil_diretor() -> CargoEOL:
+def cargo_diretor_eol() -> CargoEOL:
     """Fixture do cargo de diretor de unidade escolar."""
     return CargoEOL.objects.create(
         codigo="9999",
         nome="Diretor",
-        perfil=PerfilAcesso.UE,
     )
 
 
 @pytest.fixture
-def cargo_perfil_sme() -> CargoEOL:
-    """Fixture de um cargo com perfil GME/SME."""
+def cargo_sme_eol() -> CargoEOL:
+    """Fixture de um cargo EOL de referência para os testes."""
     return CargoEOL.objects.create(
         codigo="8888",
         nome="Gestor SME",
-        perfil=PerfilAcesso.SME,
     )
 
 
@@ -426,12 +424,12 @@ def responsavel_unidade() -> ResponsavelUnidade:
 def historico_responsavel(
     responsavel_unidade: ResponsavelUnidade,
     unidade_educacional_emef: Unidadeeducacional,
-    cargo_perfil_diretor: CargoEOL,
+    cargo_diretor_eol: CargoEOL,
 ) -> HistoricoResponsavel:
     """Cria um histórico de responsável de unidade para os testes."""
     return HistoricoResponsavel.objects.create(
         responsavel=responsavel_unidade,
         unidade_educacional=unidade_educacional_emef,
-        cargo=cargo_perfil_diretor,
+        cargo=cargo_diretor_eol,
         ativo=True,
     )

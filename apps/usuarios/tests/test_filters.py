@@ -13,19 +13,19 @@ class TestCargoEOLFilter:
 
     def test_filtra_por_codigo(
         self,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
         cargo_eol_coordenador,
     ):
         filtro = CargoEOLFilter(
-            data={"codigo": cargo_perfil_diretor.codigo},
+            data={"codigo": cargo_diretor_eol.codigo},
             queryset=CargoEOL.objects.all(),
         )
 
-        assert list(filtro.qs) == [cargo_perfil_diretor]
+        assert list(filtro.qs) == [cargo_diretor_eol]
 
     def test_filtra_por_nome(
         self,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
         cargo_eol_coordenador,
     ):
         filtro = CargoEOLFilter(
@@ -37,7 +37,7 @@ class TestCargoEOLFilter:
 
     def test_filtra_por_nome_parcial(
         self,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
         cargo_eol_coordenador,
     ):
         filtro = CargoEOLFilter(
@@ -48,22 +48,9 @@ class TestCargoEOLFilter:
         assert len(list(filtro.qs)) == 1
         assert cargo_eol_coordenador in list(filtro.qs)
 
-    def test_filtra_por_perfil(
-        self,
-        cargo_perfil_diretor,
-        cargo_eol_coordenador,
-    ):
-        filtro = CargoEOLFilter(
-            data={"perfil": cargo_eol_coordenador.perfil},
-            queryset=CargoEOL.objects.all(),
-        )
-
-        assert cargo_eol_coordenador in list(filtro.qs)
-        assert cargo_perfil_diretor in list(filtro.qs)
-
     def test_filtra_por_ativo(
         self,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
         cargo_eol_coordenador,
     ):
         filtro = CargoEOLFilter(
@@ -72,12 +59,12 @@ class TestCargoEOLFilter:
         )
 
         assert len(list(filtro.qs)) == 11
-        assert cargo_perfil_diretor in list(filtro.qs)
+        assert cargo_diretor_eol in list(filtro.qs)
         assert cargo_eol_coordenador in list(filtro.qs)
 
     def test_filtro_sem_resultado(
         self,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
         cargo_eol_coordenador,
     ):
         filtro = CargoEOLFilter(

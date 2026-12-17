@@ -13,10 +13,8 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def cargo_dre() -> CargoEOL:
-    """Cria um cargo com perfil DRE."""
-    return CargoEOL.objects.create(
-        codigo="7001", nome="Gestor DRE", perfil=PerfilAcesso.DRE
-    )
+    """Cria um cargo EOL de referência para os testes."""
+    return CargoEOL.objects.create(codigo="7001", nome="Gestor DRE")
 
 
 @pytest.fixture
@@ -89,7 +87,7 @@ def test_obter_diretoria_regional_retorna_nulo_sem_usuario() -> None:
 
 def test_lista_apenas_gestores_dre_elegiveis(
     cargo_dre: CargoEOL,
-    cargo_perfil_diretor: CargoEOL,
+    cargo_diretor_eol: CargoEOL,
     diretoria_regional_centro: DiretoriaRegional,
     outra_dre: DiretoriaRegional,
 ) -> None:
@@ -130,7 +128,7 @@ def test_lista_apenas_gestores_dre_elegiveis(
 
 def test_lista_ids_de_usuarios_dre_ativos_sem_exigir_email(
     cargo_dre: CargoEOL,
-    cargo_perfil_diretor: CargoEOL,
+    cargo_diretor_eol: CargoEOL,
     diretoria_regional_centro: DiretoriaRegional,
     outra_dre: DiretoriaRegional,
 ) -> None:

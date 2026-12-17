@@ -40,7 +40,6 @@ def _criar_usuario_sme(**campos: object) -> Usuario:
 
 class TestUsuarioRepository:
     def test_atualizar_ou_criar_novo_usuario_rf(self):
-        """Verifica atualizar ou criar novo usuario rf."""
         resultado = UsuarioRepository.atualizar_ou_criar(
             dados_usuario={
                 "nome": "João",
@@ -57,7 +56,6 @@ class TestUsuarioRepository:
         assert usuario.email == "joao@email.com"
 
     def test_atualizar_ou_criar_utiliza_cpf_quando_rf_invalido(self):
-        """Verifica atualizar ou criar utiliza cpf quando rf invalido."""
         resultado = UsuarioRepository.atualizar_ou_criar(
             dados_usuario={
                 "nome": "João",
@@ -76,7 +74,6 @@ class TestUsuarioRepository:
         self,
         usuario_ativo,
     ):
-        """Verifica atualizar ou criar atualiza usuario existente."""
         usuario_ativo.registro_funcional = "1234567"
         usuario_ativo.username = "1234567"
         usuario_ativo.email = "antigo@email.com"
@@ -99,7 +96,6 @@ class TestUsuarioRepository:
         assert usuario_ativo.email == "novo@email.com"
 
     def test_atualizar_ou_criar_sem_rf_e_sem_cpf(self):
-        """Verifica atualizar ou criar sem rf e sem cpf."""
         with pytest.raises(
             ValueError,
             match="É necessário fornecer registro_funcional ou cpf",
@@ -117,25 +113,21 @@ class TestUsuarioRepository:
         self,
         usuario_ativo,
     ):
-        """Verifica se existe por id retorna true para usuario ativo."""
         assert UsuarioRepository.usuario_existe_por_id(usuario_ativo.id)
 
     def test_usuario_existe_por_id_retorna_false_para_usuario_inativo(
         self,
         usuario_inativo,
     ):
-        """Verifica se existe por id retorna false para usuario inativo."""
         assert not UsuarioRepository.usuario_existe_por_id(usuario_inativo.id)
 
     def test_usuario_existe_por_id_retorna_false_para_id_inexistente(self):
-        """Verifica se existe por id retorna false para id inexistente."""
         assert not UsuarioRepository.usuario_existe_por_id(99999)
 
     def test_retorna_username_usuario(
         self,
         usuario_ativo,
     ):
-        """Verifica se retorna username usuario."""
         resultado = UsuarioRepository.retorna_username_usuario(
             usuario_ativo.id
         )
@@ -147,7 +139,6 @@ class TestUsuarioRepository:
     def test_retorna_username_usuario_lanca_excecao_quando_usuario_nao_existe(
         self,
     ):
-        """Verifica se lanca excecao quando usuario nao existe."""
         with pytest.raises(UsuarioNaoEncontradoError) as exc:
             UsuarioRepository.retorna_username_usuario(99999)
 
@@ -162,7 +153,6 @@ class TestUsuarioRepository:
         self,
         usuario_inativo,
     ):
-        """Verifica se lanca excecao quando usuario inativo."""
         with pytest.raises(UsuarioNaoEncontradoError):
             UsuarioRepository.retorna_username_usuario(usuario_inativo.id)
 
@@ -170,7 +160,6 @@ class TestUsuarioRepository:
         self,
         usuario_ativo,
     ):
-        """Verifica deve retornar usuario."""
         resultado = UsuarioRepository._consulta_por_username(
             usuario_ativo.username
         )
@@ -178,12 +167,10 @@ class TestUsuarioRepository:
         assert resultado == usuario_ativo
 
     def test_deve_lancar_exception_quando_usuario_nao_existir(self):
-        """Verifica se deve lancar exception quando usuario nao existir."""
         with pytest.raises(ObjectDoesNotExist):
             UsuarioRepository._consulta_por_username("usuario-inexistente")
 
     def test_deve_retornar_dicionario(self, usuario_ativo, usuario_ativo_dict):
-        """Verifica se deve retornar dicionario."""
         resultado = UsuarioRepository._retorna_usuario_em_dicionario(
             usuario_ativo
         )
@@ -201,7 +188,6 @@ class TestUsuarioRepository:
     def test_deve_retornar_usuario_em_dicionario(
         self, consulta_mock, retorna_mock, usuario_ativo, usuario_ativo_dict
     ):
-        """Verifica se deve retornar usuario em dicionario."""
         consulta_mock.return_value = usuario_ativo
         retorna_mock.return_value = usuario_ativo_dict
 
@@ -222,7 +208,6 @@ class TestUsuarioRepository:
         self,
         consulta_mock,
     ):
-        """Verifica se deve lancar exception."""
         consulta_mock.side_effect = ObjectDoesNotExist
 
         with pytest.raises(ObjectDoesNotExist):
@@ -382,8 +367,8 @@ class TestUsuarioRepository:
 
     def test_listar_ids_usuarios_gme_sme_nao_exige_email(
         self,
-        cargo_perfil_sme: CargoEOL,
-        cargo_perfil_diretor: CargoEOL,
+        cargo_sme_eol: CargoEOL,
+        cargo_diretor_eol: CargoEOL,
     ) -> None:
         """Lista os IDs dos usuários GME/SME ativos, com ou sem e-mail."""
         sem_email = _criar_usuario_sme(username="3100001", email="")
@@ -400,8 +385,8 @@ class TestUsuarioRepository:
 
     def test_listar_usuarios_gme_sme_retorna_apenas_ativos_com_email(
         self,
-        cargo_perfil_sme: CargoEOL,
-        cargo_perfil_diretor: CargoEOL,
+        cargo_sme_eol: CargoEOL,
+        cargo_diretor_eol: CargoEOL,
     ) -> None:
         """Lista usuários GME/SME ativos e com e-mail, ordenados por nome."""
         cenarios: list[tuple[str, dict[str, object]]] = [
@@ -510,7 +495,6 @@ class TestUsuarioRepository:
         consulta_mock.assert_called_once_with("1234567")
 
     def test_deve_retornar_perfil_mesmo_sem_cargo(self):
-        """Verifica deve retornar perfil mesmo sem cargo."""
         usuario = Usuario.objects.create(
             username="usuario-sem-cargo",
             nome="Usuário sem cargo",
@@ -535,7 +519,6 @@ class TestUsuarioRepository:
         self,
         monkeypatch,
     ):
-        """Verifica obter diretoria regional retorna none sem acesso."""
         monkeypatch.setattr(
             UsuarioRepository,
             "obter_acesso_ativo",
@@ -550,7 +533,6 @@ class TestUsuarioRepository:
         self,
         monkeypatch,
     ):
-        """Verifica obter diretoria regional serializa diretoria."""
         diretoria = Mock()
         acesso = Mock()
         acesso.diretoria_regional = diretoria

@@ -2,7 +2,6 @@ from unittest.mock import Mock
 
 import pytest
 
-from apps.usuarios.constants import PerfilAcesso
 from apps.usuarios.models.cargo_eol import CargoEOL
 
 
@@ -30,6 +29,5 @@ def cargo_eol_coordenador() -> CargoEOL:
     return CargoEOL.objects.create(
         codigo="99999",
         nome="CARGO COORDENADOR",
-        perfil=PerfilAcesso.UE,
         ativo=True,
     )

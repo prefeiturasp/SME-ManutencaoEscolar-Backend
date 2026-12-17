@@ -13,7 +13,6 @@ class TestCargoEOL:
             "id": 1,
             "codigo": "3360",
             "nome": "DIRETOR DE ESCOLA",
-            "perfil": "UE",
             "ativo": True,
         }
 
