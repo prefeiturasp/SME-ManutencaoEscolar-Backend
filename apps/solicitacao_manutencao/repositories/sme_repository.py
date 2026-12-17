@@ -130,3 +130,36 @@ class SolicitacaoManutencaoSmeRepository(SolicitacaoManutencaoBaseRepository):
             dados_analise.get("observacoes", ""),
         )
         return analise
+
+    @transaction.atomic
+    def registrar_revisao(
+        self,
+        solicitacao: dict[str, Any],
+        dados_analise: dict[str, Any],
+        usuario: Usuario,
+    ) -> dict[str, Any]:
+        """Registra a necessidade de revisão solicitada pela GME/SME.
+
+        Args:
+            solicitacao: Dados da solicitação analisada.
+            dados_analise: Decisão e observações da análise.
+            usuario: Usuário GME/SME responsável pela análise.
+
+        Returns:
+            Dados da análise registrada.
+        """
+        self._atualizar_campos(
+            solicitacao,
+            {"situacao": SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE},
+            usuario,
+        )
+        analise = self.criar_historico_analise(
+            solicitacao, dados_analise, usuario
+        )
+        self.registrar_situacao(
+            solicitacao["id"],
+            dados_analise["decisao"],
+            usuario,
+            dados_analise.get("observacoes", ""),
+        )
+        return analise
