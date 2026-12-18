@@ -1,8 +1,10 @@
 """Modelos do domínio de materiais e seus preços por período."""
 
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from apps.core.models.mixins import BaseModel
+from apps.material.constants import ANO_MAXIMO, ANO_MINIMO
 
 
 class Material(BaseModel):
@@ -74,7 +76,12 @@ class PrecoMaterial(BaseModel):
         related_name="precos_materiais",
     )
     preco = models.DecimalField(max_digits=20, decimal_places=2)
-    ano = models.PositiveSmallIntegerField()
+    ano = models.PositiveSmallIntegerField(
+        validators=[
+            MinValueValidator(ANO_MINIMO),
+            MaxValueValidator(ANO_MAXIMO),
+        ]
+    )
     semestre = models.PositiveSmallIntegerField()
 
     class Meta:
@@ -92,6 +99,10 @@ class PrecoMaterial(BaseModel):
             models.CheckConstraint(
                 condition=models.Q(semestre__in=[1, 2]),
                 name="preco_material_semestre_valido",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(ano__gte=ANO_MINIMO, ano__lte=ANO_MAXIMO),
+                name="preco_material_ano_quatro_digitos",
             ),
         ]
         indexes = [
