@@ -283,7 +283,7 @@ _SOLICITACAO_DETALHE_REVISAO_UE_EXEMPLO: dict[str, Any] = {
     "situacao": "necessidade_revisao_ue",
     "nome_usuario": "Maria da Silva",
     "username": "1234567",
-    "observacoes": "Informe o local exato do reparo.",
+    "observacoes_ultima_analise": "Informe o local exato do reparo.",
 }
 
 _ANALISE_DRE_EXEMPLO_ENTRADA: dict[str, Any] = {
@@ -494,7 +494,8 @@ SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
             "segue as mesmas regras da listagem para cada perfil. Para o "
             "perfil UE, quando a situação for `necessidade_revisao_ue`, "
             "inclui os dados da análise mais recente: `nome_usuario`, "
-            "`username` e `observacoes`. Nos demais casos, esses campos "
+            "`username` e `observacoes_ultima_analise`. Nos demais casos, "
+            "esses campos "
             "não são retornados. Para o perfil UE, `unidade_educacional` "
             "não inclui `id`, `status` e `responsaveis`."
         ),
