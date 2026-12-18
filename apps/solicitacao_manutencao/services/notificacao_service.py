@@ -43,6 +43,9 @@ class NotificacaoSolicitacaoService:
     template_aprovacao_gme_sme = (
         "solicitacao_manutencao/solicitacao_aprovada_gme_sme.html"
     )
+    template_reprovacao_gme_sme = (
+        "solicitacao_manutencao/solicitacao_reprovada_gme_sme.html"
+    )
 
     def __init__(
         self,
@@ -194,6 +197,37 @@ class NotificacaoSolicitacaoService:
                 "APROVADA por GME/SME!"
             ),
             descricao="aprovação pela GME/SME",
+            incluir_dre=True,
+        )
+
+    def notificar_reprovacao_gme_sme(
+        self,
+        solicitacao_id: int,
+        analise: dict[str, Any],
+        reprovador: Usuario,
+    ) -> None:
+        """Avisa a UE e a DRE que a GME/SME reprovou a solicitação.
+
+        O e-mail é enviado a todos os usuários UE da unidade da solicitação
+        e a todos os usuários DRE da diretoria regional. Sem destinatários
+        com e-mail, apenas registra um aviso. Uma falha no envio é
+        registrada e não interrompe o fluxo de quem reprovou.
+
+        Args:
+            solicitacao_id: Identificador da solicitação reprovada.
+            analise: Dados da análise registrada pela GME/SME.
+            reprovador: Usuário GME/SME responsável pela reprovação.
+        """
+        self._notificar_analise_dre(
+            solicitacao_id,
+            analise,
+            reprovador,
+            template=self.template_reprovacao_gme_sme,
+            assunto=(
+                "Solicitação de manutenção escolar nº {codigo} "
+                "REPROVADA por GME/SME"
+            ),
+            descricao="reprovação pela GME/SME",
             incluir_dre=True,
         )
 
