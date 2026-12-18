@@ -40,6 +40,9 @@ class NotificacaoSolicitacaoService:
     template_revisao_dre = (
         "solicitacao_manutencao/solicitacao_revisao_dre.html"
     )
+    template_aprovacao_gme_sme = (
+        "solicitacao_manutencao/solicitacao_aprovada_gme_sme.html"
+    )
 
     def __init__(
         self,
@@ -163,6 +166,37 @@ class NotificacaoSolicitacaoService:
             descricao="revisão",
         )
 
+    def notificar_aprovacao_gme_sme(
+        self,
+        solicitacao_id: int,
+        analise: dict[str, Any],
+        aprovador: Usuario,
+    ) -> None:
+        """Avisa a UE e a DRE que a GME/SME aprovou a solicitação.
+
+        O e-mail é enviado a todos os usuários UE da unidade da solicitação
+        e a todos os usuários DRE da diretoria regional. Sem destinatários
+        com e-mail, apenas registra um aviso. Uma falha no envio é
+        registrada e não interrompe o fluxo de quem aprovou.
+
+        Args:
+            solicitacao_id: Identificador da solicitação aprovada.
+            analise: Dados da análise registrada pela GME/SME.
+            aprovador: Usuário GME/SME responsável pela aprovação.
+        """
+        self._notificar_analise_dre(
+            solicitacao_id,
+            analise,
+            aprovador,
+            template=self.template_aprovacao_gme_sme,
+            assunto=(
+                "Solicitação de manutenção escolar {codigo} "
+                "APROVADA por GME/SME!"
+            ),
+            descricao="aprovação pela GME/SME",
+            incluir_dre=True,
+        )
+
     def _publicar_analise_dre(
         self,
         evento: EventoWebhook,
@@ -210,29 +244,30 @@ class NotificacaoSolicitacaoService:
         template: str,
         assunto: str,
         descricao: str,
+        incluir_dre: bool = False,
     ) -> None:
-        """Envia aos usuários da UE o e-mail sobre a análise feita pela DRE.
+        """Envia aos usuários o e-mail sobre a análise feita da solicitação.
 
         Cada usuário UE vinculado à unidade da solicitação e com e-mail
-        cadastrado recebe uma mensagem própria. Uma falha no envio para um
+        cadastrado recebe uma mensagem própria, assim como os usuários DRE
+        quando `incluir_dre` é verdadeiro. Uma falha no envio para um
         usuário é registrada e não impede o envio aos demais.
 
         Args:
             solicitacao_id: Identificador da solicitação analisada.
-            analise: Dados da análise registrada pela DRE.
-            responsavel: Usuário DRE responsável pela análise.
+            analise: Dados da análise registrada.
+            responsavel: Usuário responsável pela análise.
             template: Template do corpo do e-mail.
             assunto: Assunto do e-mail com o marcador `{codigo}`.
             descricao: Descrição da análise usada nos registros de log.
+            incluir_dre: Indica se os usuários DRE também são notificados.
         """
         try:
             dados = self.solicitacao_repository.obter_dados_notificacao(
                 solicitacao_id
             )
             usuarios = (
-                self.usuario_repository.listar_usuarios_ue(
-                    dados["unidade_educacional_id"]
-                )
+                self._listar_destinatarios(dados, incluir_dre)
                 if dados is not None
                 else []
             )
@@ -270,7 +305,7 @@ class NotificacaoSolicitacaoService:
             contexto = {
                 **contexto_base,
                 "nome_destinatario": usuario["nome"],
-                "rf_destinatario": usuario["username"],
+                "rf_destinatario": usuario["rf"],
             }
             try:
                 self.email_service.enviar(
@@ -287,6 +322,41 @@ class NotificacaoSolicitacaoService:
                     dados["codigo"],
                     usuario["email"],
                 )
+
+    def _listar_destinatarios(
+        self, dados: dict[str, Any], incluir_dre: bool
+    ) -> list[dict[str, Any]]:
+        """Lista os destinatários da notificação da análise da solicitação.
+
+        Args:
+            dados: Dados da solicitação usados nas notificações.
+            incluir_dre: Indica se os usuários DRE também são notificados.
+
+        Returns:
+            Destinatários com `nome`, `email` e `rf`: os usuários UE da
+            unidade da solicitação e, se solicitado, os usuários DRE da
+            diretoria regional.
+        """
+        destinatarios: list[dict[str, Any]] = []
+        if dados["unidade_educacional_id"] is not None:
+            destinatarios.extend(
+                {"nome": u["nome"], "email": u["email"], "rf": u["username"]}
+                for u in self.usuario_repository.listar_usuarios_ue(
+                    dados["unidade_educacional_id"]
+                )
+            )
+        if incluir_dre and dados["diretoria_regional_id"] is not None:
+            destinatarios.extend(
+                {
+                    "nome": u["nome"],
+                    "email": u["email"],
+                    "rf": u["registro_funcional"],
+                }
+                for u in self.usuario_repository.listar_gestores_dre(
+                    dados["diretoria_regional_id"]
+                )
+            )
+        return destinatarios
 
     def notificar_envio_para_dre(
         self, solicitacao: dict[str, Any], solicitante: Usuario

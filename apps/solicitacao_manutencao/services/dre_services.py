@@ -25,6 +25,9 @@ from apps.solicitacao_manutencao.repositories.solicitacao_repository import (
     ArquivoServicoManutencaoBaseRepository,
     ServicoManutencaoBaseRepository,
 )
+from apps.solicitacao_manutencao.services.notificacao_service import (
+    NotificacaoSolicitacaoService,
+)
 from apps.solicitacao_manutencao.services.solicitacao_service import (
     SolicitacaoManutencaoBaseService,
     aprovar_pela_gme_sme,
@@ -50,6 +53,7 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
         ) = None,
         anexo_service: AnexoService | None = None,
         sme_repository: SolicitacaoManutencaoSmeRepository | None = None,
+        notificacao_service: NotificacaoSolicitacaoService | None = None,
     ) -> None:
         """Inicializa o serviço com suas dependências.
 
@@ -61,6 +65,7 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
             anexo_service: Serviço de anexos para validação e preparação
                 de arquivos.
             sme_repository: Repositório de análises da GME/SME.
+            notificacao_service: Serviço de notificações por e-mail.
         """
         super().__init__(
             repository=repository or SolicitacaoManutencaoDreRepository(),
@@ -70,6 +75,9 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
         )
         self.sme_repository = (
             sme_repository or SolicitacaoManutencaoSmeRepository()
+        )
+        self.notificacao_service = (
+            notificacao_service or NotificacaoSolicitacaoService()
         )
 
     def deletar(self, solicitacao: dict[str, Any], usuario: Usuario) -> None:
@@ -185,6 +193,7 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
             self._registrar_envio_gme_sme(solicitacao_atualizada, usuario)
         return solicitacao_atualizada
 
+    @transaction.atomic
     def aprovar_pela_sme(
         self,
         solicitacao: dict[str, Any],
@@ -193,7 +202,9 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
     ) -> dict[str, Any]:
         """Aprova pela GME/SME uma solicitação e a envia à vistoria.
 
-        Atende solicitações de origem UE e DRE.
+        Atende solicitações de origem UE e DRE. Após a confirmação da
+        transação, notifica por e-mail os usuários UE da unidade da
+        solicitação e os usuários DRE da diretoria regional.
 
         Args:
             solicitacao: Solicitação a ser aprovada.
@@ -204,9 +215,15 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
             Dicionário com os dados da análise registrada (`analise`) e a
             mensagem de confirmação da aprovação (`mensagem`).
         """
-        return aprovar_pela_gme_sme(
+        resultado = aprovar_pela_gme_sme(
             solicitacao, dados, usuario, self.sme_repository
         )
+        transaction.on_commit(
+            lambda: self.notificacao_service.notificar_aprovacao_gme_sme(
+                solicitacao["id"], resultado["analise"], usuario
+            )
+        )
+        return resultado
 
     def reprovar_pela_sme(
         self,
