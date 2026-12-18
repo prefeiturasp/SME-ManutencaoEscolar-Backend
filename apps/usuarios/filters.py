@@ -12,7 +12,6 @@ class CargoEOLFilter(django_filters.FilterSet):
         - ``codigo``: código exato do cargo EOL.
         - ``nome``: parte do nome do cargo, sem distinção entre maiúsculas
         e minúsculas.
-        - ``perfil``: perfil de acesso associado ao cargo.
         - ``ativo``: situação do cargo, permitindo consultar cargos ativos
         ou inativos.
     """
@@ -25,10 +24,6 @@ class CargoEOLFilter(django_filters.FilterSet):
         field_name="nome",
         lookup_expr="icontains",
     )
-    perfil = django_filters.CharFilter(
-        field_name="perfil",
-        lookup_expr="exact",
-    )
     ativo = django_filters.BooleanFilter(
         field_name="ativo",
         lookup_expr="exact",
@@ -39,6 +34,5 @@ class CargoEOLFilter(django_filters.FilterSet):
         fields = (
             "codigo",
             "nome",
-            "perfil",
             "ativo",
         )

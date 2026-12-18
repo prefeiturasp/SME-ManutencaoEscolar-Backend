@@ -107,7 +107,7 @@ def test_sem_usuarios_dre_nao_cria_notificacao(
     usuario_ue: Usuario, unidade_educacional_emef: Unidadeeducacional
 ) -> None:
     """Não cria nada quando a diretoria não tem usuários DRE."""
-    CargoEOL.objects.create(codigo="1", nome="x", perfil=PerfilAcesso.DRE)
+    CargoEOL.objects.create(codigo="1", nome="x")
 
     assert (
         service.notificar_envio_para_dre(
@@ -145,7 +145,7 @@ def test_analise_da_dre_notifica_os_usuarios_ue_da_unidade(
     usuario_dre: Usuario,
     usuario_ue: Usuario,
     unidade_educacional_emef: Unidadeeducacional,
-    cargo_perfil_diretor: CargoEOL,
+    cargo_diretor_eol: CargoEOL,
     metodo: str,
     trecho: str,
     complemento: str,
@@ -159,7 +159,7 @@ def test_analise_da_dre_notifica_os_usuarios_ue_da_unidade(
     HistoricoResponsavel.objects.create(
         responsavel=responsavel,
         unidade_educacional=unidade_educacional_emef,
-        cargo=cargo_perfil_diretor,
+        cargo=cargo_diretor_eol,
         ativo=True,
     )
 

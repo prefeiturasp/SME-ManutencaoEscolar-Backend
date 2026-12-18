@@ -116,7 +116,7 @@ class TestUnidadeEducacionalSerializer:
         self,
         unidade_educacional_emef,
         responsavel_unidade,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
         historico_responsavel,
     ):
         """Deve serializar o responsável atualmente vinculado à unidade."""
@@ -133,8 +133,8 @@ class TestUnidadeEducacionalSerializer:
         assert responsavel["telefone"] == responsavel_unidade.telefone
         assert responsavel["celular"] == responsavel_unidade.celular
 
-        assert responsavel["cargo"]["codigo"] == cargo_perfil_diretor.codigo
-        assert responsavel["cargo"]["nome"] == cargo_perfil_diretor.nome
+        assert responsavel["cargo"]["codigo"] == cargo_diretor_eol.codigo
+        assert responsavel["cargo"]["nome"] == cargo_diretor_eol.nome
 
         assert responsavel["ativo"] is True
 

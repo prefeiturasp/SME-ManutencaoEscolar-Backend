@@ -894,7 +894,7 @@ class TestSincronizarDiretores:
 
     def test_deve_falhar_quando_cargo_diretor_nao_existir(
         self,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
     ):
         """Deve falhar quando não houver cargo de diretor."""
         CargoEOL.objects.filter(nome="DIRETOR DE ESCOLA").delete()
@@ -907,7 +907,7 @@ class TestSincronizarDiretores:
 
     def test_deve_falhar_quando_existirem_dois_cargos_diretor(
         self,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
     ):
         """Deve falhar quando houver mais de um cargo de diretor."""
         CargoEOL.objects.create(
@@ -964,7 +964,7 @@ class TestSincronizarDiretores:
         self,
         usuario_ativo,
         unidade_educacional_emef,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
     ):
         """Deve reativar e atualizar o histórico existente."""
         responsavel = ResponsavelUnidade.objects.create(
@@ -980,7 +980,7 @@ class TestSincronizarDiretores:
         historico = HistoricoResponsavel.objects.create(
             responsavel=responsavel,
             unidade_educacional=unidade_educacional_emef,
-            cargo=cargo_perfil_diretor,
+            cargo=cargo_diretor_eol,
             ativo=False,
             criado_por=usuario_ativo,
             atualizado_por=usuario_ativo,
@@ -988,7 +988,7 @@ class TestSincronizarDiretores:
 
         registro = {
             "unidade_educacional": unidade_educacional_emef,
-            "cargo_diretor": cargo_perfil_diretor,
+            "cargo_diretor": cargo_diretor_eol,
         }
 
         resultado = Command()._salvar_historico(
@@ -1222,7 +1222,7 @@ class TestSincronizarDiretores:
         self,
         usuario_sincronizacao,
         unidade_educacional_emef,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
     ):
         """Deve atualizar histórico quando atualizado_por for None."""
         responsavel = ResponsavelUnidade.objects.create(
@@ -1234,14 +1234,14 @@ class TestSincronizarDiretores:
         historico = HistoricoResponsavel.objects.create(
             responsavel=responsavel,
             unidade_educacional=unidade_educacional_emef,
-            cargo=cargo_perfil_diretor,
+            cargo=cargo_diretor_eol,
             ativo=False,
             atualizado_por=None,
         )
 
         registro = {
             "unidade_educacional": unidade_educacional_emef,
-            "cargo_diretor": cargo_perfil_diretor,
+            "cargo_diretor": cargo_diretor_eol,
         }
 
         resultado = Command()._salvar_historico(
@@ -1261,7 +1261,7 @@ class TestSincronizarDiretores:
         self,
         usuario_sincronizacao,
         unidade_educacional_emef,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
     ):
         """Deve atualizar histórico quando for a sincronização."""
         responsavel = ResponsavelUnidade.objects.create(
@@ -1273,14 +1273,14 @@ class TestSincronizarDiretores:
         historico = HistoricoResponsavel.objects.create(
             responsavel=responsavel,
             unidade_educacional=unidade_educacional_emef,
-            cargo=cargo_perfil_diretor,
+            cargo=cargo_diretor_eol,
             ativo=False,
             atualizado_por=usuario_sincronizacao,
         )
 
         registro = {
             "unidade_educacional": unidade_educacional_emef,
-            "cargo_diretor": cargo_perfil_diretor,
+            "cargo_diretor": cargo_diretor_eol,
         }
 
         resultado = Command()._salvar_historico(
@@ -1301,7 +1301,7 @@ class TestSincronizarDiretores:
         usuario_sincronizacao,
         usuario_ativo,
         unidade_educacional_emef,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
     ):
         """Não deve sobrescrever histórico alterado por outro usuário."""
         responsavel = ResponsavelUnidade.objects.create(
@@ -1313,14 +1313,14 @@ class TestSincronizarDiretores:
         historico = HistoricoResponsavel.objects.create(
             responsavel=responsavel,
             unidade_educacional=unidade_educacional_emef,
-            cargo=cargo_perfil_diretor,
+            cargo=cargo_diretor_eol,
             ativo=False,
             atualizado_por=usuario_ativo,
         )
 
         registro = {
             "unidade_educacional": unidade_educacional_emef,
-            "cargo_diretor": cargo_perfil_diretor,
+            "cargo_diretor": cargo_diretor_eol,
         }
 
         resultado = Command()._salvar_historico(
@@ -1366,7 +1366,7 @@ class TestSincronizarDiretores:
         usuario_sincronizacao,
         configurar_api_eol,
         unidade_educacional_emef,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
     ):
         """Deve contabilizar criados, atualizados e ignorados."""
         responsavel_atualizado = ResponsavelUnidade.objects.create(
@@ -1390,7 +1390,7 @@ class TestSincronizarDiretores:
         historico_atualizado = HistoricoResponsavel.objects.create(
             responsavel=responsavel_atualizado,
             unidade_educacional=unidade_educacional_emef,
-            cargo=cargo_perfil_diretor,
+            cargo=cargo_diretor_eol,
             ativo=False,
             atualizado_por=usuario_sincronizacao,
         )
@@ -1398,7 +1398,7 @@ class TestSincronizarDiretores:
         historico_ignorado = HistoricoResponsavel.objects.create(
             responsavel=responsavel_ignorado,
             unidade_educacional=unidade_educacional_emef,
-            cargo=cargo_perfil_diretor,
+            cargo=cargo_diretor_eol,
             ativo=False,
             atualizado_por=usuario_ativo,
         )
@@ -1411,7 +1411,7 @@ class TestSincronizarDiretores:
                 "telefone": "99999999",
                 "esta_afastado": False,
                 "unidade_educacional": unidade_educacional_emef,
-                "cargo_diretor": cargo_perfil_diretor,
+                "cargo_diretor": cargo_diretor_eol,
             },
             {
                 "registro_funcional": "0000020",
@@ -1420,7 +1420,7 @@ class TestSincronizarDiretores:
                 "telefone": "88888888",
                 "esta_afastado": True,
                 "unidade_educacional": unidade_educacional_emef,
-                "cargo_diretor": cargo_perfil_diretor,
+                "cargo_diretor": cargo_diretor_eol,
             },
             {
                 "registro_funcional": "0000021",
@@ -1429,7 +1429,7 @@ class TestSincronizarDiretores:
                 "telefone": "77777777",
                 "esta_afastado": False,
                 "unidade_educacional": unidade_educacional_emef,
-                "cargo_diretor": cargo_perfil_diretor,
+                "cargo_diretor": cargo_diretor_eol,
             },
         ]
 

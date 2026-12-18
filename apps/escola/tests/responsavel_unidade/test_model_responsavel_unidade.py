@@ -113,7 +113,7 @@ class TestResponsavelUnidade:
         self,
         unidade_educacional_emef,
         unidade_educacional_cemei,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
     ):
         """Deve retornar somente os vínculos ativos."""
         responsavel = ResponsavelUnidade.objects.create(
@@ -124,14 +124,14 @@ class TestResponsavelUnidade:
         HistoricoResponsavel.objects.create(
             responsavel=responsavel,
             unidade_educacional=unidade_educacional_emef,
-            cargo=cargo_perfil_diretor,
+            cargo=cargo_diretor_eol,
             ativo=True,
         )
 
         HistoricoResponsavel.objects.create(
             responsavel=responsavel,
             unidade_educacional=unidade_educacional_cemei,
-            cargo=cargo_perfil_diretor,
+            cargo=cargo_diretor_eol,
             ativo=False,
         )
 

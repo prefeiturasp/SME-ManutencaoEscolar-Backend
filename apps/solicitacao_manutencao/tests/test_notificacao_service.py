@@ -536,7 +536,7 @@ def _vincular_a_unidade(usuario: Usuario, unidade: Unidadeeducacional) -> None:
 def solicitacao_aguardando_dre(
     unidade_educacional_emef: Unidadeeducacional,
     usuario_ue: Usuario,
-    cargo_perfil_diretor: CargoEOL,
+    cargo_diretor_eol: CargoEOL,
 ) -> SolicitacaoManutencao:
     """Cria uma solicitação da UE aguardando a análise da DRE.
 
@@ -1155,7 +1155,7 @@ def test_aprovacao_envia_e_mail_a_cada_usuario_gme_elegivel(
     solicitacao_aguardando_dre: SolicitacaoManutencao,
     gestor_dre: Usuario,
     usuario_gme: Usuario,
-    cargo_perfil_sme: CargoEOL,
+    cargo_sme_eol: CargoEOL,
     celery_sincrono: None,
     django_capture_on_commit_callbacks: Any,
 ) -> None:

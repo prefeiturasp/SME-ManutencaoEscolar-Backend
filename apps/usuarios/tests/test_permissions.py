@@ -134,17 +134,9 @@ class TestUsuarioFuncionalidades:
         assert not usuario.tem_acesso(Funcionalidade.CADASTROS)
         assert usuario.tem_acesso(Funcionalidade.RELATORIOS)
 
-    def test_usuario_sem_cargo_nao_tem_funcionalidades(self):
+    def test_usuario_sem_historico_nao_tem_funcionalidades(self):
         """Verifica usuario sem cargo nao tem funcionalidades."""
         usuario = Usuario.objects.create(username="sem-cargo", nome="Sem")
-        assert usuario.perfil is None
-        assert usuario.funcionalidades == []
-
-    def test_cargo_sem_perfil_nao_tem_funcionalidades(self):
-        usuario = Usuario.objects.create(
-            username="cargo-sem-perfil",
-            nome="Sem",
-        )
         assert usuario.perfil is None
         assert usuario.funcionalidades == []
 

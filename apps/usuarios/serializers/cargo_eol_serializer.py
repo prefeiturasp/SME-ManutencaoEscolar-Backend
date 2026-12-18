@@ -8,8 +8,7 @@ from apps.usuarios.models import CargoEOL
 class CargoEOLSerializer(serializers.ModelSerializer):
     """Serializa os dados dos cargos EOL para resposta da API.
 
-    Inclui a identificação, o código e o nome do cargo, além do perfil
-    de acesso associado e da situação de atividade do cargo.
+    Inclui a identificação, o código, o nome e a situação de atividade.
     """
 
     class Meta:
@@ -18,6 +17,5 @@ class CargoEOLSerializer(serializers.ModelSerializer):
             "id",
             "codigo",
             "nome",
-            "perfil",
             "ativo",
         )

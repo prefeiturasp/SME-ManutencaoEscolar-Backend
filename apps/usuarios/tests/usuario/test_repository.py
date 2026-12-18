@@ -382,8 +382,8 @@ class TestUsuarioRepository:
 
     def test_listar_ids_usuarios_gme_sme_nao_exige_email(
         self,
-        cargo_perfil_sme: CargoEOL,
-        cargo_perfil_diretor: CargoEOL,
+        cargo_sme_eol: CargoEOL,
+        cargo_diretor_eol: CargoEOL,
     ) -> None:
         """Lista os IDs dos usuários GME/SME ativos, com ou sem e-mail."""
         sem_email = _criar_usuario_sme(username="3100001", email="")
@@ -400,8 +400,8 @@ class TestUsuarioRepository:
 
     def test_listar_usuarios_gme_sme_retorna_apenas_ativos_com_email(
         self,
-        cargo_perfil_sme: CargoEOL,
-        cargo_perfil_diretor: CargoEOL,
+        cargo_sme_eol: CargoEOL,
+        cargo_diretor_eol: CargoEOL,
     ) -> None:
         """Lista usuários GME/SME ativos e com e-mail, ordenados por nome."""
         cenarios: list[tuple[str, dict[str, object]]] = [
