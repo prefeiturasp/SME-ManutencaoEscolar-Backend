@@ -9,7 +9,7 @@ from apps.usuarios.constants import (
     Funcionalidade,
     PerfilAcesso,
 )
-from apps.usuarios.models import CargoEOL, HistoricoAcessoUsuario, Usuario
+from apps.usuarios.models import HistoricoAcessoUsuario, Usuario
 from apps.usuarios.permissions import PermissaoCadastros
 
 pytestmark = pytest.mark.django_db
@@ -122,12 +122,10 @@ class TestUsuarioFuncionalidades:
         assert usuario_ativo.tem_acesso(Funcionalidade.SOLICITACAO_MANUTENCAO)
 
     def test_usuario_ue_nao_tem_acesso_a_cadastros(
-        self, cargo_perfil_diretor, unidade_educacional_emef
+        self, unidade_educacional_emef
     ):
         """Verifica usuario ue nao tem acesso a cadastros."""
-        usuario = Usuario.objects.create(
-            username="ue", nome="UE", cargo=cargo_perfil_diretor
-        )
+        usuario = Usuario.objects.create(username="ue", nome="UE")
         HistoricoAcessoUsuario.objects.create(
             usuario=usuario,
             perfil=PerfilAcesso.UE,
@@ -143,10 +141,9 @@ class TestUsuarioFuncionalidades:
         assert usuario.funcionalidades == []
 
     def test_cargo_sem_perfil_nao_tem_funcionalidades(self):
-        """Verifica cargo sem perfil nao tem funcionalidades."""
-        cargo = CargoEOL.objects.create(codigo="0001", nome="Sem perfil")
         usuario = Usuario.objects.create(
-            username="cargo-sem-perfil", nome="Sem", cargo=cargo
+            username="cargo-sem-perfil",
+            nome="Sem",
         )
         assert usuario.perfil is None
         assert usuario.funcionalidades == []

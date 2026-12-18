@@ -9,7 +9,6 @@ from django.db import models
 from apps.escola.models.diretoria_regional import DiretoriaRegional
 from apps.escola.models.unidade_educacional import Unidadeeducacional
 from apps.usuarios.constants import FUNCIONALIDADES_POR_PERFIL
-from apps.usuarios.models.cargo_eol import CargoEOL
 from apps.usuarios.models.historico_acesso_usuario import (
     HistoricoAcessoUsuario,
 )
@@ -35,13 +34,6 @@ class Usuario(AbstractUser):
         null=True,
         unique=True,
         validators=[MinLengthValidator(11)],
-    )
-    cargo = models.ForeignKey(
-        CargoEOL,
-        on_delete=models.PROTECT,
-        related_name="usuarios",
-        null=True,
-        blank=True,
     )
 
     class Meta:

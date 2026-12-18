@@ -76,18 +76,9 @@ def api_cliente_perfil(
     """
 
     def _criar(perfil: str | None) -> APIClient:
-        cargo = None
-        if perfil is not None:
-            cargo = CargoEOL.objects.create(
-                codigo=f"perfil-{perfil}",
-                nome=f"Cargo {perfil}",
-                perfil=perfil,
-            )
-
         usuario = Usuario.objects.create(
             username=f"usuario-{perfil}",
             nome=f"Usuário {perfil}",
-            cargo=cargo,
             is_active=True,
         )
 
@@ -134,7 +125,7 @@ def cargo_perfil_sme() -> CargoEOL:
 
 
 @pytest.fixture
-def usuario_ativo(cargo_perfil_sme: CargoEOL) -> Usuario:
+def usuario_ativo() -> Usuario:
     """Fixture de usuário ativo, com perfil GME/SME."""
     usuario = Usuario.objects.create(
         username="9876543219",
@@ -142,7 +133,6 @@ def usuario_ativo(cargo_perfil_sme: CargoEOL) -> Usuario:
         registro_funcional=None,
         cpf="9876543219",
         email="joao@email.com",
-        cargo=cargo_perfil_sme,
         is_active=True,
     )
 
@@ -156,7 +146,6 @@ def usuario_ativo(cargo_perfil_sme: CargoEOL) -> Usuario:
 
 @pytest.fixture
 def usuario_ue(
-    cargo_perfil_diretor: CargoEOL,
     unidade_educacional_emef: Unidadeeducacional,
 ) -> Usuario:
     """Fixture de usuário ativo com perfil de Unidade Educacional (UE)."""
@@ -166,7 +155,6 @@ def usuario_ue(
         registro_funcional=None,
         cpf="11122233344",
         email="maria@email.com",
-        cargo=cargo_perfil_diretor,
         is_active=True,
     )
 
@@ -189,7 +177,6 @@ def api_cliente_ue(usuario_ue: Usuario) -> APIClient:
 
 @pytest.fixture
 def usuario_inativo(
-    cargo_perfil_diretor: CargoEOL,
     unidade_educacional_emef: Unidadeeducacional,
 ) -> Usuario:
     """Fixture de usuário inativo."""
@@ -199,7 +186,6 @@ def usuario_inativo(
         registro_funcional=None,
         cpf="9876543211",
         email="joao@email.com",
-        cargo=cargo_perfil_diretor,
         is_active=False,
     )
 
@@ -215,7 +201,6 @@ def usuario_inativo(
 @pytest.fixture
 def usuario_ativo_dict(usuario_ativo: Usuario) -> dict[str, object]:
     """Retorna os dados esperados para a serialização do usuário ativo."""
-    assert usuario_ativo.cargo is not None
     return {
         "id": usuario_ativo.id,
         "uuid": usuario_ativo.uuid,
@@ -225,7 +210,6 @@ def usuario_ativo_dict(usuario_ativo: Usuario) -> dict[str, object]:
         "cpf": usuario_ativo.cpf,
         "username": usuario_ativo.username,
         "perfil_acesso": {
-            "cargo": usuario_ativo.cargo.nome,
             "perfil": {
                 "codigo": usuario_ativo.perfil,
                 "descricao": (
@@ -240,14 +224,13 @@ def usuario_ativo_dict(usuario_ativo: Usuario) -> dict[str, object]:
 
 
 @pytest.fixture
-def usuario_sincronizacao(cargo_perfil_sme: CargoEOL) -> Usuario:
+def usuario_sincronizacao() -> Usuario:
     """Configura o usuário global como responsável pela sincronização."""
     usuario = Usuario.objects.create(
         username="sincronizacao_eol",
         nome="Sincronizador Dados do EOL",
         registro_funcional=None,
         cpf=None,
-        cargo=cargo_perfil_sme,
         is_active=False,
     )
 

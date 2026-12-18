@@ -55,7 +55,7 @@ from apps.solicitacao_manutencao.services.ue_services import (
     SolicitacaoManutencaoUeService,
 )
 from apps.usuarios.constants import PerfilAcesso
-from apps.usuarios.models import CargoEOL, HistoricoAcessoUsuario, Usuario
+from apps.usuarios.models import HistoricoAcessoUsuario, Usuario
 
 pytestmark = pytest.mark.django_db
 
@@ -111,15 +111,9 @@ def test_lista_e_detalha_solicitacoes_para_usuario_dre(
     usuario_ativo: Usuario,
 ) -> None:
     """Usa o repositório da DRE para usuários com perfil DRE."""
-    cargo_dre = CargoEOL.objects.create(
-        codigo="7780",
-        nome="Diretor regional",
-        perfil=PerfilAcesso.DRE,
-    )
     usuario_dre = Usuario.objects.create(
         username="usuario-dre-service",
         nome="Usuário DRE",
-        cargo=cargo_dre,
     )
     HistoricoAcessoUsuario.objects.create(
         usuario=usuario_dre,
@@ -900,7 +894,6 @@ def _outro_usuario_dre(usuario_dre: Usuario) -> Usuario:
     usuario = Usuario.objects.create(
         username="outro-usuario-dre",
         nome="Outro Gestor DRE",
-        cargo=usuario_dre.cargo,
         is_active=True,
     )
     acesso = usuario_dre.historicos_acesso.filter(
@@ -1073,7 +1066,6 @@ def test_dre_edicao_rejeita_usuario_de_outra_dre(
     usuario_outra_dre = Usuario.objects.create(
         username="usuario-outra-dre",
         nome="Gestor Outra DRE",
-        cargo=usuario_dre.cargo,
         is_active=True,
     )
     HistoricoAcessoUsuario.objects.create(

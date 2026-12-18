@@ -37,10 +37,6 @@ class PerfilAcessoSerializer(serializers.Serializer):
     Usuários sem cargo vinculado possuem o perfil de acesso vazio.
     """
 
-    cargo = serializers.CharField(
-        required=False,
-        help_text="Nome do cargo do usuário. Ausente quando não há cargo.",
-    )
     perfil = PerfilSerializer(required=False)
 
 

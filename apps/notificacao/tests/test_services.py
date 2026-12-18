@@ -59,12 +59,9 @@ def test_notifica_cada_usuario_dre_da_diretoria(
     outra_dre: DiretoriaRegional,
 ) -> None:
     """Notifica só usuários DRE ativos da diretoria, mesmo sem e-mail."""
-    cargo = usuario_dre.cargo
-    assert cargo is not None
     outro_usuario = Usuario.objects.create(
         username="9990001",
         nome="Outra",
-        cargo=cargo,
     )
 
     HistoricoAcessoUsuario.objects.create(
@@ -76,7 +73,6 @@ def test_notifica_cada_usuario_dre_da_diretoria(
     usuario_inativo = Usuario.objects.create(
         username="9990002",
         nome="Inativo",
-        cargo=cargo,
         is_active=False,
     )
 
@@ -200,13 +196,9 @@ def test_analise_da_dre_sem_usuarios_ue_nao_cria_notificacao(
 
 def test_envio_para_gme_notifica_os_usuarios_sme_ativos(
     usuario_dre: Usuario,
-    cargo_perfil_sme: CargoEOL,
-    cargo_perfil_diretor: CargoEOL,
 ) -> None:
     """Notifica todo usuário GME/SME ativo, mesmo sem e-mail."""
-    gme = Usuario.objects.create(
-        username="5550001", nome="Carla GME", cargo=cargo_perfil_sme
-    )
+    gme = Usuario.objects.create(username="5550001", nome="Carla GME")
     HistoricoAcessoUsuario.objects.create(
         usuario=gme,
         perfil=PerfilAcesso.SME,
@@ -214,12 +206,9 @@ def test_envio_para_gme_notifica_os_usuarios_sme_ativos(
     Usuario.objects.create(
         username="5550002",
         nome="Inativo",
-        cargo=cargo_perfil_sme,
         is_active=False,
     )
-    Usuario.objects.create(
-        username="5550003", nome="Diretor", cargo=cargo_perfil_diretor
-    )
+    Usuario.objects.create(username="5550003", nome="Diretor")
     dados = {
         "solicitacao_uuid": SOLICITACAO_UUID,
         "codigo": "0000007",
