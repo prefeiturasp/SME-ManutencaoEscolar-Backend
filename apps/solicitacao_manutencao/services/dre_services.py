@@ -225,6 +225,7 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
         )
         return resultado
 
+    @transaction.atomic
     def reprovar_pela_sme(
         self,
         solicitacao: dict[str, Any],
@@ -233,7 +234,9 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
     ) -> dict[str, Any]:
         """Reprova pela GME/SME uma solicitação.
 
-        Atende solicitações de origem UE e DRE.
+        Atende solicitações de origem UE e DRE. Após a confirmação da
+        transação, notifica por e-mail os usuários UE da unidade da
+        solicitação e os usuários DRE da diretoria regional.
 
         Args:
             solicitacao: Solicitação a ser reprovada.
@@ -244,9 +247,15 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
             Dicionário com os dados da análise registrada (`analise`) e a
             mensagem de confirmação da reprovação (`mensagem`).
         """
-        return reprovar_pela_gme_sme(
+        resultado = reprovar_pela_gme_sme(
             solicitacao, dados, usuario, self.sme_repository
         )
+        transaction.on_commit(
+            lambda: self.notificacao_service.notificar_reprovacao_gme_sme(
+                solicitacao["id"], resultado["analise"], usuario
+            )
+        )
+        return resultado
 
     def solicitar_revisao_pela_sme(
         self,
