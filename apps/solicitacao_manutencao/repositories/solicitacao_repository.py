@@ -102,8 +102,8 @@ class SolicitacaoManutencaoBaseRepository:
 
         Returns:
             Dicionário com nome e username do usuário responsável pela
-            análise e as observações. Os valores são ``None`` quando não
-            houver análise registrada.
+            análise e as observações da análise. Os valores são ``None``
+            quando não houver análise registrada.
         """
         analise = (
             HistoricoAnaliseSolicitacao.objects.filter(
@@ -117,12 +117,12 @@ class SolicitacaoManutencaoBaseRepository:
             return {
                 "nome_usuario": None,
                 "username": None,
-                "observacoes": None,
+                "observacoes_ultima_analise": None,
             }
         return {
             "nome_usuario": analise["usuario__nome"],
             "username": analise["usuario__username"],
-            "observacoes": analise["observacoes"],
+            "observacoes_ultima_analise": analise["observacoes"],
         }
 
     def criar_historico_analise(

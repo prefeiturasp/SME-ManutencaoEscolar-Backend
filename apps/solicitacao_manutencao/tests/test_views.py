@@ -829,7 +829,39 @@ def test_ue_recebe_dados_da_ultima_analise_no_detalhe(
     dados = resposta.json()
     assert dados["nome_usuario"] == usuario_ativo.nome
     assert dados["username"] == usuario_ativo.username
-    assert dados["observacoes"] == "Serviço precisa de revisão."
+    assert dados["observacoes_ultima_analise"] == "Serviço precisa de revisão."
+
+
+def test_ue_recebe_mensagem_da_dre_quando_solicitacao_reprovada(
+    api_cliente_ue: APIClient,
+    unidade_educacional_emef: Any,
+    usuario_ue: Usuario,
+    usuario_ativo: Usuario,
+    historico_responsavel: HistoricoResponsavel,
+) -> None:
+    """Exibe as observações da DRE no detalhe de solicitação reprovada."""
+    usuario_ue.username = historico_responsavel.responsavel.registro_funcional
+    usuario_ue.save(update_fields=["username"])
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="0000011",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        criado_por=usuario_ue,
+        situacao=SituacaoSolicitacao.REPROVADA_DRE,
+    )
+    HistoricoAnaliseSolicitacao.objects.create(
+        solicitacao_manutencao=solicitacao,
+        usuario=usuario_ativo,
+        decisao=SituacaoSolicitacao.REPROVADA_DRE,
+        observacoes="Serviço não procede.",
+    )
+
+    resposta = api_cliente_ue.get(URL_SOLICITACAO.format(solicitacao.uuid))
+
+    assert resposta.status_code == status.HTTP_200_OK
+    assert (
+        resposta.json()["observacoes_ultima_analise"] == "Serviço não procede."
+    )
 
 
 def test_ue_nao_pode_consultar_solicitacao_fora_do_escopo(

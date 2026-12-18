@@ -56,9 +56,9 @@ class SolicitacaoManutencaoUeRepository(SolicitacaoManutencaoBaseRepository):
     ) -> dict[str, Any] | None:
         """Busca os detalhes de uma solicitação visível à UE.
 
-        Quando a solicitação está em revisão pela UE, inclui os dados da
-        análise mais recente (``nome_usuario``, ``username`` e
-        ``observacoes``).
+        Quando a solicitação está em revisão pela UE ou reprovada pela DRE,
+        inclui os dados da análise mais recente (``nome_usuario``,
+        ``username`` e ``observacoes``).
 
         Args:
             usuario: Usuário responsável pela solicitação.
@@ -68,10 +68,13 @@ class SolicitacaoManutencaoUeRepository(SolicitacaoManutencaoBaseRepository):
             Dicionário com os detalhes ou ``None`` se não for encontrada.
         """
         solicitacao = super().get_detalhes_solicitacao(usuario, uuid)
+        situacoes_com_analise_visivel = {
+            SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
+            SituacaoSolicitacao.REPROVADA_DRE,
+        }
         if (
             solicitacao is not None
-            and solicitacao["situacao"]
-            == SituacaoSolicitacao.NECESSIDADE_REVISAO_UE
+            and solicitacao["situacao"] in situacoes_com_analise_visivel
         ):
             solicitacao.update(self.obter_ultima_analise(solicitacao["id"]))
         return solicitacao
