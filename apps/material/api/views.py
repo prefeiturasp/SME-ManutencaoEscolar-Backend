@@ -1,7 +1,46 @@
 """Views da API do domínio Material."""
 
-from rest_framework import viewsets
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import NotAuthenticated
+from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.request import Request
+from rest_framework.response import Response
+
+from apps.core.pagination import PaginacaoPadrao
+from apps.material.models import Material
+from apps.material.serializers import (
+    ImportarMaterialSerializer,
+    MaterialConsultaSerializer,
+)
+from apps.usuarios.models import Usuario
+from apps.usuarios.permissions import PermissaoCadastros
 
 
 class MaterialViewSet(viewsets.GenericViewSet):
     """Disponibiliza consulta e importação de materiais."""
+
+    permission_classes = [PermissaoCadastros]
+    pagination_class = PaginacaoPadrao
+    serializer_class = MaterialConsultaSerializer
+    queryset = Material.objects.all()
+    http_method_names = ["get", "options"]
+
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="importar",
+        parser_classes=[MultiPartParser, FormParser],
+    )
+    def importar(self, request: Request) -> Response:
+        """Importa uma planilha e persiste grupos, materiais e preços."""
+        serializer = ImportarMaterialSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(status=status.HTTP_200_OK)
+
+    def _obter_usuario(self) -> Usuario:
+        """Retorna o usuário autenticado responsável pela importação."""
+        usuario = self.request.user
+        if not isinstance(usuario, Usuario):
+            raise NotAuthenticated("Usuário não identificado.")
+        return usuario
