@@ -89,6 +89,7 @@ APPS_PROJETO = [
     "apps.equipe",
     "apps.solicitacao_manutencao",
     "apps.notificacao",
+    "apps.material",
 ]
 
 # ==========================================
