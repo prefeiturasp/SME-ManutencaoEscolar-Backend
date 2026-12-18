@@ -251,6 +251,7 @@ SPECTACULAR_SETTINGS = {
         "tagsSorter": "alpha",
         "operationsSorter": "alpha",
     },
+    "COMPONENT_SPLIT_REQUEST": True,
 }
 
 # Internationalization

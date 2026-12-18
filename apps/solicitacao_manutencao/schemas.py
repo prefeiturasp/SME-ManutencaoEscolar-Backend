@@ -77,7 +77,9 @@ class SolicitacaoManutencaoDetalheUeRespostaSerializer(
 
     nome_usuario = serializers.CharField(required=False, allow_null=True)
     username = serializers.CharField(required=False, allow_null=True)
-    observacoes = serializers.CharField(required=False, allow_null=True)
+    observacoes_ultima_analise = serializers.CharField(
+        required=False, allow_null=True
+    )
 
 
 _SOLICITACAO_DETALHE_RESPONSE = PolymorphicProxySerializer(
