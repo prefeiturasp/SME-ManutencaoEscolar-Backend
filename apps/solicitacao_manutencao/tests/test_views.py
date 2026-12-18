@@ -640,11 +640,19 @@ def test_lista_retorna_rotulo_do_solicitante(
     ]
 
 
+@pytest.mark.parametrize(
+    "situacao",
+    [
+        SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE,
+        SituacaoSolicitacao.REPROVADA_GME_SME,
+    ],
+)
 def test_busca_solicitacao_por_uuid(
     api_cliente_perfil,
     unidade_educacional_emef: Any,
     usuario_ue: Usuario,
     historico_responsavel: HistoricoResponsavel,
+    situacao: SituacaoSolicitacao,
 ) -> None:
     """Retorna os dados completos da solicitação pelo UUID."""
     usuario_ue.username = historico_responsavel.responsavel.registro_funcional
@@ -664,8 +672,14 @@ def test_busca_solicitacao_por_uuid(
         tipo_atendimento="urgente",
         informacoes_adicionais="Reparo prioritário.",
         unidade_educacional=unidade_educacional_emef,
-        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
+        situacao=situacao,
         criado_por=usuario_ue,
+    )
+    HistoricoAnaliseSolicitacao.objects.create(
+        solicitacao_manutencao=solicitacao,
+        usuario=usuario_dre,
+        decisao=situacao,
+        observacoes="Análise mais recente da DRE.",
     )
 
     resposta = cliente.get(URL_SOLICITACAO.format(solicitacao.uuid))
@@ -719,7 +733,7 @@ def test_busca_solicitacao_por_uuid(
         },
         "diretoria_regional": None,
         "servidor_responsavel_ue": None,
-        "situacao": "aguardando_analise_dre",
+        "situacao": situacao.value,
         "data_envio": None,
         "fase": "solicitacao",
         "servicos": [],
@@ -728,6 +742,9 @@ def test_busca_solicitacao_por_uuid(
         "criado_por_perfil": usuario_ue.perfil,
         "atualizado_por_nome": None,
         "atualizado_por_username": None,
+        "nome_usuario": usuario_dre.nome,
+        "username": usuario_dre.username,
+        "observacoes_ultima_analise": "Análise mais recente da DRE.",
         "criado_em": DateTimeField().to_representation(solicitacao.criado_em),
         "atualizado_em": DateTimeField().to_representation(
             solicitacao.atualizado_em

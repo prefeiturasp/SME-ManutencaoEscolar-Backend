@@ -24,6 +24,9 @@ from apps.solicitacao_manutencao.serializers.dre_serializer import (
     HistoricoRevisaoSolicitacaoSerializer,
     SolicitacaoManutencaoDetalheDreSmeSerializer,
 )
+from apps.solicitacao_manutencao.serializers.ue_serializer import (
+    SolicitacaoManutencaoDetalheUeSerializer,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -225,7 +228,7 @@ def test_revisao_dre_rejeita_decisao_diferente_de_revisao() -> None:
 def test_analise_dre_exige_decisao() -> None:
     """Rejeita uma análise da DRE sem decisão."""
     serializer = HistoricoAprovacaoSolicitacaoSerializer(
-        data={"observacoes": "Teste"}
+        data={"observacoes_ultima_analise": "Teste"}
     )
 
     assert not serializer.is_valid()
@@ -251,3 +254,27 @@ def test_detalhe_dre_sme_serializa_instancia_do_modelo(
         "uuid": str(responsavel_unidade.uuid),
         "nome": responsavel_unidade.nome,
     }
+
+
+def test_detalhe_ue_serializa_usuario_e_observacoes_nulos(
+    unidade_educacional_emef: Unidadeeducacional,
+) -> None:
+    """Serializa como nulos os dados opcionais da última análise."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="0000202",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+    )
+
+    dados = SolicitacaoManutencaoDetalheUeSerializer(
+        {
+            **solicitacao.__dict__,
+            "nome_usuario": None,
+            "username": None,
+            "observacoes_ultima_analise": None,
+        }
+    ).data
+
+    assert dados["nome_usuario"] is None
+    assert dados["username"] is None
+    assert dados["observacoes_ultima_analise"] is None

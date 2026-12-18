@@ -496,7 +496,9 @@ SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
             "inclui os dados da análise mais recente: `nome_usuario`, "
             "`username` e `observacoes_ultima_analise`. Nos demais casos, "
             "esses campos "
-            "não são retornados. Para o perfil UE, `unidade_educacional` "
+            "não são retornados. Para o perfil DRE, inclui "
+            "`observacoes_ultima_analise` quando houver análise. Para o "
+            "perfil UE, `unidade_educacional` "
             "não inclui `id`, `status` e `responsaveis`."
         ),
         operation_id="buscarSolicitacaoManutencao",
