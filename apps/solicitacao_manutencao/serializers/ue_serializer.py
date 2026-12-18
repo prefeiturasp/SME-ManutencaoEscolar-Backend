@@ -27,19 +27,3 @@ class SolicitacaoManutencaoDetalheUeSerializer(
     """Serializa os detalhes de uma solicitação para o perfil UE."""
 
     serializer_unidade_educacional = UnidadeEducacionalResumoSerializer
-    nome_usuario = serializers.CharField(read_only=True)
-    username = serializers.CharField(read_only=True)
-    observacoes_ultima_analise = serializers.CharField(
-        read_only=True, required=False, allow_null=True, allow_blank=True
-    )
-
-    class Meta:
-        """Inclui os dados da análise mais recente."""
-
-        model = SolicitacaoManutencaoDetalheSerializer.Meta.model
-        fields = (
-            *SolicitacaoManutencaoDetalheSerializer.Meta.fields,
-            "nome_usuario",
-            "username",
-            "observacoes_ultima_analise",
-        )
