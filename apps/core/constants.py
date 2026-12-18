@@ -15,7 +15,7 @@ EOL_SERVICE_NAME = "sme-api-eol"
 TIMEOUT_DEFAULT = 30
 
 EXTENSOES_IMAGENS = ["jpg", "jpeg", "png", "webp"]
-EXTENSOES_DOCUMENTOS = ["pdf"]
+EXTENSOES_DOCUMENTOS = ["pdf", "xlsx"]
 
 TAMANHO_MAXIMO_ARQUIVO = 2 * 1024 * 1024
 
