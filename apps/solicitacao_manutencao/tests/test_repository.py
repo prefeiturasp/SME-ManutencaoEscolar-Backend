@@ -108,7 +108,6 @@ def test_lista_solicitacoes_somente_da_unidade_do_usuario_ue(
         cargo=CargoEOL.objects.create(
             codigo="cargo-ue-adicional",
             nome="Assistente de Direção",
-            perfil=PerfilAcesso.UE,
         ),
         ativo=True,
     )
