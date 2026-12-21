@@ -257,6 +257,7 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
         )
         return resultado
 
+    @transaction.atomic
     def solicitar_revisao_pela_sme(
         self,
         solicitacao: dict[str, Any],
@@ -264,6 +265,9 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
         usuario: Usuario,
     ) -> dict[str, Any]:
         """Solicita revisão de uma solicitação pela GME/SME.
+
+        Após a confirmação da transação, notifica por e-mail os usuários DRE
+        da diretoria regional da solicitação.
 
         Args:
             solicitacao: Solicitação a ser revisada.
@@ -273,9 +277,15 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
         Returns:
             Dados da análise registrada e mensagem de confirmação.
         """
-        return solicitar_revisao_pela_gme_sme(
+        resultado = solicitar_revisao_pela_gme_sme(
             solicitacao, dados, usuario, self.sme_repository
         )
+        transaction.on_commit(
+            lambda: self.notificacao_service.notificar_revisao_gme_sme(
+                solicitacao["id"], resultado["analise"], usuario
+            )
+        )
+        return resultado
 
     @staticmethod
     def _definir_situacao(

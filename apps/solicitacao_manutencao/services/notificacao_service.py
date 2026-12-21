@@ -231,6 +231,38 @@ class NotificacaoSolicitacaoService:
             incluir_dre=True,
         )
 
+    def notificar_revisao_gme_sme(
+        self,
+        solicitacao_id: int,
+        analise: dict[str, Any],
+        revisor: Usuario,
+    ) -> None:
+        """Avisa a DRE que a GME/SME pediu a revisão da solicitação.
+
+        O e-mail é enviado a todos os usuários DRE da diretoria regional da
+        solicitação. Sem destinatários com e-mail, apenas registra um aviso.
+        Uma falha no envio é registrada e não interrompe o fluxo de quem
+        solicitou a revisão.
+
+        Args:
+            solicitacao_id: Identificador da solicitação a ser revisada.
+            analise: Dados da análise registrada pela GME/SME.
+            revisor: Usuário GME/SME que solicitou a revisão.
+        """
+        self._notificar_analise_dre(
+            solicitacao_id,
+            analise,
+            revisor,
+            template=self.template_revisao_dre,
+            assunto=(
+                "Solicitação de manutenção escolar nº {codigo} "
+                "com necessidade de REVISÃO"
+            ),
+            descricao="revisão pela GME/SME",
+            incluir_dre=True,
+            incluir_ue=False,
+        )
+
     def _publicar_analise_dre(
         self,
         evento: EventoWebhook,
@@ -279,13 +311,15 @@ class NotificacaoSolicitacaoService:
         assunto: str,
         descricao: str,
         incluir_dre: bool = False,
+        incluir_ue: bool = True,
     ) -> None:
         """Envia aos usuários o e-mail sobre a análise feita da solicitação.
 
         Cada usuário UE vinculado à unidade da solicitação e com e-mail
-        cadastrado recebe uma mensagem própria, assim como os usuários DRE
-        quando `incluir_dre` é verdadeiro. Uma falha no envio para um
-        usuário é registrada e não impede o envio aos demais.
+        cadastrado recebe uma mensagem própria (quando `incluir_ue` é
+        verdadeiro), assim como os usuários DRE quando `incluir_dre` é
+        verdadeiro. Uma falha no envio para um usuário é registrada e não
+        impede o envio aos demais.
 
         Args:
             solicitacao_id: Identificador da solicitação analisada.
@@ -295,13 +329,14 @@ class NotificacaoSolicitacaoService:
             assunto: Assunto do e-mail com o marcador `{codigo}`.
             descricao: Descrição da análise usada nos registros de log.
             incluir_dre: Indica se os usuários DRE também são notificados.
+            incluir_ue: Indica se os usuários UE são notificados.
         """
         try:
             dados = self.solicitacao_repository.obter_dados_notificacao(
                 solicitacao_id
             )
             usuarios = (
-                self._listar_destinatarios(dados, incluir_dre)
+                self._listar_destinatarios(dados, incluir_dre, incluir_ue)
                 if dados is not None
                 else []
             )
@@ -358,13 +393,14 @@ class NotificacaoSolicitacaoService:
                 )
 
     def _listar_destinatarios(
-        self, dados: dict[str, Any], incluir_dre: bool
+        self, dados: dict[str, Any], incluir_dre: bool, incluir_ue: bool
     ) -> list[dict[str, Any]]:
         """Lista os destinatários da notificação da análise da solicitação.
 
         Args:
             dados: Dados da solicitação usados nas notificações.
-            incluir_dre: Indica se os usuários DRE também são notificados.
+            incluir_dre: Indica se os usuários DRE são notificados.
+            incluir_ue: Indica se os usuários UE são notificados.
 
         Returns:
             Destinatários com `nome`, `email` e `rf`: os usuários UE da
@@ -372,7 +408,7 @@ class NotificacaoSolicitacaoService:
             diretoria regional.
         """
         destinatarios: list[dict[str, Any]] = []
-        if dados["unidade_educacional_id"] is not None:
+        if incluir_ue and dados["unidade_educacional_id"] is not None:
             destinatarios.extend(
                 {"nome": u["nome"], "email": u["email"], "rf": u["username"]}
                 for u in self.usuario_repository.listar_usuarios_ue(
