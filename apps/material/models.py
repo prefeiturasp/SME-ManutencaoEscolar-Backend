@@ -1,16 +1,24 @@
 """Modelos do domínio de materiais e seus preços por período."""
 
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.validators import RegexValidator
 from django.db import models
 
 from apps.core.models.mixins import BaseModel
-from apps.material.constants import ANO_MAXIMO, ANO_MINIMO
+from apps.material.constants import Semestre
 
 
-class Material(BaseModel):
+class Codigo(BaseModel):
+    """Modelo abstrato que compartilha o campo código."""
+
+    codigo = models.CharField(max_length=10)
+
+    class Meta:
+        abstract = True
+
+
+class Material(Codigo):
     """Representa a identificação de um material, sem seu preço."""
 
-    codigo = models.CharField(max_length=30)
     nome = models.CharField(max_length=500)
     unidade_medida = models.CharField(max_length=30)
 
@@ -37,10 +45,9 @@ class Material(BaseModel):
         return f"{self.codigo} - {self.nome}"
 
 
-class Grupo(BaseModel):
+class Grupo(Codigo):
     """Representa um grupo de materiais da planilha de insumos."""
 
-    codigo = models.CharField(max_length=30)
     nome = models.CharField(max_length=255)
 
     class Meta:
@@ -75,14 +82,18 @@ class PrecoMaterial(BaseModel):
         on_delete=models.PROTECT,
         related_name="precos_materiais",
     )
-    preco = models.DecimalField(max_digits=20, decimal_places=2)
-    ano = models.PositiveSmallIntegerField(
+    preco = models.DecimalField(max_digits=10, decimal_places=2)
+    ano = models.PositiveIntegerField(
         validators=[
-            MinValueValidator(ANO_MINIMO),
-            MaxValueValidator(ANO_MAXIMO),
+            RegexValidator(
+                regex=r"^\d{4}$",
+                message="O ano deve possuir exatamente quatro dígitos.",
+            ),
         ]
     )
-    semestre = models.PositiveSmallIntegerField()
+    semestre = models.PositiveSmallIntegerField(
+        choices=Semestre.choices,
+    )
 
     class Meta:
         """Configurações do modelo PrecoMaterial."""
@@ -92,17 +103,13 @@ class PrecoMaterial(BaseModel):
         ordering = ["-ano", "-semestre", "material__codigo"]
         constraints = [
             models.UniqueConstraint(
-                fields=["material", "ano", "semestre"],
+                fields=["material", "grupo", "ano", "semestre"],
                 condition=models.Q(deletado_em__isnull=True),
-                name="preco_material_periodo_unico",
+                name="preco_material_grupo_periodo_unico",
             ),
             models.CheckConstraint(
-                condition=models.Q(semestre__in=[1, 2]),
+                condition=models.Q(semestre__in=Semestre.values),
                 name="preco_material_semestre_valido",
-            ),
-            models.CheckConstraint(
-                condition=models.Q(ano__gte=ANO_MINIMO, ano__lte=ANO_MAXIMO),
-                name="preco_material_ano_quatro_digitos",
             ),
         ]
         indexes = [
@@ -113,5 +120,9 @@ class PrecoMaterial(BaseModel):
         ]
 
     def __str__(self) -> str:
-        """Retorna a identificação do preço por período."""
-        return f"{self.material.codigo} - {self.ano}/{self.semestre}º semestre"
+        """Retorna o material, o período de referência e o valor do preço."""
+        return (
+            f"{self.material.codigo} - "
+            f"{self.ano}/{self.semestre}º semestre - "
+            f"R$ {self.preco}"
+        )

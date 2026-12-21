@@ -1,7 +1,6 @@
 """Constantes do app Material."""
 
-ANO_MINIMO = 1000
-ANO_MAXIMO = 9999
+from django.db import models
 
 MESES = {
     "JAN": 1,
@@ -17,3 +16,10 @@ MESES = {
     "NOV": 11,
     "DEZ": 12,
 }
+
+
+class Semestre(models.IntegerChoices):
+    """Opções de semestre para os preços dos materiais."""
+
+    PRIMEIRO_SEMESTRE = 1, "1º semestre"
+    SEGUNDO_SEMESTRE = 2, "2º semestre"
