@@ -1,24 +1,11 @@
 """Serializers específicos do perfil Unidade Educacional."""
 
-from rest_framework import serializers
-
-from apps.escola.models import ResponsavelUnidade
 from apps.escola.serializers.unidade_educacional_serializers import (
     UnidadeEducacionalResumoSerializer,
 )
 from apps.solicitacao_manutencao.serializers.base_serializer import (
     SolicitacaoManutencaoDetalheSerializer,
 )
-
-
-class ServidorResponsavelUeSerializer(serializers.ModelSerializer):
-    """Serializa o servidor responsável da UE vinculado à solicitação."""
-
-    class Meta:
-        """Configura os campos exibidos do servidor responsável."""
-
-        model = ResponsavelUnidade
-        fields = ("uuid", "nome")
 
 
 class SolicitacaoManutencaoDetalheUeSerializer(

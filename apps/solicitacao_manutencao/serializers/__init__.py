@@ -22,7 +22,6 @@ from apps.solicitacao_manutencao.serializers.sme_serializer import (
     HistoricoRevisaoGmeSmeSerializer,
 )
 from apps.solicitacao_manutencao.serializers.ue_serializer import (
-    ServidorResponsavelUeSerializer,
     SolicitacaoManutencaoDetalheUeSerializer,
 )
 
@@ -35,7 +34,6 @@ __all__ = [
     "HistoricoRevisaoGmeSmeSerializer",
     "HistoricoRevisaoSolicitacaoSerializer",
     "HistoricoSituacaoSolicitacaoSerializer",
-    "ServidorResponsavelUeSerializer",
     "ServicoManutencaoDetalhesSerializer",
     "ServicoManutencaoSerializer",
     "SolicitacaoManutencaoCriarEditarSerializer",

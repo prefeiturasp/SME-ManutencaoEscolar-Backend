@@ -94,6 +94,14 @@ class ResponsavelUnidadeSerializer(serializers.ModelSerializer):
         )
 
 
+class ResponsavelUnidadeResumoSerializer(serializers.ModelSerializer):
+    """Serializa o identificador e o nome de um responsável da unidade."""
+
+    class Meta:
+        model = ResponsavelUnidade
+        fields = ("uuid", "nome")
+
+
 class CargoResponsavelUnidadeSerializer(serializers.ModelSerializer):
     """Serializa os dados do cargo exercido pelo responsável."""
 
