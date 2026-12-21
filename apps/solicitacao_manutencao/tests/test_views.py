@@ -63,7 +63,6 @@ from apps.solicitacao_manutencao.models import (
     SolicitacaoManutencao,
 )
 from apps.solicitacao_manutencao.serializers.base_serializer import (
-    SolicitacaoManutencaoCriarEditarSerializer,
     SolicitacaoManutencaoListSerializer,
 )
 from apps.solicitacao_manutencao.serializers.dre_serializer import (
@@ -75,6 +74,7 @@ from apps.solicitacao_manutencao.serializers.dre_serializer import (
 )
 from apps.solicitacao_manutencao.serializers.ue_serializer import (
     SolicitacaoManutencaoDetalheUeSerializer,
+    SolicitacaoManutencaoUeCriarEditarSerializer,
 )
 from apps.usuarios.constants import PerfilAcesso
 from apps.usuarios.models import HistoricoAcessoUsuario, Usuario
@@ -161,13 +161,13 @@ def test_seleciona_serializer_conforme_acao(usuario_ue: Usuario) -> None:
     view_ue.action = "criar_solicitacao_ue"
     assert (
         view_ue.get_serializer_class()
-        is SolicitacaoManutencaoCriarEditarSerializer
+        is SolicitacaoManutencaoUeCriarEditarSerializer
     )
 
     view_ue.action = "editar_solicitacao_ue"
     assert (
         view_ue.get_serializer_class()
-        is SolicitacaoManutencaoCriarEditarSerializer
+        is SolicitacaoManutencaoUeCriarEditarSerializer
     )
 
     view.action = "retrieve"
