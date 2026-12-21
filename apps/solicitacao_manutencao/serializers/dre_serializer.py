@@ -6,6 +6,10 @@ from rest_framework import serializers
 
 from apps.escola.models import ResponsavelUnidade
 from apps.escola.models.diretoria_regional import DiretoriaRegional
+from apps.escola.serializers.unidade_educacional_serializers import (
+    ResponsavelUnidadeResumoSerializer,
+    UnidadeEducacionalSerializer,
+)
 from apps.solicitacao_manutencao.constants import (
     MSG_DECISAO_DRE_DEVE_SER_APROVADA,
     MSG_DECISAO_DRE_DEVE_SER_REPROVADA,
@@ -14,7 +18,10 @@ from apps.solicitacao_manutencao.constants import (
     MSG_SERVIDOR_RESPONSAVEL_UE_SEM_UNIDADE,
     SituacaoSolicitacao,
 )
-from apps.solicitacao_manutencao.models import HistoricoAnaliseSolicitacao
+from apps.solicitacao_manutencao.models import (
+    HistoricoAnaliseSolicitacao,
+    SolicitacaoManutencao,
+)
 from apps.solicitacao_manutencao.serializers.base_serializer import (
     SolicitacaoManutencaoCriarEditarSerializer,
     SolicitacaoManutencaoDetalheSerializer,
@@ -131,7 +138,33 @@ class HistoricoRevisaoSolicitacaoSerializer(
     )
 
 
-class SolicitacaoManutencaoDetalheDreSmeSerializer(
+class UnidadeEducacionalDreSerializer(UnidadeEducacionalSerializer):
+    """Serializa a unidade sem dados pessoais dos demais responsáveis."""
+
+    responsaveis = serializers.SerializerMethodField()
+
+    def get_responsaveis(self, obj: Any) -> list[dict[str, str]]:
+        """Retorna UUID e nome dos responsáveis atualmente vinculados."""
+        return list(
+            ResponsavelUnidadeResumoSerializer(
+                [item.responsavel for item in obj.responsaveis_atuais],
+                many=True,
+            ).data
+        )
+
+
+class SolicitacaoManutencaoDetalheDreSerializer(
     SolicitacaoManutencaoDetalheSerializer
 ):
-    """Serializa os detalhes de uma solicitação para os perfis DRE e SME."""
+    """Serializa detalhes para DRE com acesso mínimo aos responsáveis."""
+
+    serializer_unidade_educacional = UnidadeEducacionalDreSerializer
+
+    def get_unidade_educacional(
+        self, obj: dict[str, Any] | SolicitacaoManutencao
+    ) -> dict[str, Any] | None:
+        """Inclui somente o servidor associado à solicitação."""
+        dados = super().get_unidade_educacional(obj)
+        if dados is None:
+            return None
+        return dict(dados)

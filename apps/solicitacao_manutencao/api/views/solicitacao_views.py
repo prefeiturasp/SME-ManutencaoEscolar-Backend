@@ -28,7 +28,8 @@ from apps.solicitacao_manutencao.filters import SolicitacaoManutencaoFilter
 from apps.solicitacao_manutencao.schemas import SOLICITACAO_MANUTENCAO_SCHEMA
 from apps.solicitacao_manutencao.serializers import (
     HistoricoSituacaoSolicitacaoSerializer,
-    SolicitacaoManutencaoDetalheDreSmeSerializer,
+    SolicitacaoManutencaoDetalheDreSerializer,
+    SolicitacaoManutencaoDetalheSmeSerializer,
     SolicitacaoManutencaoDetalheUeSerializer,
     SolicitacaoManutencaoListSerializer,
 )
@@ -257,8 +258,10 @@ class SolicitacaoManutencaoViewSet(
         if self.action == "retrieve":
             usuario = self._usuario_logado()
             perfil = usuario.perfil if usuario is not None else None
-            if perfil in (PerfilAcesso.DRE, PerfilAcesso.SME):
-                return SolicitacaoManutencaoDetalheDreSmeSerializer
+            if perfil == PerfilAcesso.DRE:
+                return SolicitacaoManutencaoDetalheDreSerializer
+            if perfil == PerfilAcesso.SME:
+                return SolicitacaoManutencaoDetalheSmeSerializer
             return SolicitacaoManutencaoDetalheUeSerializer
         return super().get_serializer_class()
 

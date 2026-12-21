@@ -314,13 +314,14 @@ class SolicitacaoManutencaoDetalheSerializer(serializers.ModelSerializer):
         if responsavel_id is None:
             return None
         from apps.escola.models import ResponsavelUnidade
-        from apps.solicitacao_manutencao.serializers.ue_serializer import (
-            ServidorResponsavelUeSerializer,
+        from apps.escola.serializers.unidade_educacional_serializers import (
+            ResponsavelUnidadeResumoSerializer,
         )
 
         responsavel = ResponsavelUnidade.objects.get(pk=responsavel_id)
         return cast(
-            dict[str, Any], ServidorResponsavelUeSerializer(responsavel).data
+            dict[str, Any],
+            ResponsavelUnidadeResumoSerializer(responsavel).data,
         )
 
     class Meta:

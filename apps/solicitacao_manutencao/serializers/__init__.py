@@ -13,16 +13,16 @@ from apps.solicitacao_manutencao.serializers.dre_serializer import (
     HistoricoAprovacaoSolicitacaoSerializer,
     HistoricoReprovacaoSolicitacaoSerializer,
     HistoricoRevisaoSolicitacaoSerializer,
-    SolicitacaoManutencaoDetalheDreSmeSerializer,
+    SolicitacaoManutencaoDetalheDreSerializer,
     SolicitacaoManutencaoDreCriarSerializer,
 )
 from apps.solicitacao_manutencao.serializers.sme_serializer import (
     HistoricoAprovacaoGmeSmeSerializer,
     HistoricoReprovacaoGmeSmeSerializer,
     HistoricoRevisaoGmeSmeSerializer,
+    SolicitacaoManutencaoDetalheSmeSerializer,
 )
 from apps.solicitacao_manutencao.serializers.ue_serializer import (
-    ServidorResponsavelUeSerializer,
     SolicitacaoManutencaoDetalheUeSerializer,
 )
 
@@ -35,11 +35,11 @@ __all__ = [
     "HistoricoRevisaoGmeSmeSerializer",
     "HistoricoRevisaoSolicitacaoSerializer",
     "HistoricoSituacaoSolicitacaoSerializer",
-    "ServidorResponsavelUeSerializer",
     "ServicoManutencaoDetalhesSerializer",
     "ServicoManutencaoSerializer",
     "SolicitacaoManutencaoCriarEditarSerializer",
-    "SolicitacaoManutencaoDetalheDreSmeSerializer",
+    "SolicitacaoManutencaoDetalheSmeSerializer",
+    "SolicitacaoManutencaoDetalheDreSerializer",
     "SolicitacaoManutencaoDetalheSerializer",
     "SolicitacaoManutencaoDetalheUeSerializer",
     "SolicitacaoManutencaoDreCriarSerializer",

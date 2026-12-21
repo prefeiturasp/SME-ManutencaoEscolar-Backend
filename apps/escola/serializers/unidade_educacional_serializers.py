@@ -94,6 +94,14 @@ class ResponsavelUnidadeSerializer(serializers.ModelSerializer):
         )
 
 
+class ResponsavelUnidadeResumoSerializer(serializers.ModelSerializer):
+    """Serializa o identificador e o nome de um responsável da unidade."""
+
+    class Meta:
+        model = ResponsavelUnidade
+        fields = ("uuid", "nome")
+
+
 class CargoResponsavelUnidadeSerializer(serializers.ModelSerializer):
     """Serializa os dados do cargo exercido pelo responsável."""
 
@@ -171,7 +179,7 @@ class UnidadeEducacionalSerializer(serializers.ModelSerializer):
     subprefeitura = SubprefeituraUnidadeEducacionalSerializer(read_only=True)
     lote = LoteUnidadeEducacionalSerializer(read_only=True)
     dados = DadosUnidadeEducacionalSerializer(read_only=True)
-    responsaveis = ResponsavelAtualUnidadeSerializer(
+    responsaveis: serializers.Field = ResponsavelAtualUnidadeSerializer(
         source="responsaveis_atuais",
         many=True,
         read_only=True,

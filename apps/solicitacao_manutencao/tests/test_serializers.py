@@ -5,7 +5,11 @@ from typing import Any
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 
-from apps.escola.models import ResponsavelUnidade, Unidadeeducacional
+from apps.escola.models import (
+    HistoricoResponsavel,
+    ResponsavelUnidade,
+    Unidadeeducacional,
+)
 from apps.solicitacao_manutencao.constants import (
     MSG_DECISAO_DRE_DEVE_SER_APROVADA,
     MSG_DECISAO_DRE_DEVE_SER_REPROVADA,
@@ -22,7 +26,10 @@ from apps.solicitacao_manutencao.serializers.dre_serializer import (
     HistoricoAprovacaoSolicitacaoSerializer,
     HistoricoReprovacaoSolicitacaoSerializer,
     HistoricoRevisaoSolicitacaoSerializer,
-    SolicitacaoManutencaoDetalheDreSmeSerializer,
+    SolicitacaoManutencaoDetalheDreSerializer,
+)
+from apps.solicitacao_manutencao.serializers.sme_serializer import (
+    SolicitacaoManutencaoDetalheSmeSerializer,
 )
 from apps.solicitacao_manutencao.serializers.ue_serializer import (
     SolicitacaoManutencaoDetalheUeSerializer,
@@ -247,13 +254,82 @@ def test_detalhe_dre_sme_serializa_instancia_do_modelo(
         servidor_responsavel_ue=responsavel_unidade,
     )
 
-    dados = SolicitacaoManutencaoDetalheDreSmeSerializer(solicitacao).data
+    dados = SolicitacaoManutencaoDetalheSmeSerializer(solicitacao).data
 
-    assert dados["unidade_educacional"]["id"] == unidade_educacional_emef.id
+    assert dados["unidade_educacional"] == {
+        "uuid": str(unidade_educacional_emef.uuid),
+        "codigo_eol": unidade_educacional_emef.codigo_eol,
+        "nome": unidade_educacional_emef.nome,
+        "diretoria_regional": {
+            "id": unidade_educacional_emef.diretoria_regional.id,
+            "nome_curto": (
+                unidade_educacional_emef.diretoria_regional.nome_curto
+            ),
+        },
+        "tipo_escola": {
+            "uuid": str(unidade_educacional_emef.tipo_escola.uuid),
+            "sigla": unidade_educacional_emef.tipo_escola.sigla,
+        },
+        "subprefeitura": {
+            "uuid": str(unidade_educacional_emef.subprefeitura.uuid),
+            "nome": unidade_educacional_emef.subprefeitura.nome,
+        },
+        "lote": None,
+        "dados": None,
+    }
+    assert "responsaveis" not in dados["unidade_educacional"]
     assert dados["servidor_responsavel_ue"] == {
         "uuid": str(responsavel_unidade.uuid),
         "nome": responsavel_unidade.nome,
     }
+
+
+def test_detalhe_dre_expoe_responsaveis_atuais_da_unidade(
+    unidade_educacional_emef: Unidadeeducacional,
+    responsavel_unidade: ResponsavelUnidade,
+    historico_responsavel: HistoricoResponsavel,
+) -> None:
+    """Serializa os responsáveis atuais da unidade com dados resumidos."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="0000203",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        servidor_responsavel_ue=responsavel_unidade,
+    )
+    assert historico_responsavel.responsavel == responsavel_unidade
+    assert (
+        historico_responsavel.unidade_educacional == unidade_educacional_emef
+    )
+
+    dados = SolicitacaoManutencaoDetalheDreSerializer(solicitacao).data
+
+    assert dados["unidade_educacional"]["responsaveis"] == [
+        {
+            "uuid": str(responsavel_unidade.uuid),
+            "nome": responsavel_unidade.nome,
+        }
+    ]
+
+
+def test_detalhe_dre_expoe_responsaveis_sem_servidor_associado(
+    unidade_educacional_emef: Unidadeeducacional,
+    historico_responsavel: HistoricoResponsavel,
+) -> None:
+    """Lista os responsáveis atuais mesmo sem servidor na solicitação."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="0000204",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+    )
+
+    dados = SolicitacaoManutencaoDetalheDreSerializer(solicitacao).data
+
+    assert dados["unidade_educacional"]["responsaveis"] == [
+        {
+            "uuid": str(historico_responsavel.responsavel.uuid),
+            "nome": historico_responsavel.responsavel.nome,
+        }
+    ]
 
 
 def test_detalhe_ue_serializa_usuario_e_observacoes_nulos(
