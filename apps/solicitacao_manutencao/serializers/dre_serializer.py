@@ -8,7 +8,6 @@ from apps.escola.models import ResponsavelUnidade
 from apps.escola.models.diretoria_regional import DiretoriaRegional
 from apps.escola.serializers.unidade_educacional_serializers import (
     ResponsavelUnidadeResumoSerializer,
-    UnidadeEducacionalResumoSerializer,
     UnidadeEducacionalSerializer,
 )
 from apps.solicitacao_manutencao.constants import (
@@ -137,14 +136,6 @@ class HistoricoRevisaoSolicitacaoSerializer(
         ],
         error_messages={"invalid_choice": MSG_DECISAO_DRE_DEVE_SER_REVISAO},
     )
-
-
-class SolicitacaoManutencaoDetalheSmeSerializer(
-    SolicitacaoManutencaoDetalheSerializer
-):
-    """Serializa os detalhes de uma solicitação para os perfis DRE e SME."""
-
-    serializer_unidade_educacional = UnidadeEducacionalResumoSerializer
 
 
 class UnidadeEducacionalDreSerializer(UnidadeEducacionalSerializer):

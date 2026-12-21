@@ -27,6 +27,8 @@ from apps.solicitacao_manutencao.serializers.dre_serializer import (
     HistoricoReprovacaoSolicitacaoSerializer,
     HistoricoRevisaoSolicitacaoSerializer,
     SolicitacaoManutencaoDetalheDreSerializer,
+)
+from apps.solicitacao_manutencao.serializers.sme_serializer import (
     SolicitacaoManutencaoDetalheSmeSerializer,
 )
 from apps.solicitacao_manutencao.serializers.ue_serializer import (

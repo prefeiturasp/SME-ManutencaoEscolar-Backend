@@ -14,13 +14,13 @@ from apps.solicitacao_manutencao.serializers.dre_serializer import (
     HistoricoReprovacaoSolicitacaoSerializer,
     HistoricoRevisaoSolicitacaoSerializer,
     SolicitacaoManutencaoDetalheDreSerializer,
-    SolicitacaoManutencaoDetalheSmeSerializer,
     SolicitacaoManutencaoDreCriarSerializer,
 )
 from apps.solicitacao_manutencao.serializers.sme_serializer import (
     HistoricoAprovacaoGmeSmeSerializer,
     HistoricoReprovacaoGmeSmeSerializer,
     HistoricoRevisaoGmeSmeSerializer,
+    SolicitacaoManutencaoDetalheSmeSerializer,
 )
 from apps.solicitacao_manutencao.serializers.ue_serializer import (
     SolicitacaoManutencaoDetalheUeSerializer,
