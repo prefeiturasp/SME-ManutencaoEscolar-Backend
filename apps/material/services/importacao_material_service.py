@@ -1,7 +1,9 @@
 """Serviço de leitura, validação e importação de planilhas de materiais."""
 
+import numbers
 import re
 import unicodedata
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import pandas as pd
@@ -70,7 +72,7 @@ class ImportacaoMaterialService:
                 "A planilha não contém materiais para importar."
             )
 
-        resultado = {"r": 200}
+        resultado = {"r": 200, "grupo": "grupo"}
         return {
             "ano": ano_final,
             "semestre": semestre_final,
@@ -139,8 +141,9 @@ class ImportacaoMaterialService:
                 continue
             texto = self._normalizar_rotulo(valor).upper()
             correspondencia = re.search(
-                r"DATA\s*-?\s*BASE\s*:?\s*([A-Z]{3})\s*/\s*(\d{4})",
+                r"DATA-BASE:\s*([A-Z]{3})/(\d{4})",
                 texto,
+                re.IGNORECASE,
             )
             if not correspondencia:
                 continue
@@ -160,10 +163,43 @@ class ImportacaoMaterialService:
         """Separa grupos e materiais e associa cada material ao grupo atual."""
         registros: list[dict[str, Any]] = []
         grupos: list[dict[str, str]] = []
+        grupo_atual: tuple[str, str] | None = None
 
-        # Parei aqui!
+        grupos_encontrados: dict[str, str] = {}
+        materiais_encontrados: dict[
+            tuple[str, str, str], tuple[Decimal, str]
+        ] = {}
 
-        return registros, grupos
+        for numero_linha, linha in dataframe.iterrows():
+            dados = self._validar_dados_linha(linha, numero_linha)
+
+            if dados is None:
+                continue
+
+            codigo, nome, unidade = dados
+
+            if not unidade:
+                grupo_atual = self._registrar_grupo(
+                    codigo=codigo,
+                    nome=nome,
+                    numero_linha=numero_linha,
+                    grupos=grupos,
+                    grupos_encontrados=grupos_encontrados,
+                )
+                continue
+
+            self._registrar_material(
+                codigo=codigo,
+                nome=nome,
+                unidade=unidade,
+                numero_linha=numero_linha,
+                grupo_atual=grupo_atual,
+                registros=registros,
+                materiais_encontrados=materiais_encontrados,
+                preco=linha["preco"],
+            )
+
+        return grupos, registros
 
     @staticmethod
     def _normalizar_rotulo(valor: Any) -> str:
@@ -185,3 +221,196 @@ class ImportacaoMaterialService:
             return bool(pd.isna(valor)) or str(valor).strip() == ""
         except (TypeError, ValueError):
             return False
+
+    def _validar_dados_linha(
+        self,
+        linha: pd.Series,
+        numero_linha: int,
+    ) -> tuple[str, str, str] | None:
+        """Normaliza e valida os dados básicos de uma linha da planilha."""
+        codigo = self._normalizar_codigo(linha["codigo"])
+        nome = self._normalizar_texto(linha["descricao"])
+        unidade = self._normalizar_unidade(linha["unidade"])
+
+        if not codigo and not nome:
+            return None
+
+        if not codigo or not nome:
+            raise ValidationError(
+                f"A linha {numero_linha} possui código ou descrição vazio."
+            )
+
+        if len(codigo) > 30 or len(nome) > 500:
+            raise ValidationError(
+                f"A linha {numero_linha} possui código ou descrição "
+                "acima do limite."
+            )
+
+        return codigo, nome, unidade
+
+    @staticmethod
+    def _normalizar_texto(valor: Any) -> str:
+        """Normaliza descrições sem alterar seu conteúdo textual."""
+        if ImportacaoMaterialService._vazio(valor):
+            return ""
+        texto = unicodedata.normalize("NFKC", str(valor))
+        return re.sub(r"\s+", " ", texto.replace("\xa0", " ")).strip()
+
+    def _normalizar_codigo(self, valor: Any) -> str:
+        """Ajusta códigos numéricos do Excel para texto sem sufixo decimal.
+
+        Args:
+            valor (Any): _description_
+
+        Returns:
+            str: _description_
+        """
+        if self._vazio(valor):
+            return ""
+        if isinstance(valor, numbers.Real) and float(valor).is_integer():
+            return str(int(float(valor)))
+        return self._normalizar_texto(valor)
+
+    def _normalizar_unidade(self, valor: Any) -> str:
+        """Normaliza a unidade para evitar duplicidade por diferença de caixa.
+
+        Args:
+            valor (Any): _description_
+
+        Returns:
+            str: _description_
+        """
+        return self._normalizar_texto(valor).upper()
+
+    def _registrar_grupo(
+        self,
+        codigo: str,
+        nome: str,
+        numero_linha: int,
+        grupos: list[dict[str, str]],
+        grupos_encontrados: dict[str, str],
+    ) -> tuple[str, str]:
+        """Valida e registra um grupo identificado na planilha."""
+        if len(nome) > 255:
+            raise ValidationError(
+                f"O nome do grupo na linha {numero_linha} "
+                "ultrapassa 255 caracteres."
+            )
+
+        nome_existente = grupos_encontrados.get(codigo)
+
+        if nome_existente is not None and nome_existente != nome:
+            raise ValidationError(
+                f"O grupo {codigo} possui descrições diferentes na planilha."
+            )
+
+        if codigo not in grupos_encontrados:
+            grupos.append({"codigo": codigo, "nome": nome})
+
+        grupos_encontrados[codigo] = nome
+
+        return codigo, nome
+
+    def _registrar_material(
+        self,
+        codigo: str,
+        nome: str,
+        unidade: str,
+        numero_linha: int,
+        grupo_atual: tuple[str, str] | None,
+        registros: list[dict[str, Any]],
+        materiais_encontrados: dict[tuple[str, str, str], tuple[Decimal, str]],
+        preco: Any,
+    ) -> None:
+        """Valida e registra um material associado ao grupo atual."""
+        if grupo_atual is None:
+            raise ValidationError(
+                f"O material da linha {numero_linha} "
+                "não possui um grupo associado."
+            )
+
+        if len(unidade) > 30:
+            raise ValidationError(
+                f"A unidade de medida da linha {numero_linha} é inválida."
+            )
+
+        preco_convertido = self._converter_preco(preco, numero_linha)
+        chave_material = (codigo, nome, unidade)
+        material_anterior = materiais_encontrados.get(chave_material)
+
+        if material_anterior is not None:
+            if material_anterior != (preco_convertido, grupo_atual[0]):
+                raise ValidationError(
+                    f"O material {codigo} aparece mais de uma vez "
+                    "com preço ou grupo diferente."
+                )
+            return
+
+        materiais_encontrados[chave_material] = (
+            preco_convertido,
+            grupo_atual[0],
+        )
+
+        registros.append(
+            {
+                "codigo": codigo,
+                "nome": nome,
+                "unidade_medida": unidade,
+                "grupo_codigo": grupo_atual[0],
+                "grupo_nome": grupo_atual[1],
+                "preco": preco_convertido,
+            }
+        )
+
+    def _converter_preco(self, valor: Any, numero_linha: int) -> Decimal:
+        """Ajusta o custo da planilha para Decimal sem usar float no model.
+
+        Args:
+            valor (Any): _description_
+            numero_linha (int): _description_
+
+        Raises:
+            ValidationError: _description_
+            ValidationError: _description_
+            ValidationError: _description_
+            ValidationError: _description_
+
+        Returns:
+            Decimal: _description_
+        """
+        if self._vazio(valor):
+            raise ValidationError(
+                f"O custo unitário da linha {numero_linha} não foi informado."
+            )
+        texto = str(valor).strip().replace("R$", "").replace(" ", "")
+        if "," in texto:
+            texto = texto.replace(".", "").replace(",", ".")
+        try:
+            preco = Decimal(texto)
+        except (InvalidOperation, ValueError) as exc:
+            raise ValidationError(
+                f"O custo unitário da linha {numero_linha} é inválido."
+            ) from exc
+        if not preco.is_finite() or preco < 0:
+            raise ValidationError(
+                f"O custo unitário da linha {numero_linha} é inválido."
+            )
+
+        partes_preco = preco.as_tuple()
+        expoente = partes_preco.exponent
+
+        if not isinstance(expoente, int):
+            raise ValidationError(
+                f"O custo unitário da linha {numero_linha} é inválido."
+            )
+
+        digitos_inteiros = max(
+            len(partes_preco.digits) + expoente,
+            0,
+        )
+
+        if -expoente > 6 or digitos_inteiros > 14:
+            raise ValidationError(
+                f"O custo unitário da linha {numero_linha} é inválido."
+            )
+        return preco
