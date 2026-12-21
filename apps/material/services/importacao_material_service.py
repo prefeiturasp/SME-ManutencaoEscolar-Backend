@@ -10,7 +10,7 @@ import pandas as pd
 from django.core.exceptions import ValidationError
 
 from apps.core.services.anexo_service import AnexoService
-from apps.material.constants import MESES
+from apps.material.constants import MESES, Semestre
 from apps.material.repository.material_repository import MaterialRepository
 from apps.usuarios.models import Usuario
 
@@ -64,9 +64,13 @@ class ImportacaoMaterialService:
             raise ValidationError(
                 "Informe ano e semestre ou utilize uma planilha com DATA-BASE."
             )
-        if not 1 <= ano_final <= 32767:
-            raise ValidationError({"ano": "Informe um ano válido."})
-        if semestre_final not in (1, 2):
+
+        if not 1000 <= ano_final <= 9999:
+            raise ValidationError(
+                {"ano": "O ano deve possuir exatamente quatro dígitos."}
+            )
+
+        if semestre_final not in Semestre.values:
             raise ValidationError({"semestre": "O semestre deve ser 1 ou 2."})
 
         grupos, registros = self._extrair_registros(dataframe)
@@ -183,7 +187,14 @@ class ImportacaoMaterialService:
                 raise ValidationError(
                     "O mês informado na DATA-BASE é inválido."
                 )
-            return ano, 1 if mes <= 6 else 2
+            semestre = (
+                Semestre.PRIMEIRO_SEMESTRE
+                if mes <= 6
+                else Semestre.SEGUNDO_SEMESTRE
+            )
+
+            return ano, semestre
+
         return None, None
 
     def _extrair_registros(
@@ -303,12 +314,6 @@ class ImportacaoMaterialService:
                 f"A linha {numero_linha} possui código ou descrição vazio."
             )
 
-        if len(codigo) > 30 or len(nome) > 500:
-            raise ValidationError(
-                f"A linha {numero_linha} possui código ou descrição "
-                "acima do limite."
-            )
-
         return codigo, nome, unidade
 
     def _normalizar_texto(self, valor: Any) -> str:
@@ -349,7 +354,7 @@ class ImportacaoMaterialService:
         Returns:
             str: _description_
         """
-        return self._normalizar_texto(valor).upper()
+        return self._normalizar_texto(valor)
 
     def _registrar_grupo(
         self,

@@ -231,10 +231,13 @@ class MaterialRepository:
         """
         ids_materiais = [material.pk for material in materiais.values()]
 
+        ids_grupos = [grupo.pk for grupo in grupos.values()]
+
         precos_existentes = {
-            preco.material_id: preco
+            (preco.material_id, preco.grupo_id): preco
             for preco in PrecoMaterial.objects.filter(
                 material_id__in=ids_materiais,
+                grupo_id__in=ids_grupos,
                 ano=ano,
                 semestre=semestre,
             )
@@ -264,7 +267,8 @@ class MaterialRepository:
 
             materiais_com_preco.add(material.pk)
 
-            preco_existente = precos_existentes.get(material.pk)
+            chave_preco = (material.pk, grupo.pk)
+            preco_existente = precos_existentes.get(chave_preco)
 
             if preco_existente is None:
                 precos_novos.append(
@@ -280,10 +284,7 @@ class MaterialRepository:
                 )
                 continue
 
-            if (
-                preco_existente.preco != registro["preco"]
-                or preco_existente.grupo_id != grupo.pk
-            ):
+            if preco_existente.preco != registro["preco"]:
                 preco_existente.preco = registro["preco"]
                 preco_existente.grupo = grupo
                 preco_existente.atualizado_por = usuario
