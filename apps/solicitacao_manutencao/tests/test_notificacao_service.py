@@ -1358,7 +1358,8 @@ ANALISES_GME_SME = [
         "Solicitação de manutenção escolar 0000009 APROVADA por GME/SME!",
         "foi <strong>APROVADA</strong> por GME/SME.",
         "Usuário DRE responsável pela aprovação",
-        "aprovação",
+        "situação de aprovação",
+        True,
         id="aprovacao",
     ),
     pytest.param(
@@ -1368,8 +1369,21 @@ ANALISES_GME_SME = [
         "Solicitação de manutenção escolar nº 0000009 REPROVADA por GME/SME",
         "foi <strong>REPROVADA</strong> por GME/SME.",
         "Usuário GME/SME responsável pela reprovação",
-        "reprovação",
+        "situação de reprovação",
+        True,
         id="reprovacao",
+    ),
+    pytest.param(
+        "solicitar_revisao_pela_sme",
+        SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE,
+        "solicitacao_manutencao/solicitacao_revisao_dre.html",
+        "Solicitação de manutenção escolar nº 0000009 "
+        "com necessidade de REVISÃO",
+        "necessita ser revisada:",
+        "Usuário DRE responsável pela solicitação da revisão",
+        "solicitação de revisão",
+        False,
+        id="revisao",
     ),
 ]
 NOMES_ANALISE_GME_SME = (
@@ -1380,6 +1394,7 @@ NOMES_ANALISE_GME_SME = (
     "mensagem",
     "rotulo",
     "acao",
+    "notifica_ue",
 )
 
 
@@ -1420,6 +1435,7 @@ def test_analise_da_gme_sme_envia_e_mail_aos_usuarios_ue_e_dre(
     mensagem: str,
     rotulo: str,
     acao: str,
+    notifica_ue: bool,
     solicitacao_aguardando_dre: SolicitacaoManutencao,
     gestor_dre: Usuario,
     usuario_ue: Usuario,
@@ -1436,16 +1452,19 @@ def test_analise_da_gme_sme_envia_e_mail_aos_usuarios_ue_e_dre(
         decisao,
     )
 
-    assert len(mail.outbox) == 2
-    assert all(email.subject == assunto for email in mail.outbox)
     htmls = {
         email.to[0]: str(email.alternatives[0][0]) for email in mail.outbox
     }
-    assert set(htmls) == {usuario_ue.email, gestor_dre.email}
-    assert (
-        f"Prezado(a) Maria Diretora - RF{usuario_ue.username},"
-        in htmls[usuario_ue.email]
-    )
+    esperados = {gestor_dre.email}
+    if notifica_ue:
+        esperados.add(usuario_ue.email)
+        assert (
+            f"Prezado(a) Maria Diretora - RF{usuario_ue.username},"
+            in htmls[usuario_ue.email]
+        )
+    assert len(mail.outbox) == len(esperados)
+    assert all(email.subject == assunto for email in mail.outbox)
+    assert set(htmls) == esperados
     assert "Prezado(a) Ana Gestora - RF1234567," in htmls[gestor_dre.email]
     data_registro = timezone.localtime(solicitacao_aguardando_dre.criado_em)
     data_alteracao = timezone.localtime(resultado["analise"]["criado_em"])
@@ -1467,9 +1486,7 @@ def test_analise_da_gme_sme_envia_e_mail_aos_usuarios_ue_e_dre(
             f"{data_alteracao.strftime('%d/%m/%Y')}"
         ) in html
         assert f"Hora:</strong> {data_alteracao.strftime('%H:%M')}" in html
-        assert (
-            f"Observações da situação de {acao}:</strong> Observação da GME."
-        ) in html
+        assert (f"Observações da {acao}:</strong> Observação da GME.") in html
         assert (
             'href="https://comapre.exemplo.gov.br/solicitacao_manutencao/'
             f'visualizar/{solicitacao_aguardando_dre.uuid}"'
@@ -1495,6 +1512,7 @@ def test_analise_da_gme_sme_de_solicitacao_da_dre_sem_unidade(
     mensagem: str,
     rotulo: str,
     acao: str,
+    notifica_ue: bool,
     gestor_dre: Usuario,
     usuario_gme: Usuario,
     celery_sincrono: None,
@@ -1526,15 +1544,17 @@ def test_analise_da_gme_sme_de_solicitacao_da_dre_sem_unidade(
 
 
 @pytest.mark.parametrize(
-    ("metodo", "descricao"),
+    ("metodo", "descricao", "falhas"),
     [
-        ("notificar_aprovacao_gme_sme", "aprovação pela GME/SME"),
-        ("notificar_reprovacao_gme_sme", "reprovação pela GME/SME"),
+        ("notificar_aprovacao_gme_sme", "aprovação pela GME/SME", 2),
+        ("notificar_reprovacao_gme_sme", "reprovação pela GME/SME", 2),
+        ("notificar_revisao_gme_sme", "revisão pela GME/SME", 1),
     ],
 )
 def test_falha_no_envio_da_analise_da_gme_sme_e_registrada(
     metodo: str,
     descricao: str,
+    falhas: int,
     solicitacao_aguardando_dre: SolicitacaoManutencao,
     gestor_dre: Usuario,
     monkeypatch: pytest.MonkeyPatch,
@@ -1552,7 +1572,7 @@ def test_falha_no_envio_da_analise_da_gme_sme_e_registrada(
         gestor_dre,
     )
 
-    assert logger.exception.call_count == 2
+    assert logger.exception.call_count == falhas
     logger.exception.assert_called_with(
         "Erro ao enviar e-mail de %s da solicitação '%s' para '%s'.",
         descricao,
@@ -1570,6 +1590,7 @@ def test_template_da_analise_da_gme_sme_exibe_rotulos_proprios(
     mensagem: str,
     rotulo: str,
     acao: str,
+    notifica_ue: bool,
 ) -> None:
     """Exibe a mensagem e os rótulos da análise pela GME/SME."""
     html = render_to_string(
@@ -1586,4 +1607,4 @@ def test_template_da_analise_da_gme_sme_exibe_rotulos_proprios(
     assert "Prezado(a) Ana Gestora - RF1234567," in html
     assert mensagem in html
     assert f"{rotulo}:</strong> Carla GME - RF 5550001" in html
-    assert (f"Observações da situação de {acao}:</strong> Tudo certo.") in html
+    assert (f"Observações da {acao}:</strong> Tudo certo.") in html
