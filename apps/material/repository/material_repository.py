@@ -13,6 +13,7 @@ class MaterialRepository:
     """Consultas e operações de persistência do domínio Material."""
 
     @transaction.atomic
+    @transaction.atomic
     def importar(
         self,
         registros: list[dict[str, Any]],
@@ -21,11 +22,7 @@ class MaterialRepository:
         semestre: int,
         usuario: Usuario,
     ) -> dict[str, int]:
-        """Cadsatra grupos, materiais e preços em uma única transação.
-
-        Os cadastros de material são identificados pela combinação de código,
-        nome e unidade. Dessa forma, alterações de descrição ou unidade entre
-        planilhas preservam a identificação histórica anterior.
+        """Importa grupos, materiais e preços em uma única transação.
 
         Args:
             registros (list[dict[str, Any]]): _description_
@@ -34,12 +31,57 @@ class MaterialRepository:
             semestre (int): _description_
             usuario (Usuario): _description_
 
-        Raises:
-            ValueError: _description_
-            RuntimeError: _description_
-
         Returns:
             dict[str, int]: _description_
+        """
+        grupos_por_codigo, grupos_criados = self._importar_grupos(
+            grupos,
+            usuario,
+        )
+
+        materiais, materiais_criados = self._importar_materiais(
+            registros,
+            usuario,
+        )
+
+        precos_criados, precos_atualizados, total_materiais = (
+            self._importar_precos(
+                registros,
+                grupos_por_codigo,
+                materiais,
+                ano,
+                semestre,
+                usuario,
+            )
+        )
+
+        return {
+            "grupos_criados": grupos_criados,
+            "materiais_criados": materiais_criados,
+            "precos_criados": precos_criados,
+            "precos_atualizados": precos_atualizados,
+            "total_materiais": total_materiais,
+        }
+
+    def _importar_grupos(
+        self,
+        grupos: list[dict[str, str]],
+        usuario: Usuario,
+    ) -> tuple[dict[str, Grupo], int]:
+        """Analisa os grupos.
+
+        Cria ou atualiza os grupos e retorna os grupos identificados pelo
+        código.
+
+        Args:
+            grupos (list[dict[str, str]]): _description_
+            usuario (Usuario): _description_
+
+        Raises:
+            ValueError: _description_
+
+        Returns:
+            tuple[dict[str, Grupo], int]: _description_
         """
         grupos_por_codigo: dict[str, str] = {}
 
@@ -57,7 +99,7 @@ class MaterialRepository:
 
             grupos_por_codigo[codigo] = nome
 
-        grupos_existentes: dict[str, Grupo] = {
+        grupos_existentes = {
             grupo.codigo: grupo
             for grupo in Grupo.objects.filter(codigo__in=grupos_por_codigo)
         }
@@ -94,10 +136,30 @@ class MaterialRepository:
                 batch_size=500,
             )
 
-        grupos_por_codigo_modelo: dict[str, Grupo] = {
+        grupos_por_codigo_modelo = {
             grupo.codigo: grupo
             for grupo in Grupo.objects.filter(codigo__in=grupos_por_codigo)
         }
+
+        return grupos_por_codigo_modelo, len(grupos_novos)
+
+    def _importar_materiais(
+        self,
+        registros: list[dict[str, Any]],
+        usuario: Usuario,
+    ) -> tuple[dict[tuple[str, str, str], Material], int]:
+        """Analisa os materiais.
+
+        Cria os materiais que ainda não existem e retorna os materiais
+        cadastrados.
+
+        Args:
+            registros (list[dict[str, Any]]): _description_
+            usuario (Usuario): _description_
+
+        Returns:
+            tuple[dict[tuple[str, str, str], Material], int]: _description_
+        """
         chaves_materiais = {
             (
                 registro["codigo"],
@@ -106,13 +168,16 @@ class MaterialRepository:
             )
             for registro in registros
         }
+
         codigos_materiais = {chave[0] for chave in chaves_materiais}
+
         materiais_existentes = {
             (material.codigo, material.nome, material.unidade_medida): material
             for material in Material.objects.filter(
                 codigo__in=codigos_materiais
             )
         }
+
         materiais_novos = [
             Material(
                 codigo=codigo,
@@ -124,6 +189,7 @@ class MaterialRepository:
             for codigo, nome, unidade in chaves_materiais
             if (codigo, nome, unidade) not in materiais_existentes
         ]
+
         if materiais_novos:
             Material.objects.bulk_create(materiais_novos, batch_size=500)
 
@@ -134,7 +200,37 @@ class MaterialRepository:
             )
         }
 
+        return materiais, len(materiais_novos)
+
+    def _importar_precos(
+        self,
+        registros: list[dict[str, Any]],
+        grupos: dict[str, Grupo],
+        materiais: dict[tuple[str, str, str], Material],
+        ano: int,
+        semestre: int,
+        usuario: Usuario,
+    ) -> tuple[int, int, int]:
+        """Analisa os preços.
+
+        Cria ou atualiza os preços dos materiais para o período informado.
+
+        Args:
+            registros (list[dict[str, Any]]): _description_
+            grupos (dict[str, Grupo]): _description_
+            materiais (dict[tuple[str, str, str], Material]): _description_
+            ano (int): _description_
+            semestre (int): _description_
+            usuario (Usuario): _description_
+
+        Raises:
+            RuntimeError: _description_
+
+        Returns:
+            tuple[int, int, int]: _description_
+        """
         ids_materiais = [material.pk for material in materiais.values()]
+
         precos_existentes = {
             preco.material_id: preco
             for preco in PrecoMaterial.objects.filter(
@@ -154,17 +250,22 @@ class MaterialRepository:
                 registro["nome"],
                 registro["unidade_medida"],
             )
+
             material = materiais[chave]
-            grupo = grupo = grupos_por_codigo_modelo[registro["grupo_codigo"]]
+            grupo = grupos[registro["grupo_codigo"]]
+
             if material.pk is None:
                 raise RuntimeError(
                     "Não foi possível recuperar o material importado."
                 )
+
             if material.pk in materiais_com_preco:
                 continue
+
             materiais_com_preco.add(material.pk)
 
             preco_existente = precos_existentes.get(material.pk)
+
             if preco_existente is None:
                 precos_novos.append(
                     PrecoMaterial(
@@ -190,7 +291,11 @@ class MaterialRepository:
                 precos_para_atualizar.append(preco_existente)
 
         if precos_novos:
-            PrecoMaterial.objects.bulk_create(precos_novos, batch_size=500)
+            PrecoMaterial.objects.bulk_create(
+                precos_novos,
+                batch_size=500,
+            )
+
         if precos_para_atualizar:
             PrecoMaterial.objects.bulk_update(
                 precos_para_atualizar,
@@ -198,10 +303,8 @@ class MaterialRepository:
                 batch_size=500,
             )
 
-        return {
-            "grupos_criados": len(grupos_novos),
-            "materiais_criados": len(materiais_novos),
-            "precos_criados": len(precos_novos),
-            "precos_atualizados": len(precos_para_atualizar),
-            "total_materiais": len(materiais_com_preco),
-        }
+        return (
+            len(precos_novos),
+            len(precos_para_atualizar),
+            len(materiais_com_preco),
+        )
