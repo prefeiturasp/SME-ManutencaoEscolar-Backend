@@ -22,17 +22,23 @@ class MaterialRepository:
         semestre: int,
         usuario: Usuario,
     ) -> dict[str, int]:
-        """Importa grupos, materiais e preços em uma única transação.
+        """Persista grupos, materiais e preços da importação.
+
+        Coordena a criação e atualização dos grupos e materiais e a
+        persistência dos preços correspondentes ao período informado.
+        Todas as operações são executadas na mesma transação.
 
         Args:
-            registros (list[dict[str, Any]]): _description_
-            grupos (list[dict[str, str]]): _description_
-            ano (int): _description_
-            semestre (int): _description_
-            usuario (Usuario): _description_
+            registros (list[dict[str, Any]]): Dados dos materiais, incluindo
+                código, descrição, unidade, grupo e preço.
+            grupos (list[dict[str, str]]): Grupos identificados na planilha.
+            ano (int): Ano de referência dos preços.
+            semestre (int): Semestre de referência dos preços.
+            usuario (Usuario): Usuário responsável pelas operações.
 
         Returns:
-            dict[str, int]: _description_
+            dict[str, int]: Quantitativos de grupos e materiais criados,
+                preços criados e atualizados e total de materiais processados.
         """
         grupos_por_codigo, grupos_criados = self._importar_grupos(
             grupos,
@@ -68,20 +74,21 @@ class MaterialRepository:
         grupos: list[dict[str, str]],
         usuario: Usuario,
     ) -> tuple[dict[str, Grupo], int]:
-        """Analisa os grupos.
+        """Cria ou atualiza grupos e retorna os registros indexados por código.
 
-        Cria ou atualiza os grupos e retorna os grupos identificados pelo
-        código.
+        Consolida os grupos recebidos, verifica descrições conflitantes,
+        cria os grupos inexistentes e atualiza o nome dos já cadastrados.
 
         Args:
-            grupos (list[dict[str, str]]): _description_
-            usuario (Usuario): _description_
+            grupos (list[dict[str, str]]): Código e nome dos grupos importados.
+            usuario (Usuario): Usuário responsável pelas alterações.
 
         Raises:
-            ValueError: _description_
+            ValueError: Quando um mesmo código aparece com nomes diferentes.
 
         Returns:
-            tuple[dict[str, Grupo], int]: _description_
+            tuple[dict[str, Grupo], int]: Grupos persistidos indexados pelo
+                código e quantidade de grupos criados.
         """
         grupos_por_codigo: dict[str, str] = {}
 
@@ -148,17 +155,18 @@ class MaterialRepository:
         registros: list[dict[str, Any]],
         usuario: Usuario,
     ) -> tuple[dict[tuple[str, str, str], Material], int]:
-        """Analisa os materiais.
+        """Cria os materiais inexistentes e retorna os registros cadastrados.
 
-        Cria os materiais que ainda não existem e retorna os materiais
-        cadastrados.
+        Identifica cada material pela combinação de código, nome e unidade
+        de medida, evitando criar novamente combinações já persistidas.
 
         Args:
-            registros (list[dict[str, Any]]): _description_
-            usuario (Usuario): _description_
+            registros (list[dict[str, Any]]): Materiais extraídos da planilha.
+            usuario (Usuario): Usuário responsável pela criação dos registros.
 
         Returns:
-            tuple[dict[tuple[str, str, str], Material], int]: _description_
+            tuple[dict[tuple[str, str, str], Material], int]: Materiais
+                indexados por código, nome e unidade, e quantidade criada.
         """
         chaves_materiais = {
             (
@@ -211,23 +219,30 @@ class MaterialRepository:
         semestre: int,
         usuario: Usuario,
     ) -> tuple[int, int, int]:
-        """Analisa os preços.
+        """Cria ou atualiza os preços dos materiais para o período informado.
 
-        Cria ou atualiza os preços dos materiais para o período informado.
+        Identifica cada preço pela combinação de material, grupo, ano e
+        semestre. Cria um novo registro quando essa combinação não existe e
+        atualiza o valor quando já existe um registro correspondente.
 
         Args:
-            registros (list[dict[str, Any]]): _description_
-            grupos (dict[str, Grupo]): _description_
-            materiais (dict[tuple[str, str, str], Material]): _description_
-            ano (int): _description_
-            semestre (int): _description_
-            usuario (Usuario): _description_
+            registros (list[dict[str, Any]]): Dados dos materiais e seus
+                preços.
+            grupos (dict[str, Grupo]): Grupos persistidos, indexados pelo
+                código.
+            materiais (dict[tuple[str, str, str], Material]): Materiais
+                persistidos, indexados por código, nome e unidade.
+            ano (int): Ano de referência dos preços.
+            semestre (int): Semestre de referência dos preços.
+            usuario (Usuario): Usuário responsável pelas operações.
 
         Raises:
-            RuntimeError: _description_
+            RuntimeError: Quando um material importado não possui identificador
+                persistido.
 
         Returns:
-            tuple[int, int, int]: _description_
+            tuple[int, int, int]: Quantidade de preços criados, quantidade de
+                preços atualizados e total de materiais processados.
         """
         ids_materiais = [material.pk for material in materiais.values()]
 

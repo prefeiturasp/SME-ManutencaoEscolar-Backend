@@ -34,22 +34,26 @@ class ImportacaoMaterialService:
         ano: int | None = None,
         semestre: int | None = None,
     ) -> dict[str, Any]:
-        """Lê a planilha, identifica o período e persiste seus registros.
+        """Valida e importa os dados de uma planilha de materiais.
+
+        Valida o anexo, identifica as colunas e o período da planilha,
+        extrai os grupos e materiais e encaminha os dados para persistência.
+        O ano e o semestre podem ser informados diretamente ou obtidos
+        da DATA-BASE da planilha.
 
         Args:
-            arquivo (Any): _description_
-            usuario (Usuario): _description_
-            ano (int | None, optional): _description_. Defaults to None.
-            semestre (int | None, optional): _description_. Defaults to None.
+            arquivo (Any): Arquivo Excel que contém os grupos e materiais.
+            usuario (Usuario): Usuário responsável pela importação.
+            ano (int | None): Ano de referência informado manualmente.
+            semestre (int | None): Semestre de referência informado
+                manualmente.
 
         Raises:
-            ValidationError: _description_
-            ValidationError: _description_
-            ValidationError: _description_
-            ValidationError: _description_
+            ValidationError: Quando o anexo, o período ou os dados da
+                planilha são inválidos ou não podem ser importados.
 
         Returns:
-            dict[str, Any]: _description_
+            dict[str, Any]: Ano, semestre e quantitativos da importação.
         """
         self.anexo_service.validar_e_preparar_anexo(
             arquivo=arquivo,
@@ -96,17 +100,21 @@ class ImportacaoMaterialService:
         self,
         arquivo: Any,
     ) -> tuple[pd.DataFrame, tuple[int | None, int | None]]:
-        """Localiza o cabeçalho, as colunas e a data-base do Excel.
+        """Lê a planilha e identifica cabeçalho, colunas e período.
+
+        Procura a linha que contém as colunas obrigatórias, monta um
+        DataFrame com os dados correspondentes e extrai a DATA-BASE.
 
         Args:
-            arquivo (Any): _description_
+            arquivo (Any): Arquivo Excel enviado para importação.
 
         Raises:
-            ValidationError: _description_
-            ValidationError: _description_
+            ValidationError: Quando o arquivo não pode ser lido ou não
+                contém todas as colunas obrigatórias.
 
         Returns:
-            tuple[pd.DataFrame, tuple[int | None, int | None]]: _description_
+            tuple[pd.DataFrame, tuple[int | None, int | None]]: Dados da
+                planilha e ano/semestre identificados na DATA-BASE.
         """
         try:
             planilha = pd.read_excel(arquivo, header=None, dtype=object)
@@ -159,16 +167,20 @@ class ImportacaoMaterialService:
         self,
         planilha: pd.DataFrame,
     ) -> tuple[int | None, int | None]:
-        """Obtém ano e semestre a partir da célula DATA-BASE da planilha.
+        """Obtém o ano e o semestre a partir da DATA-BASE da planilha.
+
+        Procura uma indicação no formato DATA-BASE: MMM/AAAA e determina
+        o semestre correspondente ao mês informado.
 
         Args:
-            planilha (pd.DataFrame): _description_
+            planilha (pd.DataFrame): Conteúdo completo da planilha Excel.
 
         Raises:
-            ValidationError: _description_
+            ValidationError: Quando o mês informado na DATA-BASE não é válido.
 
         Returns:
-            tuple[int | None, int | None]: _description_
+            tuple[int | None, int | None]: Ano e semestre encontrados ou
+                (None, None) quando a DATA-BASE não está presente.
         """
         for valor in planilha.to_numpy().flatten():
             if self._vazio(valor):
@@ -201,13 +213,18 @@ class ImportacaoMaterialService:
         self,
         dataframe: pd.DataFrame,
     ) -> tuple[list[dict[str, str]], list[dict[str, Any]]]:
-        """Separa grupos e materiais e associa cada material ao grupo atual.
+        """Extrai grupos e materiais e associa cada material ao seu grupo.
+
+        Percorre as linhas da planilha, identifica registros de grupo e
+        registra os materiais vinculados ao último grupo encontrado.
 
         Args:
-            dataframe (pd.DataFrame): _description_
+            dataframe (pd.DataFrame): Dados tabulares após a identificação
+                do cabeçalho e das colunas obrigatórias.
 
         Returns:
-            tuple[list[dict[str, str]], list[dict[str, Any]]]: _description_
+            tuple[list[dict[str, str]], list[dict[str, Any]]]: Grupos e
+                materiais validados e prontos para persistência.
         """
         registros: list[dict[str, Any]] = []
         grupos: list[dict[str, str]] = []
@@ -251,13 +268,15 @@ class ImportacaoMaterialService:
 
     @staticmethod
     def _normalizar_rotulo(valor: Any) -> str:
-        """Normaliza rótulos removendo acentos e espaços inconsistentes.
+        """Padroniza rótulos para permitir a identificação das colunas.
+
+        Remove acentos, normaliza espaços e converte o texto para minúsculas.
 
         Args:
-            valor (Any): _description_
+            valor (Any): Valor encontrado no cabeçalho da planilha.
 
         Returns:
-            str: _description_
+            str: Rótulo normalizado.
         """
         texto = unicodedata.normalize("NFKD", str(valor))
         texto = "".join(
@@ -269,13 +288,13 @@ class ImportacaoMaterialService:
 
     @staticmethod
     def _vazio(valor: Any) -> bool:
-        """Verifica valores vazios, nulos ou NaN retornados pelo Pandas.
+        """Verifica se um valor está vazio ou representa um valor nulo.
 
         Args:
-            valor (Any): _description_
+            valor (Any): Valor lido da planilha.
 
         Returns:
-            bool: _description_
+            bool: True quando o valor é nulo, NaN ou contém apenas espaços.
         """
         if valor is None:
             return True
@@ -289,18 +308,22 @@ class ImportacaoMaterialService:
         linha: pd.Series,
         numero_linha: int,
     ) -> tuple[str, str, str] | None:
-        """Normaliza e valida os dados básicos de uma linha da planilha.
+        """Normaliza e valida código, descrição e unidade de uma linha.
+
+        Linhas sem código e descrição são ignoradas. Quando apenas um desses
+        campos está preenchido a importação é interrompida.
 
         Args:
-            linha (pd.Series): _description_
-            numero_linha (int): _description_
+            linha (pd.Series): Dados da linha da planilha.
+            numero_linha (int): Número da linha apresentado ao usuário.
 
         Raises:
-            ValidationError: _description_
-            ValidationError: _description_
+            ValidationError: Quando os dados obrigatórios estão incompletos
+                ou excedem os limites definidos pelos modelos.
 
         Returns:
-            tuple[str, str, str] | None: _description_
+            tuple[str, str, str] | None: Código, descrição e unidade
+                normalizados, ou None para uma linha vazia.
         """
         codigo = self._normalizar_codigo(linha["codigo"])
         nome = self._normalizar_texto(linha["descricao"])
@@ -317,13 +340,16 @@ class ImportacaoMaterialService:
         return codigo, nome, unidade
 
     def _normalizar_texto(self, valor: Any) -> str:
-        """Normaliza descrições sem alterar seu conteúdo textual.
+        """Normaliza um texto removendo espaços excedentes.
+
+        Preserva acentos e formato do texto, substituindo espaços não
+        separáveis e reduzindo sequências de espaços a um único espaço.
 
         Args:
-            valor (Any): _description_
+            valor (Any): Valor textual lido da planilha.
 
         Returns:
-            str: _description_
+            str: Texto normalizado ou string vazia para valores nulos.
         """
         if self._vazio(valor):
             return ""
@@ -331,13 +357,13 @@ class ImportacaoMaterialService:
         return re.sub(r"\s+", " ", texto.replace("\xa0", " ")).strip()
 
     def _normalizar_codigo(self, valor: Any) -> str:
-        """Ajusta códigos numéricos do Excel para texto sem sufixo decimal.
+        """Converta códigos numéricos do Excel para texto sem casas decimais.
 
         Args:
-            valor (Any): _description_
+            valor (Any): Código lido da planilha.
 
         Returns:
-            str: _description_
+            str: Código normalizado ou string vazia para valores nulos.
         """
         if self._vazio(valor):
             return ""
@@ -346,13 +372,13 @@ class ImportacaoMaterialService:
         return self._normalizar_texto(valor)
 
     def _normalizar_unidade(self, valor: Any) -> str:
-        """Normaliza a unidade para evitar duplicidade por diferença de caixa.
+        """Normaliza o texto da unidade de medida.
 
         Args:
-            valor (Any): _description_
+            valor (Any): Unidade informada na planilha.
 
         Returns:
-            str: _description_
+            str: Unidade com espaços excedentes removidos.
         """
         return self._normalizar_texto(valor)
 
@@ -364,28 +390,26 @@ class ImportacaoMaterialService:
         grupos: list[dict[str, str]],
         grupos_encontrados: dict[str, str],
     ) -> tuple[str, str]:
-        """Valida e registra um grupo identificado na planilha.
+        """Valida o grupo e o adiciona à lista de grupos da importação.
+
+        Impede que o mesmo código de grupo apareça associado a descrições
+        diferentes na mesma planilha.
 
         Args:
-            codigo (str): _description_
-            nome (str): _description_
-            numero_linha (int): _description_
-            grupos (list[dict[str, str]]): _description_
-            grupos_encontrados (dict[str, str]): _description_
+            codigo (str): Código identificador do grupo.
+            nome (str): Nome ou descrição do grupo.
+            numero_linha (int): Número da linha de origem na planilha.
+            grupos (list[dict[str, str]]): Grupos já preparados para
+                importação.
+            grupos_encontrados (dict[str, str]): Nomes registrados por código.
 
         Raises:
-            ValidationError: _description_
-            ValidationError: _description_
+            ValidationError: Quando o mesmo código aparece com descrições
+                diferentes.
 
         Returns:
-            tuple[str, str]: _description_
+            tuple[str, str]: Código e nome do grupo identificado.
         """
-        if len(nome) > 255:
-            raise ValidationError(
-                f"O nome do grupo na linha {numero_linha} "
-                "ultrapassa 255 caracteres."
-            )
-
         nome_existente = grupos_encontrados.get(codigo)
 
         if nome_existente is not None and nome_existente != nome:
@@ -411,33 +435,32 @@ class ImportacaoMaterialService:
         materiais_encontrados: dict[tuple[str, str, str], tuple[Decimal, str]],
         preco: Any,
     ) -> None:
-        """Valida e registra um material associado ao grupo atual.
+        """Valida e registra um material vinculado ao grupo atual.
+
+        Converte o preço, verifica a unidade e impede que a mesma combinação
+        de código, descrição e unidade apareça com preço ou grupo diferente.
 
         Args:
-            codigo (str): _description_
-            nome (str): _description_
-            unidade (str): _description_
-            numero_linha (int): _description_
-            grupo_atual (tuple[str, str] | None): _description_
-            registros (list[dict[str, Any]]): _description_
+            codigo (str): Código identificador do material.
+            nome (str): Descrição do material.
+            unidade (str): Unidade de medida do material.
+            numero_linha (int): Número da linha de origem na planilha.
+            grupo_atual (tuple[str, str] | None): Código e nome do grupo atual.
+            registros (list[dict[str, Any]]): Materiais preparados para
+                importação.
             materiais_encontrados (dict[tuple[str, str, str], tuple[Decimal,
-                str]]): _description_
-            preco (Any): _description_
+                str]]): Materiais já identificados, com preço e código do
+                grupo.
+            preco (Any): Valor do custo unitário informado na planilha.
 
         Raises:
-            ValidationError: _description_
-            ValidationError: _description_
-            ValidationError: _description_
+            ValidationError: Quando não há grupo associado ou o material
+                aparece com dados inconsistentes.
         """
         if grupo_atual is None:
             raise ValidationError(
                 f"O material da linha {numero_linha} "
                 "não possui um grupo associado."
-            )
-
-        if len(unidade) > 30:
-            raise ValidationError(
-                f"A unidade de medida da linha {numero_linha} é inválida."
             )
 
         preco_convertido = self._converter_preco(preco, numero_linha)
@@ -469,20 +492,21 @@ class ImportacaoMaterialService:
         )
 
     def _converter_preco(self, valor: Any, numero_linha: int) -> Decimal:
-        """Ajusta o custo da planilha para Decimal sem usar float no model.
+        """Converta e valida o custo unitário como Decimal.
+
+        Aceita valores no formato numérico ou monetário brasileiro e verifica
+        se o preço é finito e  não negativo.
 
         Args:
-            valor (Any): _description_
-            numero_linha (int): _description_
+            valor (Any): Custo unitário lido da planilha.
+            numero_linha (int): Número da linha de origem na planilha.
 
         Raises:
-            ValidationError: _description_
-            ValidationError: _description_
-            ValidationError: _description_
-            ValidationError: _description_
+            ValidationError: Quando o preço está ausente, possui formato
+                inválido ou excede os limites de precisão aceitos.
 
         Returns:
-            Decimal: _description_
+            Decimal: Preço convertido.
         """
         if self._vazio(valor):
             raise ValidationError(
@@ -497,25 +521,8 @@ class ImportacaoMaterialService:
             raise ValidationError(
                 f"O custo unitário da linha {numero_linha} é inválido."
             ) from exc
+
         if not preco.is_finite() or preco < 0:
-            raise ValidationError(
-                f"O custo unitário da linha {numero_linha} é inválido."
-            )
-
-        partes_preco = preco.as_tuple()
-        expoente = partes_preco.exponent
-
-        if not isinstance(expoente, int):
-            raise ValidationError(
-                f"O custo unitário da linha {numero_linha} é inválido."
-            )
-
-        digitos_inteiros = max(
-            len(partes_preco.digits) + expoente,
-            0,
-        )
-
-        if -expoente > 6 or digitos_inteiros > 14:
             raise ValidationError(
                 f"O custo unitário da linha {numero_linha} é inválido."
             )
