@@ -1,7 +1,7 @@
 """Testes das notificações por e-mail das solicitações."""
 
 from collections.abc import Callable, Iterator
-from typing import Any
+from typing import Any, NamedTuple
 from unittest.mock import MagicMock, Mock
 from uuid import uuid4
 
@@ -1350,60 +1350,69 @@ def test_falha_na_consulta_dos_destinatarios_e_registrada(
     )
 
 
+class AnaliseGmeSme(NamedTuple):
+    """Dados de uma análise da GME/SME e do e-mail esperado."""
+
+    metodo: str
+    decisao: str
+    template: str
+    assunto: str
+    mensagem: str
+    rotulo: str
+    observacoes: str
+    notifica_ue: bool
+
+
 ANALISES_GME_SME = [
     pytest.param(
-        "aprovar_pela_sme",
-        SituacaoSolicitacao.APROVADA_GME_SME,
-        "solicitacao_manutencao/solicitacao_aprovada_gme_sme.html",
-        "Solicitação de manutenção escolar 0000009 APROVADA por GME/SME!",
-        "foi <strong>APROVADA</strong> por GME/SME.",
-        "Usuário DRE responsável pela aprovação",
-        "situação de aprovação",
-        True,
+        AnaliseGmeSme(
+            "aprovar_pela_sme",
+            SituacaoSolicitacao.APROVADA_GME_SME,
+            "solicitacao_manutencao/solicitacao_aprovada_gme_sme.html",
+            "Solicitação de manutenção escolar 0000009 APROVADA por GME/SME!",
+            "foi <strong>APROVADA</strong> por GME/SME.",
+            "Usuário DRE responsável pela aprovação",
+            "situação de aprovação",
+            True,
+        ),
         id="aprovacao",
     ),
     pytest.param(
-        "reprovar_pela_sme",
-        SituacaoSolicitacao.REPROVADA_GME_SME,
-        "solicitacao_manutencao/solicitacao_reprovada_gme_sme.html",
-        "Solicitação de manutenção escolar nº 0000009 REPROVADA por GME/SME",
-        "foi <strong>REPROVADA</strong> por GME/SME.",
-        "Usuário GME/SME responsável pela reprovação",
-        "situação de reprovação",
-        True,
+        AnaliseGmeSme(
+            "reprovar_pela_sme",
+            SituacaoSolicitacao.REPROVADA_GME_SME,
+            "solicitacao_manutencao/solicitacao_reprovada_gme_sme.html",
+            "Solicitação de manutenção escolar nº 0000009 "
+            "REPROVADA por GME/SME",
+            "foi <strong>REPROVADA</strong> por GME/SME.",
+            "Usuário GME/SME responsável pela reprovação",
+            "situação de reprovação",
+            True,
+        ),
         id="reprovacao",
     ),
     pytest.param(
-        "solicitar_revisao_pela_sme",
-        SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE,
-        "solicitacao_manutencao/solicitacao_revisao_dre.html",
-        "Solicitação de manutenção escolar nº 0000009 "
-        "com necessidade de REVISÃO",
-        "necessita ser revisada:",
-        "Usuário DRE responsável pela solicitação da revisão",
-        "solicitação de revisão",
-        False,
+        AnaliseGmeSme(
+            "solicitar_revisao_pela_sme",
+            SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE,
+            "solicitacao_manutencao/solicitacao_revisao_dre.html",
+            "Solicitação de manutenção escolar nº 0000009 "
+            "com necessidade de REVISÃO",
+            "necessita ser revisada:",
+            "Usuário DRE responsável pela solicitação da revisão",
+            "solicitação de revisão",
+            False,
+        ),
         id="revisao",
     ),
 ]
-NOMES_ANALISE_GME_SME = (
-    "metodo",
-    "decisao",
-    "template",
-    "assunto",
-    "mensagem",
-    "rotulo",
-    "acao",
-    "notifica_ue",
-)
 
 
 def _analisar_pela_sme(
     solicitacao: SolicitacaoManutencao,
     usuario: Usuario,
     capture: Any,
-    metodo: str,
-    decisao: str,
+    analise: AnaliseGmeSme,
 ) -> dict[str, Any]:
     """Analisa a solicitação pela GME/SME executando os callbacks."""
     situacao = SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
@@ -1411,13 +1420,13 @@ def _analisar_pela_sme(
         situacao=situacao
     )
     with capture(execute=True):
-        return getattr(SolicitacaoManutencaoDreService(), metodo)(
+        return getattr(SolicitacaoManutencaoDreService(), analise.metodo)(
             {
                 "id": solicitacao.id,
                 "codigo": solicitacao.codigo,
                 "situacao": situacao,
             },
-            {"decisao": decisao, "observacoes": "Observação da GME."},
+            {"decisao": analise.decisao, "observacoes": "Observação da GME."},
             usuario,
         )
 
@@ -1426,16 +1435,9 @@ def _analisar_pela_sme(
     FRONTEND_URL="https://comapre.exemplo.gov.br/",
     DEFAULT_FROM_EMAIL="Manutenção Escolar <noreply@exemplo.gov.br>",
 )
-@pytest.mark.parametrize(NOMES_ANALISE_GME_SME, ANALISES_GME_SME)
+@pytest.mark.parametrize("analise", ANALISES_GME_SME)
 def test_analise_da_gme_sme_envia_e_mail_aos_usuarios_ue_e_dre(
-    metodo: str,
-    decisao: str,
-    template: str,
-    assunto: str,
-    mensagem: str,
-    rotulo: str,
-    acao: str,
-    notifica_ue: bool,
+    analise: AnaliseGmeSme,
     solicitacao_aguardando_dre: SolicitacaoManutencao,
     gestor_dre: Usuario,
     usuario_ue: Usuario,
@@ -1448,28 +1450,27 @@ def test_analise_da_gme_sme_envia_e_mail_aos_usuarios_ue_e_dre(
         solicitacao_aguardando_dre,
         usuario_gme,
         django_capture_on_commit_callbacks,
-        metodo,
-        decisao,
+        analise,
     )
 
     htmls = {
         email.to[0]: str(email.alternatives[0][0]) for email in mail.outbox
     }
     esperados = {gestor_dre.email}
-    if notifica_ue:
+    if analise.notifica_ue:
         esperados.add(usuario_ue.email)
         assert (
             f"Prezado(a) Maria Diretora - RF{usuario_ue.username},"
             in htmls[usuario_ue.email]
         )
     assert len(mail.outbox) == len(esperados)
-    assert all(email.subject == assunto for email in mail.outbox)
+    assert all(email.subject == analise.assunto for email in mail.outbox)
     assert set(htmls) == esperados
     assert "Prezado(a) Ana Gestora - RF1234567," in htmls[gestor_dre.email]
     data_registro = timezone.localtime(solicitacao_aguardando_dre.criado_em)
     data_alteracao = timezone.localtime(resultado["analise"]["criado_em"])
     for html in htmls.values():
-        assert mensagem in html
+        assert analise.mensagem in html
         assert "Número da Solicitação:</strong> 0000009" in html
         assert (
             "Data de registro da Solicitação:</strong> "
@@ -1480,13 +1481,16 @@ def test_analise_da_gme_sme_envia_e_mail_aos_usuarios_ue_e_dre(
         assert (
             f"Solicitante:</strong> Maria Diretora - RF {usuario_ue.username}"
         ) in html
-        assert f"{rotulo}:</strong> Carla GME - RF 5550001" in html
+        assert (f"{analise.rotulo}:</strong> Carla GME - RF 5550001") in html
         assert (
             "Data da alteração de situação:</strong> "
             f"{data_alteracao.strftime('%d/%m/%Y')}"
         ) in html
         assert f"Hora:</strong> {data_alteracao.strftime('%H:%M')}" in html
-        assert (f"Observações da {acao}:</strong> Observação da GME.") in html
+        assert (
+            f"Observações da {analise.observacoes}:</strong> "
+            "Observação da GME."
+        ) in html
         assert (
             'href="https://comapre.exemplo.gov.br/solicitacao_manutencao/'
             f'visualizar/{solicitacao_aguardando_dre.uuid}"'
@@ -1497,7 +1501,7 @@ def test_analise_da_gme_sme_envia_e_mail_aos_usuarios_ue_e_dre(
 @override_settings(
     DEFAULT_FROM_EMAIL="Manutenção Escolar <noreply@exemplo.gov.br>"
 )
-@pytest.mark.parametrize(NOMES_ANALISE_GME_SME, ANALISES_GME_SME)
+@pytest.mark.parametrize("analise", ANALISES_GME_SME)
 @pytest.mark.parametrize(
     ("com_dre", "destinatarios"),
     [(True, ["ana.gestora@dre.com"]), (False, [])],
@@ -1505,14 +1509,7 @@ def test_analise_da_gme_sme_envia_e_mail_aos_usuarios_ue_e_dre(
 def test_analise_da_gme_sme_de_solicitacao_da_dre_sem_unidade(
     com_dre: bool,
     destinatarios: list[str],
-    metodo: str,
-    decisao: str,
-    template: str,
-    assunto: str,
-    mensagem: str,
-    rotulo: str,
-    acao: str,
-    notifica_ue: bool,
+    analise: AnaliseGmeSme,
     gestor_dre: Usuario,
     usuario_gme: Usuario,
     celery_sincrono: None,
@@ -1536,8 +1533,7 @@ def test_analise_da_gme_sme_de_solicitacao_da_dre_sem_unidade(
         solicitacao,
         usuario_gme,
         django_capture_on_commit_callbacks,
-        metodo,
-        decisao,
+        analise,
     )
 
     assert [email.to[0] for email in mail.outbox] == destinatarios
@@ -1581,20 +1577,13 @@ def test_falha_no_envio_da_analise_da_gme_sme_e_registrada(
     )
 
 
-@pytest.mark.parametrize(NOMES_ANALISE_GME_SME, ANALISES_GME_SME)
+@pytest.mark.parametrize("analise", ANALISES_GME_SME)
 def test_template_da_analise_da_gme_sme_exibe_rotulos_proprios(
-    metodo: str,
-    decisao: str,
-    template: str,
-    assunto: str,
-    mensagem: str,
-    rotulo: str,
-    acao: str,
-    notifica_ue: bool,
+    analise: AnaliseGmeSme,
 ) -> None:
     """Exibe a mensagem e os rótulos da análise pela GME/SME."""
     html = render_to_string(
-        template,
+        analise.template,
         {
             "nome_destinatario": "Ana Gestora",
             "rf_destinatario": "1234567",
@@ -1605,6 +1594,8 @@ def test_template_da_analise_da_gme_sme_exibe_rotulos_proprios(
     )
 
     assert "Prezado(a) Ana Gestora - RF1234567," in html
-    assert mensagem in html
-    assert f"{rotulo}:</strong> Carla GME - RF 5550001" in html
-    assert (f"Observações da {acao}:</strong> Tudo certo.") in html
+    assert analise.mensagem in html
+    assert (f"{analise.rotulo}:</strong> Carla GME - RF 5550001") in html
+    assert (
+        f"Observações da {analise.observacoes}:</strong> Tudo certo."
+    ) in html
