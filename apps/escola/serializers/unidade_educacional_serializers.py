@@ -179,7 +179,7 @@ class UnidadeEducacionalSerializer(serializers.ModelSerializer):
     subprefeitura = SubprefeituraUnidadeEducacionalSerializer(read_only=True)
     lote = LoteUnidadeEducacionalSerializer(read_only=True)
     dados = DadosUnidadeEducacionalSerializer(read_only=True)
-    responsaveis = ResponsavelAtualUnidadeSerializer(
+    responsaveis: serializers.Field = ResponsavelAtualUnidadeSerializer(
         source="responsaveis_atuais",
         many=True,
         read_only=True,
