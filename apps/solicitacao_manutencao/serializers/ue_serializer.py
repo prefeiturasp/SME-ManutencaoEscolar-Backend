@@ -22,6 +22,15 @@ class SolicitacaoManutencaoUeCriarEditarSerializer(
         queryset=Unidadeeducacional.objects.all(),
         required=True,
     )
+    devolutiva = serializers.CharField(required=False, allow_blank=True)
+
+    class Meta(SolicitacaoManutencaoCriarEditarSerializer.Meta):
+        """Inclui a devolutiva da UE nos campos de entrada."""
+
+        fields = (
+            *SolicitacaoManutencaoCriarEditarSerializer.Meta.fields,
+            "devolutiva",
+        )
 
 
 class SolicitacaoManutencaoDetalheUeSerializer(
