@@ -122,7 +122,7 @@ class PrecoMaterial(BaseModel):
     def __str__(self) -> str:
         """Retorna o material, o período de referência e o valor do preço."""
         return (
-            f"{self.material.codigo} - "
+            f"{self.material.codigo} - {self.material.nome} - "
             f"{self.ano}/{self.semestre}º semestre - "
-            f"R$ {self.preco}"
+            f"R$ {self.preco:.2f}".replace(".", ",")
         )
