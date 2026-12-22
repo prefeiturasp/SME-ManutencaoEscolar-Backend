@@ -188,9 +188,10 @@ def test_task_repete_quando_o_receptor_falha_com_5xx(
 ) -> None:
     """Propaga o erro 5xx para que o Celery agende nova tentativa."""
     _responder(monkeypatch, 503)
+    envelope = _envelope("x", {})
 
     with pytest.raises(requests.HTTPError):
-        enviar_webhook_notificacao_task.run(_envelope("x", {}))
+        enviar_webhook_notificacao_task.run(envelope)
 
 
 def test_task_nao_repete_quando_o_receptor_rejeita_com_4xx(
@@ -401,8 +402,8 @@ def test_endpoint_rejeita_evento_invalido(envelope: dict[str, Any]) -> None:
             "solicitar_revisao",
             SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
             ["solicitacao.devolvida_para_revisao"],
-            "alterou a solicitação de manutenção n° 0000009 para "
-            '"Necessidade de revisão (UE)".',
+            "alterou a solicitação de manutenção n° 0000009 para a situação "
+            "Necessidade de revisão (UE).",
             False,
         ),
     ],

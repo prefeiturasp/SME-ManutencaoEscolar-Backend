@@ -32,10 +32,11 @@ MSG_SOLICITACAO_ENVIADA_PARA_SUA_ANALISE = (
 )
 MSG_SOLICITACAO_DEVOLVIDA_PARA_REVISAO = (
     "Usuário {nome} RF {rf} alterou a solicitação de manutenção n° {codigo} "
-    'para "Necessidade de revisão (UE)".'
+    "para a situação Necessidade de revisão (UE)."
 )
-MSG_ACESSAR_SOLICITACAO_PARA_REVISAO = (
-    "Acesse AQUI a solicitação para revisão."
+MSG_DETALHE_SOLICITACAO_DEVOLVIDA_PARA_REVISAO = (
+    "Usuário {nome} RF {rf} alterou a situação da solicitação de manutenção "
+    "n° {codigo} para Necessidade de revisão (UE)."
 )
 
 
