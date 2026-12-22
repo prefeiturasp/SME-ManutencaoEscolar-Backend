@@ -4,6 +4,7 @@ from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q, QuerySet
+from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotAuthenticated
@@ -15,6 +16,7 @@ from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
 
 from apps.core.pagination import PaginacaoPadrao
+from apps.material.filters import MaterialFilter
 from apps.material.models import Material
 from apps.material.schemas import MATERIAL_SCHEMA
 from apps.material.serializers import (
@@ -46,6 +48,8 @@ class MaterialViewSet(
         "precos",
         "precos__grupo",
     )
+    filter_backends = [DjangoFilterBackend]
+    filterset_class = MaterialFilter
 
     http_method_names = ["get", "post", "options"]
 
@@ -59,14 +63,17 @@ class MaterialViewSet(
 
         Returns:
             QuerySet: Consulta dos materiais, filtrada pelo termo informado no
-                parâmetro `busca`, quando fornecido.
+                parâmetro `nome_ou_codigo`, quando fornecido.
         """
         queryset = super().get_queryset()
-        busca = self.request.query_params.get("busca", "").strip()
+        nome_ou_codigo = self.request.query_params.get(
+            "nome_ou_codigo", ""
+        ).strip()
 
-        if busca:
+        if nome_ou_codigo:
             queryset = queryset.filter(
-                Q(nome__icontains=busca) | Q(codigo__icontains=busca)
+                Q(nome__icontains=nome_ou_codigo)
+                | Q(codigo__icontains=nome_ou_codigo)
             )
 
         return queryset

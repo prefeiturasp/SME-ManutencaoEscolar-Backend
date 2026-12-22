@@ -259,19 +259,19 @@ class TestMaterialViewSet:
         ]
 
     @pytest.mark.parametrize(
-        "busca",
+        "nome_ou_codigo",
         ["Cimento", "cimento", "123"],
     )
     def test_deve_filtrar_materiais_por_nome_ou_codigo(
         self,
         api_cliente,
         material_cadastrado,
-        busca: str,
+        nome_ou_codigo: str,
     ) -> None:
         """Deve localizar materiais pelo nome ou código."""
         resposta = api_cliente.get(
             "/api/v1/materiais/",
-            {"busca": busca},
+            {"nome_ou_codigo": nome_ou_codigo},
         )
 
         assert resposta.status_code == status.HTTP_200_OK
@@ -290,7 +290,7 @@ class TestMaterialViewSet:
         """Deve retornar uma lista vazia quando não houver correspondências."""
         resposta = api_cliente.get(
             "/api/v1/materiais/",
-            {"busca": "material inexistente"},
+            {"nome_ou_codigo": "material inexistente"},
         )
 
         assert resposta.status_code == status.HTTP_200_OK
