@@ -45,6 +45,7 @@ class SolicitacaoManutencaoDreCriarSerializer(
         required=False,
         allow_null=True,
     )
+    devolutiva = serializers.CharField(required=False, allow_blank=True)
 
     class Meta(SolicitacaoManutencaoCriarEditarSerializer.Meta):
         """Inclui os campos exclusivos da DRE nos campos de entrada."""
@@ -53,6 +54,7 @@ class SolicitacaoManutencaoDreCriarSerializer(
             *SolicitacaoManutencaoCriarEditarSerializer.Meta.fields,
             "diretoria_regional",
             "servidor_responsavel_ue",
+            "devolutiva",
         )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:

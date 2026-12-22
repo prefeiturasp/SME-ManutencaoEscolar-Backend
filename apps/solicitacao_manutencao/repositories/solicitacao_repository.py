@@ -385,11 +385,15 @@ class SolicitacaoManutencaoBaseRepository:
         Returns:
             Dados atualizados da solicitação.
         """
+        observacoes = dados.pop("devolutiva", "")
         self._atualizar_campos(solicitacao, dados, usuario)
         dados_atualizados = self.model.objects.get(pk=solicitacao["id"])
         if dados_atualizados.situacao != solicitacao.get("situacao"):
             self.registrar_situacao(
-                solicitacao["id"], dados_atualizados.situacao, usuario
+                solicitacao["id"],
+                dados_atualizados.situacao,
+                usuario,
+                observacoes,
             )
         return self._serializar(dados_atualizados)
 
