@@ -232,6 +232,15 @@ class SolicitacaoManutencaoDetalheSerializer(serializers.ModelSerializer):
     )
     criado_por_perfil = serializers.CharField(read_only=True, allow_null=True)
     servidor_responsavel_ue = serializers.SerializerMethodField()
+    nome_usuario = serializers.CharField(
+        read_only=True, required=False, allow_null=True
+    )
+    username = serializers.CharField(
+        read_only=True, required=False, allow_null=True
+    )
+    observacoes_ultima_analise = serializers.CharField(
+        read_only=True, required=False, allow_null=True, allow_blank=True
+    )
 
     def get_unidade_educacional(
         self, obj: dict[str, Any] | SolicitacaoManutencao
@@ -305,13 +314,14 @@ class SolicitacaoManutencaoDetalheSerializer(serializers.ModelSerializer):
         if responsavel_id is None:
             return None
         from apps.escola.models import ResponsavelUnidade
-        from apps.solicitacao_manutencao.serializers.ue_serializer import (
-            ServidorResponsavelUeSerializer,
+        from apps.escola.serializers.unidade_educacional_serializers import (
+            ResponsavelUnidadeResumoSerializer,
         )
 
         responsavel = ResponsavelUnidade.objects.get(pk=responsavel_id)
         return cast(
-            dict[str, Any], ServidorResponsavelUeSerializer(responsavel).data
+            dict[str, Any],
+            ResponsavelUnidadeResumoSerializer(responsavel).data,
         )
 
     class Meta:
@@ -331,6 +341,9 @@ class SolicitacaoManutencaoDetalheSerializer(serializers.ModelSerializer):
             "fase",
             "servicos",
             "solicitante",
+            "nome_usuario",
+            "username",
+            "observacoes_ultima_analise",
             "criado_por_nome",
             "criado_por_username",
             "criado_por_perfil",

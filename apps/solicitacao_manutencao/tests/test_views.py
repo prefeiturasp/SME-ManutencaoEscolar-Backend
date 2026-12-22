@@ -63,18 +63,18 @@ from apps.solicitacao_manutencao.models import (
     SolicitacaoManutencao,
 )
 from apps.solicitacao_manutencao.serializers.base_serializer import (
-    SolicitacaoManutencaoCriarEditarSerializer,
     SolicitacaoManutencaoListSerializer,
 )
 from apps.solicitacao_manutencao.serializers.dre_serializer import (
     HistoricoAprovacaoSolicitacaoSerializer,
     HistoricoReprovacaoSolicitacaoSerializer,
     HistoricoRevisaoSolicitacaoSerializer,
-    SolicitacaoManutencaoDetalheDreSmeSerializer,
+    SolicitacaoManutencaoDetalheDreSerializer,
     SolicitacaoManutencaoDreCriarSerializer,
 )
 from apps.solicitacao_manutencao.serializers.ue_serializer import (
     SolicitacaoManutencaoDetalheUeSerializer,
+    SolicitacaoManutencaoUeCriarEditarSerializer,
 )
 from apps.usuarios.constants import PerfilAcesso
 from apps.usuarios.models import HistoricoAcessoUsuario, Usuario
@@ -161,13 +161,13 @@ def test_seleciona_serializer_conforme_acao(usuario_ue: Usuario) -> None:
     view_ue.action = "criar_solicitacao_ue"
     assert (
         view_ue.get_serializer_class()
-        is SolicitacaoManutencaoCriarEditarSerializer
+        is SolicitacaoManutencaoUeCriarEditarSerializer
     )
 
     view_ue.action = "editar_solicitacao_ue"
     assert (
         view_ue.get_serializer_class()
-        is SolicitacaoManutencaoCriarEditarSerializer
+        is SolicitacaoManutencaoUeCriarEditarSerializer
     )
 
     view.action = "retrieve"
@@ -231,7 +231,16 @@ def test_seleciona_serializer_de_analise_para_perfil_dre(
     view.action = "retrieve"
     assert (
         view.get_serializer_class()
-        is SolicitacaoManutencaoDetalheDreSmeSerializer
+        is SolicitacaoManutencaoDetalheDreSerializer
+    )
+
+    requisicao_dre = APIRequestFactory().get(URL_SOLICITACOES)
+    force_authenticate(requisicao_dre, user=usuario)
+    view.request = Request(requisicao_dre)
+    view.action = "retrieve"
+    assert (
+        view.get_serializer_class()
+        is SolicitacaoManutencaoDetalheDreSerializer
     )
 
 
@@ -640,11 +649,19 @@ def test_lista_retorna_rotulo_do_solicitante(
     ]
 
 
+@pytest.mark.parametrize(
+    "situacao",
+    [
+        SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE,
+        SituacaoSolicitacao.REPROVADA_GME_SME,
+    ],
+)
 def test_busca_solicitacao_por_uuid(
     api_cliente_perfil,
     unidade_educacional_emef: Any,
     usuario_ue: Usuario,
     historico_responsavel: HistoricoResponsavel,
+    situacao: SituacaoSolicitacao,
 ) -> None:
     """Retorna os dados completos da solicitação pelo UUID."""
     usuario_ue.username = historico_responsavel.responsavel.registro_funcional
@@ -664,8 +681,14 @@ def test_busca_solicitacao_por_uuid(
         tipo_atendimento="urgente",
         informacoes_adicionais="Reparo prioritário.",
         unidade_educacional=unidade_educacional_emef,
-        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
+        situacao=situacao,
         criado_por=usuario_ue,
+    )
+    HistoricoAnaliseSolicitacao.objects.create(
+        solicitacao_manutencao=solicitacao,
+        usuario=usuario_dre,
+        decisao=situacao,
+        observacoes="Análise mais recente da DRE.",
     )
 
     resposta = cliente.get(URL_SOLICITACAO.format(solicitacao.uuid))
@@ -701,25 +724,13 @@ def test_busca_solicitacao_por_uuid(
             "responsaveis": [
                 {
                     "uuid": str(historico_responsavel.responsavel.uuid),
-                    "registro_funcional": (
-                        historico_responsavel.responsavel.registro_funcional
-                    ),
                     "nome": historico_responsavel.responsavel.nome,
-                    "email": historico_responsavel.responsavel.email,
-                    "telefone": historico_responsavel.responsavel.telefone,
-                    "celular": historico_responsavel.responsavel.celular,
-                    "cargo": {
-                        "codigo": historico_responsavel.cargo.codigo,
-                        "nome": historico_responsavel.cargo.nome,
-                    },
-                    "ativo": True,
-                    "criado_pelo_sincronizador": False,
                 }
             ],
         },
         "diretoria_regional": None,
         "servidor_responsavel_ue": None,
-        "situacao": "aguardando_analise_dre",
+        "situacao": situacao.value,
         "data_envio": None,
         "fase": "solicitacao",
         "servicos": [],
@@ -728,6 +739,9 @@ def test_busca_solicitacao_por_uuid(
         "criado_por_perfil": usuario_ue.perfil,
         "atualizado_por_nome": None,
         "atualizado_por_username": None,
+        "nome_usuario": usuario_dre.nome,
+        "username": usuario_dre.username,
+        "observacoes_ultima_analise": "Análise mais recente da DRE.",
         "criado_em": DateTimeField().to_representation(solicitacao.criado_em),
         "atualizado_em": DateTimeField().to_representation(
             solicitacao.atualizado_em
@@ -1823,6 +1837,29 @@ def test_sme_lista_solicitacoes_enviadas_para_gme_sme(
     assert resultados[0]["situacao"] == "aguardando_analise_gme_sme"
     assert resultados[0]["fase"] == "solicitacao"
     assert resultados[0]["data_envio"] is not None
+
+
+def test_sme_detalhe_nao_retorna_responsaveis_da_unidade(
+    api_cliente_perfil,
+    unidade_educacional_emef: Any,
+    usuario_ativo: Usuario,
+    historico_responsavel: HistoricoResponsavel,
+) -> None:
+    """O detalhe da SME não expõe responsáveis da unidade educacional."""
+    cliente = api_cliente_perfil(PerfilAcesso.SME)
+    solicitacao = _criar_solicitacao_gme_sme(
+        unidade_educacional_emef,
+        usuario_ativo,
+        "sme-sem-responsaveis",
+        solicitante="dre",
+        data_envio=timezone.now(),
+    )
+    assert historico_responsavel.ativo is True
+
+    resposta = cliente.get(URL_SOLICITACAO.format(solicitacao.uuid))
+
+    assert resposta.status_code == status.HTTP_200_OK
+    assert "responsaveis" not in resposta.json()["unidade_educacional"]
 
 
 def test_sme_filtra_solicitacoes_pelos_filtros_da_listagem(

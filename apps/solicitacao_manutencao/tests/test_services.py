@@ -870,6 +870,7 @@ def test_dre_lista_e_detalha_solicitacao_criada_para_ela_mesma(
     assert [item["codigo"] for item in listagem] == [resultado["codigo"]]
     assert detalhes is not None
     assert detalhes["unidade_educacional_id"] is None
+    assert "observacoes_ultima_analise" not in detalhes
 
 
 def test_dre_criacao_com_solicitante_ue_rejeita_unidade_de_outra_dre(

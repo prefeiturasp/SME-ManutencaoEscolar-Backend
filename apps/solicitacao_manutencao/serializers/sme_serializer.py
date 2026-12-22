@@ -2,6 +2,9 @@
 
 from rest_framework import serializers
 
+from apps.escola.serializers.unidade_educacional_serializers import (
+    UnidadeEducacionalResumoSerializer,
+)
 from apps.solicitacao_manutencao.constants import (
     MSG_DECISAO_GME_SME_DEVE_SER_APROVADA,
     MSG_DECISAO_GME_SME_DEVE_SER_REPROVADA,
@@ -9,6 +12,17 @@ from apps.solicitacao_manutencao.constants import (
     SituacaoSolicitacao,
 )
 from apps.solicitacao_manutencao.models import HistoricoAnaliseSolicitacao
+from apps.solicitacao_manutencao.serializers.base_serializer import (
+    SolicitacaoManutencaoDetalheSerializer,
+)
+
+
+class SolicitacaoManutencaoDetalheSmeSerializer(
+    SolicitacaoManutencaoDetalheSerializer
+):
+    """Serializa os detalhes de uma solicitação para o perfil SME."""
+
+    serializer_unidade_educacional = UnidadeEducacionalResumoSerializer
 
 
 class HistoricoAnaliseGmeSmeSerializer(serializers.ModelSerializer):

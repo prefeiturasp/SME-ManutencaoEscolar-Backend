@@ -22,6 +22,35 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
 
     campos_analise = ("decisao", "observacoes")
 
+    def get_detalhes_solicitacao(
+        self, usuario: Usuario | None, uuid: str
+    ) -> dict[str, Any] | None:
+        """Busca os detalhes da solicitação e inclui a última análise.
+
+        Args:
+            usuario: Usuário DRE responsável pela solicitação.
+            uuid: UUID da solicitação.
+
+        Returns:
+            Detalhes da solicitação com as observações da última análise,
+            ou ``None`` se ela não estiver visível ao usuário.
+        """
+        solicitacao = super().get_detalhes_solicitacao(usuario, uuid)
+        situacoes_com_analise_visivel = {
+            SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE,
+            SituacaoSolicitacao.REPROVADA_GME_SME,
+        }
+        if (
+            solicitacao is not None
+            and solicitacao["situacao"] in situacoes_com_analise_visivel
+        ):
+            ultima_analise = self.obter_ultima_analise(solicitacao["id"])
+            solicitacao.update(ultima_analise)
+            solicitacao["observacoes_ultima_analise"] = ultima_analise[
+                "observacoes_ultima_analise"
+            ]
+        return solicitacao
+
     def listar_por_usuario(
         self, usuario: Usuario | None
     ) -> QuerySet[SolicitacaoManutencao, dict[str, Any]]:

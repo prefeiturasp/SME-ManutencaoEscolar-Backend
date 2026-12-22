@@ -23,16 +23,17 @@ from apps.solicitacao_manutencao.serializers.dre_serializer import (
     HistoricoAprovacaoSolicitacaoSerializer,
     HistoricoReprovacaoSolicitacaoSerializer,
     HistoricoRevisaoSolicitacaoSerializer,
-    SolicitacaoManutencaoDetalheDreSmeSerializer,
     SolicitacaoManutencaoDreCriarSerializer,
 )
 from apps.solicitacao_manutencao.serializers.sme_serializer import (
     HistoricoAprovacaoGmeSmeSerializer,
     HistoricoReprovacaoGmeSmeSerializer,
     HistoricoRevisaoGmeSmeSerializer,
+    SolicitacaoManutencaoDetalheSmeSerializer,
 )
 from apps.solicitacao_manutencao.serializers.ue_serializer import (
     SolicitacaoManutencaoDetalheUeSerializer,
+    SolicitacaoManutencaoUeCriarEditarSerializer,
 )
 
 _TAG_SOLICITACAO = "Solicitação de manutenção"
@@ -86,7 +87,7 @@ _SOLICITACAO_DETALHE_RESPONSE = PolymorphicProxySerializer(
     component_name="SolicitacaoManutencaoDetalhe",
     serializers=[
         SolicitacaoManutencaoDetalheUeRespostaSerializer,
-        SolicitacaoManutencaoDetalheDreSmeSerializer,
+        SolicitacaoManutencaoDetalheSmeSerializer,
     ],
     resource_type_field_name=None,
 )
@@ -498,7 +499,9 @@ SOLICITACAO_MANUTENCAO_SCHEMA = extend_schema_view(
             "inclui os dados da análise mais recente: `nome_usuario`, "
             "`username` e `observacoes_ultima_analise`. Nos demais casos, "
             "esses campos "
-            "não são retornados. Para o perfil UE, `unidade_educacional` "
+            "não são retornados. Para o perfil DRE, inclui "
+            "`observacoes_ultima_analise` quando houver análise. Para o "
+            "perfil UE, `unidade_educacional` "
             "não inclui `id`, `status` e `responsaveis`."
         ),
         operation_id="buscarSolicitacaoManutencao",
@@ -599,7 +602,7 @@ SOLICITACAO_MANUTENCAO_UE_SCHEMA = extend_schema_view(
                 ),
             )
         ],
-        request=SolicitacaoManutencaoCriarEditarSerializer,
+        request=SolicitacaoManutencaoUeCriarEditarSerializer,
         responses={
             201: SolicitacaoManutencaoCriarEditarSerializer,
             400: OpenApiResponse(description=_DADOS_INVALIDOS),
@@ -643,7 +646,7 @@ SOLICITACAO_MANUTENCAO_UE_SCHEMA = extend_schema_view(
                 ),
             )
         ],
-        request=SolicitacaoManutencaoCriarEditarSerializer,
+        request=SolicitacaoManutencaoUeCriarEditarSerializer,
         responses={
             200: _SOLICITACAO_EDICAO_RESPOSTA_SERIALIZER,
             400: OpenApiResponse(description=_DADOS_INVALIDOS),
