@@ -35,10 +35,14 @@ class MaterialViewSet(
 ):
     """Disponibiliza consulta e importação de materiais."""
 
+    lookup_field = "uuid"
     permission_classes = [PermissaoCadastros]
     pagination_class = PaginacaoPadrao
     serializer_class = MaterialConsultaSerializer
-    queryset = Material.objects.all()
+    queryset = Material.objects.prefetch_related(
+        "precos",
+        "precos__grupo",
+    )
 
     http_method_names = ["get", "post", "options"]
 
