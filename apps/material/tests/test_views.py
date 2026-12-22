@@ -238,3 +238,61 @@ class TestMaterialViewSet:
         assert resposta.data == ["Grupo inválido."]
         assert not Grupo.objects.exists()
         assert not Material.objects.exists()
+
+    def test_deve_listar_materiais_sem_filtro(
+        self,
+        api_cliente,
+        material_cadastrado,
+    ) -> None:
+        """Deve retornar os dados básicos dos materiais cadastrados."""
+        resposta = api_cliente.get("/api/v1/materiais/")
+
+        assert resposta.status_code == status.HTTP_200_OK
+        assert resposta.data["count"] == 1
+        assert resposta.data["results"] == [
+            {
+                "uuid": str(material_cadastrado.uuid),
+                "nome": material_cadastrado.nome,
+                "codigo": material_cadastrado.codigo,
+                "unidade_medida": material_cadastrado.unidade_medida,
+            }
+        ]
+
+    @pytest.mark.parametrize(
+        "busca",
+        ["Cimento", "cimento", "123"],
+    )
+    def test_deve_filtrar_materiais_por_nome_ou_codigo(
+        self,
+        api_cliente,
+        material_cadastrado,
+        busca: str,
+    ) -> None:
+        """Deve localizar materiais pelo nome ou código."""
+        resposta = api_cliente.get(
+            "/api/v1/materiais/",
+            {"busca": busca},
+        )
+
+        assert resposta.status_code == status.HTTP_200_OK
+        assert resposta.data["count"] == 1
+        assert resposta.data["results"][0] == {
+            "uuid": str(material_cadastrado.uuid),
+            "nome": material_cadastrado.nome,
+            "codigo": material_cadastrado.codigo,
+            "unidade_medida": material_cadastrado.unidade_medida,
+        }
+
+    def test_deve_retornar_lista_vazia_quando_nao_encontrar_material(
+        self,
+        api_cliente,
+    ) -> None:
+        """Deve retornar uma lista vazia quando não houver correspondências."""
+        resposta = api_cliente.get(
+            "/api/v1/materiais/",
+            {"busca": "material inexistente"},
+        )
+
+        assert resposta.status_code == status.HTTP_200_OK
+        assert resposta.data["count"] == 0
+        assert resposta.data["results"] == []

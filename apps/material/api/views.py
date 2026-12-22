@@ -55,7 +55,11 @@ class MaterialViewSet(
         self.importacao_service = ImportacaoMaterialService()
 
     def get_queryset(self) -> QuerySet:
-        """Retorna os materiais filtrados pelo nome ou código."""
+        """Retorna os materiais filtrados pelo nome ou código.
+
+        Returns:
+            QuerySet: _description_
+        """
         queryset = super().get_queryset()
         busca = self.request.query_params.get("busca", "").strip()
 
@@ -67,7 +71,11 @@ class MaterialViewSet(
         return queryset
 
     def get_serializer_class(self) -> type[BaseSerializer]:
-        """Define o serializer conforme a operação solicitada."""
+        """Define o serializer conforme a operação solicitada.
+
+        Returns:
+            type[BaseSerializer]: _description_
+        """
         if self.action == "list":
             return MaterialListaSerializer
 
