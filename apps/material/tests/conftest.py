@@ -16,7 +16,7 @@ def grupo_cadastrado(usuario_ativo: Usuario) -> Grupo:
     """Cria um grupo de materiais para os testes."""
     return Grupo.objects.create(
         codigo="01",
-        nome="Construção",
+        nome="Materiais",
         criado_por=usuario_ativo,
     )
 
