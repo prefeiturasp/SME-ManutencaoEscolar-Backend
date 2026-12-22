@@ -1,8 +1,6 @@
 """Schemas OpenAPI dos endpoints de materiais."""
 
-from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
-    OpenApiParameter,
     OpenApiResponse,
     extend_schema,
     extend_schema_view,
@@ -28,15 +26,6 @@ MATERIAL_SCHEMA = extend_schema_view(
             " A resposta contém somente nome, código e unidade de medida."
         ),
         operation_id="consultarMateriais",
-        parameters=[
-            OpenApiParameter(
-                name="busca",
-                type=OpenApiTypes.STR,
-                location=OpenApiParameter.QUERY,
-                required=False,
-                description="Parte do nome ou código do material.",
-            ),
-        ],
         responses={
             200: MaterialListaSerializer(many=True),
             401: OpenApiResponse(description=MENSAGEM_ERRO_401),
@@ -45,9 +34,9 @@ MATERIAL_SCHEMA = extend_schema_view(
     ),
     retrieve=extend_schema(
         tags=["Material"],
-        summary="Consulta material por ID",
+        summary="Consulta material por UUID",
         description="Retorna os dados de um material específico.",
-        operation_id="consultarMaterialPorId",
+        operation_id="consultarMaterialPorUuid",
         responses={
             200: MaterialConsultaSerializer,
             401: OpenApiResponse(description=MENSAGEM_ERRO_401),
