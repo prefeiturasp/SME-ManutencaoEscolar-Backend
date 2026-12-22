@@ -357,7 +357,7 @@ class ImportacaoMaterialService:
         return re.sub(r"\s+", " ", texto.replace("\xa0", " ")).strip()
 
     def _normalizar_codigo(self, valor: Any) -> str:
-        """Converta códigos numéricos do Excel para texto sem casas decimais.
+        """Transforma códigos numéricos do Excel para texto sem casas decimais.
 
         Args:
             valor (Any): Código lido da planilha.
@@ -492,7 +492,7 @@ class ImportacaoMaterialService:
         )
 
     def _converter_preco(self, valor: Any, numero_linha: int) -> Decimal:
-        """Converta e valida o custo unitário como Decimal.
+        """Transforma e valida o custo unitário como Decimal.
 
         Aceita valores no formato numérico ou monetário brasileiro e verifica
         se o preço é finito e  não negativo.

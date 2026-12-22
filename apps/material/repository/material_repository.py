@@ -22,7 +22,7 @@ class MaterialRepository:
         semestre: int,
         usuario: Usuario,
     ) -> dict[str, int]:
-        """Persista grupos, materiais e preços da importação.
+        """Registra grupos, materiais e preços da importação.
 
         Coordena a criação e atualização dos grupos e materiais e a
         persistência dos preços correspondentes ao período informado.
@@ -116,7 +116,6 @@ class MaterialRepository:
                 codigo=codigo,
                 nome=nome,
                 criado_por=usuario,
-                atualizado_por=usuario,
             )
             for codigo, nome in grupos_por_codigo.items()
             if codigo not in grupos_existentes
@@ -192,7 +191,6 @@ class MaterialRepository:
                 nome=nome,
                 unidade_medida=unidade,
                 criado_por=usuario,
-                atualizado_por=usuario,
             )
             for codigo, nome, unidade in chaves_materiais
             if (codigo, nome, unidade) not in materiais_existentes
@@ -294,7 +292,6 @@ class MaterialRepository:
                         ano=ano,
                         semestre=semestre,
                         criado_por=usuario,
-                        atualizado_por=usuario,
                     )
                 )
                 continue
