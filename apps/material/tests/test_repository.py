@@ -12,30 +12,14 @@ from apps.material.repository.material_repository import MaterialRepository
 class TestMaterialRepository:
     """Testa a criação e atualização de grupos, materiais e preços."""
 
-    @staticmethod
-    def criar_registro(
-        codigo: str = "100",
-        grupo_codigo: str = "01",
-        preco: str = "12.50",
-        nome: str = "Cimento",
-        unidade: str = "SC",
-    ) -> dict:
-        """Monta um registro no formato consumido pelo repositório."""
-        return {
-            "codigo": codigo,
-            "nome": nome,
-            "unidade_medida": unidade,
-            "grupo_codigo": grupo_codigo,
-            "grupo_nome": "Construção",
-            "preco": Decimal(preco),
-        }
-
-    def test_deve_criar_grupo_material_e_preco(self, usuario_ativo) -> None:
+    def test_deve_criar_grupo_material_e_preco(
+        self, usuario_ativo, criar_registro_material
+    ) -> None:
         """Deve persistir todos os registros novos da importação."""
         repository = MaterialRepository()
 
         resultado = repository.importar(
-            registros=[self.criar_registro()],
+            registros=[criar_registro_material],
             grupos=[{"codigo": "01", "nome": "Construção"}],
             ano=2026,
             semestre=1,
@@ -61,12 +45,12 @@ class TestMaterialRepository:
         assert preco.atualizado_por is None
 
     def test_deve_ignorar_grupo_duplicado_com_mesmo_nome(
-        self, usuario_ativo
+        self, usuario_ativo, criar_registro_material
     ) -> None:
         """Deve consolidar grupos repetidos com a mesma descrição."""
         repository = MaterialRepository()
         resultado = repository.importar(
-            registros=[self.criar_registro()],
+            registros=[criar_registro_material],
             grupos=[
                 {"codigo": "01", "nome": "Construção"},
                 {"codigo": "01", "nome": "Construção"},
@@ -96,13 +80,13 @@ class TestMaterialRepository:
             )
 
     def test_deve_atualizar_nome_de_grupo_existente(
-        self, usuario_ativo
+        self, usuario_ativo, criar_registro_material
     ) -> None:
         """Deve atualizar nome e auditoria do grupo já cadastrado."""
         grupo = Grupo.objects.create(codigo="01", nome="Nome antigo")
 
         resultado = MaterialRepository().importar(
-            registros=[self.criar_registro()],
+            registros=[criar_registro_material],
             grupos=[{"codigo": "01", "nome": "Construção"}],
             ano=2026,
             semestre=1,
@@ -116,7 +100,7 @@ class TestMaterialRepository:
         assert resultado["grupos_criados"] == 0
 
     def test_nao_deve_atualizar_grupo_quando_nome_nao_mudar(
-        self, usuario_ativo
+        self, usuario_ativo, criar_registro_material
     ) -> None:
         """Deve preservar auditoria quando a descrição permanece igual."""
         grupo = Grupo.objects.create(
@@ -125,7 +109,7 @@ class TestMaterialRepository:
         data_atualizacao = grupo.atualizado_em
 
         MaterialRepository().importar(
-            registros=[self.criar_registro()],
+            registros=[criar_registro_material],
             grupos=[{"codigo": "01", "nome": "Construção"}],
             ano=2026,
             semestre=1,
@@ -136,14 +120,16 @@ class TestMaterialRepository:
         assert grupo.atualizado_em == data_atualizacao
         assert grupo.atualizado_por is None
 
-    def test_deve_reutilizar_material_existente(self, usuario_ativo) -> None:
+    def test_deve_reutilizar_material_existente(
+        self, usuario_ativo, criar_registro_material
+    ) -> None:
         """Deve evitar duplicar material com código, nome e unidade iguais."""
         material = Material.objects.create(
             codigo="100", nome="Cimento", unidade_medida="SC"
         )
 
         resultado = MaterialRepository().importar(
-            registros=[self.criar_registro()],
+            registros=[criar_registro_material],
             grupos=[{"codigo": "01", "nome": "Construção"}],
             ano=2026,
             semestre=1,
@@ -155,12 +141,16 @@ class TestMaterialRepository:
         assert material.pk == Material.objects.get(codigo="100").pk
 
     def test_deve_criar_materiais_distintos_com_mesmo_codigo(
-        self, usuario_ativo
+        self, usuario_ativo, criar_registro_material
     ) -> None:
         """Deve considerar nome e unidade na identificação do material."""
         registros = [
-            self.criar_registro(nome="Cimento"),
-            self.criar_registro(nome="Argamassa", unidade="KG"),
+            criar_registro_material,
+            {
+                **criar_registro_material,
+                "nome": "Areia Média",
+                "unidade_medida": "KG",
+            },
         ]
         resultado = MaterialRepository().importar(
             registros=registros,
@@ -174,18 +164,19 @@ class TestMaterialRepository:
         assert Material.objects.filter(codigo="100").count() == 2
 
     def test_deve_criar_preco_para_periodo_diferente(
-        self, usuario_ativo
+        self, usuario_ativo, criar_registro_material
     ) -> None:
         """Deve criar novo preço quando o período ainda não existe."""
         MaterialRepository().importar(
-            registros=[self.criar_registro()],
+            registros=[criar_registro_material],
             grupos=[{"codigo": "01", "nome": "Construção"}],
             ano=2026,
             semestre=1,
             usuario=usuario_ativo,
         )
+        criar_registro_material["preco"] = "13.00"
         resultado = MaterialRepository().importar(
-            registros=[self.criar_registro(preco="13.00")],
+            registros=[criar_registro_material],
             grupos=[{"codigo": "01", "nome": "Construção"}],
             ano=2026,
             semestre=2,
@@ -195,17 +186,20 @@ class TestMaterialRepository:
         assert resultado["precos_criados"] == 1
         assert PrecoMaterial.objects.count() == 2
 
-    def test_deve_atualizar_preco_existente(self, usuario_ativo) -> None:
+    def test_deve_atualizar_preco_existente(
+        self, usuario_ativo, criar_registro_material
+    ) -> None:
         """Deve atualizar preço e dados de auditoria quando valor mudar."""
         MaterialRepository().importar(
-            registros=[self.criar_registro()],
+            registros=[criar_registro_material],
             grupos=[{"codigo": "01", "nome": "Construção"}],
             ano=2026,
             semestre=1,
             usuario=usuario_ativo,
         )
+        criar_registro_material["preco"] = "15.00"
         resultado = MaterialRepository().importar(
-            registros=[self.criar_registro(preco="15.00")],
+            registros=[criar_registro_material],
             grupos=[{"codigo": "01", "nome": "Construção"}],
             ano=2026,
             semestre=1,
@@ -219,11 +213,11 @@ class TestMaterialRepository:
         assert preco.atualizado_em is not None
 
     def test_nao_deve_atualizar_preco_quando_valor_nao_mudar(
-        self, usuario_ativo
+        self, usuario_ativo, criar_registro_material
     ) -> None:
         """Deve preservar auditoria quando o preço permanece igual."""
         MaterialRepository().importar(
-            registros=[self.criar_registro()],
+            registros=[criar_registro_material],
             grupos=[{"codigo": "01", "nome": "Construção"}],
             ano=2026,
             semestre=1,
@@ -233,7 +227,7 @@ class TestMaterialRepository:
         atualizado_em = preco.atualizado_em
 
         resultado = MaterialRepository().importar(
-            registros=[self.criar_registro()],
+            registros=[criar_registro_material],
             grupos=[{"codigo": "01", "nome": "Construção"}],
             ano=2026,
             semestre=1,
@@ -246,10 +240,10 @@ class TestMaterialRepository:
         assert preco.atualizado_por is None
 
     def test_deve_processar_registro_repetido_apenas_uma_vez(
-        self, usuario_ativo
+        self, usuario_ativo, criar_registro_material
     ) -> None:
         """Deve ignorar repetição do mesmo material na lista de registros."""
-        registro = self.criar_registro()
+        registro = criar_registro_material
         resultado = MaterialRepository().importar(
             registros=[registro, registro.copy()],
             grupos=[{"codigo": "01", "nome": "Construção"}],
@@ -282,7 +276,7 @@ class TestMaterialRepository:
         }
 
     def test_deve_falhar_quando_material_nao_possuir_pk(
-        self, usuario_ativo
+        self, usuario_ativo, criar_registro_material
     ) -> None:
         """Deve sinalizar falha quando não recuperar material persistido."""
         repository = MaterialRepository()
@@ -291,7 +285,7 @@ class TestMaterialRepository:
 
         with pytest.raises(RuntimeError, match="recuperar o material"):
             repository._importar_precos(
-                registros=[self.criar_registro()],
+                registros=[criar_registro_material],
                 grupos={"01": grupo},
                 materiais={("100", "Cimento", "SC"): material},
                 ano=2026,
