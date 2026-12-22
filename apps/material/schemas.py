@@ -15,6 +15,8 @@ from apps.material.serializers import (
 )
 
 _TAG_MATERIAL = "Material"
+MENSAGEM_ERRO_401 = "Credenciais inválidas."
+MENSAGEM_ERRO_500 = "Erro interno no servidor."
 
 MATERIAL_SCHEMA = extend_schema_view(
     list=extend_schema(
@@ -36,8 +38,8 @@ MATERIAL_SCHEMA = extend_schema_view(
         ],
         responses={
             200: MaterialConsultaSerializer(many=True),
-            401: OpenApiResponse(description="Credenciais inválidas."),
-            500: OpenApiResponse(description="Erro interno no servidor."),
+            401: OpenApiResponse(description=MENSAGEM_ERRO_401),
+            500: OpenApiResponse(description=MENSAGEM_ERRO_500),
         },
     ),
     retrieve=extend_schema(
@@ -47,9 +49,9 @@ MATERIAL_SCHEMA = extend_schema_view(
         operation_id="consultarMaterialPorId",
         responses={
             200: MaterialConsultaSerializer,
-            401: OpenApiResponse(description="Credenciais inválidas."),
+            401: OpenApiResponse(description=MENSAGEM_ERRO_401),
             404: OpenApiResponse(description="Material não encontrado."),
-            500: OpenApiResponse(description="Erro interno no servidor."),
+            500: OpenApiResponse(description=MENSAGEM_ERRO_500),
         },
     ),
     importar=extend_schema(
@@ -68,8 +70,8 @@ MATERIAL_SCHEMA = extend_schema_view(
         responses={
             200: ImportacaoMaterialResultadoSerializer,
             400: OpenApiResponse(description="Arquivo ou dados inválidos."),
-            401: OpenApiResponse(description="Credenciais inválidas."),
-            500: OpenApiResponse(description="Erro interno no servidor."),
+            401: OpenApiResponse(description=MENSAGEM_ERRO_401),
+            500: OpenApiResponse(description=MENSAGEM_ERRO_500),
         },
     ),
 )
