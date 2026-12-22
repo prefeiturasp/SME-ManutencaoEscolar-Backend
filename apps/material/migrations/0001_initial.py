@@ -7,6 +7,11 @@ import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
 
+NOME_ATUALIZADO = "%(app_label)s_%(class)s_atualizado"
+NOME_DELETADO = "%(app_label)s_%(class)s_deletado"
+NOME_CRIADO = "%(app_label)s_%(class)s_criado"
+VERBOSE_NAME_DELETADO_EM = "Deletado em"
+
 
 class Migration(migrations.Migration):
 
@@ -38,7 +43,7 @@ class Migration(migrations.Migration):
                         blank=True,
                         default=None,
                         null=True,
-                        verbose_name="Deletado em",
+                        verbose_name=VERBOSE_NAME_DELETADO_EM,
                     ),
                 ),
                 ("codigo", models.CharField(max_length=10)),
@@ -49,7 +54,7 @@ class Migration(migrations.Migration):
                         blank=True,
                         null=True,
                         on_delete=django.db.models.deletion.SET_NULL,
-                        related_name="%(app_label)s_%(class)s_atualizado",
+                        related_name=NOME_ATUALIZADO,
                         to=settings.AUTH_USER_MODEL,
                     ),
                 ),
@@ -59,7 +64,7 @@ class Migration(migrations.Migration):
                         blank=True,
                         null=True,
                         on_delete=django.db.models.deletion.SET_NULL,
-                        related_name="%(app_label)s_%(class)s_criado",
+                        related_name=NOME_CRIADO,
                         to=settings.AUTH_USER_MODEL,
                     ),
                 ),
@@ -69,7 +74,7 @@ class Migration(migrations.Migration):
                         blank=True,
                         null=True,
                         on_delete=django.db.models.deletion.SET_NULL,
-                        related_name="%(app_label)s_%(class)s_deletado",
+                        related_name=NOME_DELETADO,
                         to=settings.AUTH_USER_MODEL,
                     ),
                 ),
@@ -101,7 +106,7 @@ class Migration(migrations.Migration):
                         blank=True,
                         default=None,
                         null=True,
-                        verbose_name="Deletado em",
+                        verbose_name=VERBOSE_NAME_DELETADO_EM,
                     ),
                 ),
                 ("codigo", models.CharField(max_length=10)),
@@ -113,7 +118,7 @@ class Migration(migrations.Migration):
                         blank=True,
                         null=True,
                         on_delete=django.db.models.deletion.SET_NULL,
-                        related_name="%(app_label)s_%(class)s_atualizado",
+                        related_name=NOME_ATUALIZADO,
                         to=settings.AUTH_USER_MODEL,
                     ),
                 ),
@@ -123,7 +128,7 @@ class Migration(migrations.Migration):
                         blank=True,
                         null=True,
                         on_delete=django.db.models.deletion.SET_NULL,
-                        related_name="%(app_label)s_%(class)s_criado",
+                        related_name=NOME_CRIADO,
                         to=settings.AUTH_USER_MODEL,
                     ),
                 ),
@@ -133,7 +138,7 @@ class Migration(migrations.Migration):
                         blank=True,
                         null=True,
                         on_delete=django.db.models.deletion.SET_NULL,
-                        related_name="%(app_label)s_%(class)s_deletado",
+                        related_name=NOME_DELETADO,
                         to=settings.AUTH_USER_MODEL,
                     ),
                 ),
@@ -165,7 +170,7 @@ class Migration(migrations.Migration):
                         blank=True,
                         default=None,
                         null=True,
-                        verbose_name="Deletado em",
+                        verbose_name=VERBOSE_NAME_DELETADO_EM,
                     ),
                 ),
                 (
@@ -195,7 +200,7 @@ class Migration(migrations.Migration):
                         blank=True,
                         null=True,
                         on_delete=django.db.models.deletion.SET_NULL,
-                        related_name="%(app_label)s_%(class)s_atualizado",
+                        related_name=NOME_ATUALIZADO,
                         to=settings.AUTH_USER_MODEL,
                     ),
                 ),
@@ -205,7 +210,7 @@ class Migration(migrations.Migration):
                         blank=True,
                         null=True,
                         on_delete=django.db.models.deletion.SET_NULL,
-                        related_name="%(app_label)s_%(class)s_criado",
+                        related_name=NOME_CRIADO,
                         to=settings.AUTH_USER_MODEL,
                     ),
                 ),
@@ -215,7 +220,7 @@ class Migration(migrations.Migration):
                         blank=True,
                         null=True,
                         on_delete=django.db.models.deletion.SET_NULL,
-                        related_name="%(app_label)s_%(class)s_deletado",
+                        related_name=NOME_DELETADO,
                         to=settings.AUTH_USER_MODEL,
                     ),
                 ),
