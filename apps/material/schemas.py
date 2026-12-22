@@ -12,6 +12,7 @@ from apps.material.serializers import (
     ImportacaoMaterialResultadoSerializer,
     ImportarMaterialSerializer,
     MaterialConsultaSerializer,
+    MaterialListaSerializer,
 )
 
 _TAG_MATERIAL = "Material"
@@ -37,7 +38,7 @@ MATERIAL_SCHEMA = extend_schema_view(
             ),
         ],
         responses={
-            200: MaterialConsultaSerializer(many=True),
+            200: MaterialListaSerializer(many=True),
             401: OpenApiResponse(description=MENSAGEM_ERRO_401),
             500: OpenApiResponse(description=MENSAGEM_ERRO_500),
         },
