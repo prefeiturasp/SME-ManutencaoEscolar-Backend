@@ -27,6 +27,7 @@ from apps.solicitacao_manutencao.serializers.dre_serializer import (
     HistoricoReprovacaoSolicitacaoSerializer,
     HistoricoRevisaoSolicitacaoSerializer,
     SolicitacaoManutencaoDetalheDreSerializer,
+    SolicitacaoManutencaoDreCriarSerializer,
 )
 from apps.solicitacao_manutencao.serializers.sme_serializer import (
     SolicitacaoManutencaoDetalheSmeSerializer,
@@ -130,6 +131,23 @@ def test_servico_vazio_e_convertido_para_none(
 
     assert serializer.is_valid(), serializer.errors
     assert serializer.validated_data["servicos"][0]["servico"] is None
+
+
+def test_serializer_dre_aceita_devolutiva(
+    solicitacao_payload: dict[str, Any],
+    responsavel_unidade: ResponsavelUnidade,
+) -> None:
+    """Aceita devolutiva opcional no payload de edição da DRE."""
+    solicitacao_payload["devolutiva"] = "Ajustes realizados."
+    solicitacao_payload["servidor_responsavel_ue"] = str(
+        responsavel_unidade.uuid
+    )
+    serializer = SolicitacaoManutencaoDreCriarSerializer(
+        data=solicitacao_payload
+    )
+
+    assert serializer.is_valid(), serializer.errors
+    assert serializer.validated_data["devolutiva"] == "Ajustes realizados."
 
 
 def test_normaliza_servico_catalogado_vazio() -> None:

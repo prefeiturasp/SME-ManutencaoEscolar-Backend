@@ -1010,9 +1010,11 @@ def test_dre_edita_solicitacao_em_necessidade_de_revisao(
         situacao=SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE
     )
     solicitacao["situacao"] = SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE
+    dados = _dados_solicitacao_dre(usuario_dre)
+    dados["devolutiva"] = "Ajustes realizados conforme solicitado."
 
     SolicitacaoManutencaoDreService().atualizar(
-        solicitacao, _dados_solicitacao_dre(usuario_dre), usuario_dre, True
+        solicitacao, dados, usuario_dre, True
     )
 
     atualizada = SolicitacaoManutencao.objects.get(pk=solicitacao["id"])
@@ -1020,6 +1022,17 @@ def test_dre_edita_solicitacao_em_necessidade_de_revisao(
         SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
     )
     assert atualizada.analises_solicitacao.count() == 2
+    historico_envio = (
+        atualizada.historico_situacoes.filter(
+            situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+        )
+        .order_by("id")
+        .last()
+    )
+    assert historico_envio is not None
+    assert historico_envio.observacoes == (
+        "Ajustes realizados conforme solicitado."
+    )
 
 
 def test_dre_edicao_altera_solicitante_para_dre_e_remove_unidade(
