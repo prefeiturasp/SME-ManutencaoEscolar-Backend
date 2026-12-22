@@ -4,7 +4,7 @@ from django.core.files.uploadedfile import UploadedFile
 from rest_framework import serializers
 
 from apps.material.constants import Semestre
-from apps.material.models import Grupo, PrecoMaterial
+from apps.material.models import Grupo, Material, PrecoMaterial
 
 
 class GrupoConsultaSerializer(serializers.ModelSerializer):
@@ -74,3 +74,11 @@ class ImportacaoMaterialResultadoSerializer(serializers.Serializer):
     precos_criados = serializers.IntegerField()
     precos_atualizados = serializers.IntegerField()
     total_materiais = serializers.IntegerField()
+
+
+class MaterialListaSerializer(serializers.ModelSerializer):
+    """Representa os dados básicos do material na listagem."""
+
+    class Meta:
+        model = Material
+        fields = ["uuid", "nome", "codigo", "unidade_medida"]
