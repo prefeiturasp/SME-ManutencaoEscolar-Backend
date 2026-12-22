@@ -3,6 +3,7 @@
 from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db.models import Q, QuerySet
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotAuthenticated
@@ -11,6 +12,7 @@ from rest_framework.mixins import ListModelMixin, RetrieveModelMixin
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.serializers import BaseSerializer
 
 from apps.core.pagination import PaginacaoPadrao
 from apps.material.models import Material
@@ -19,6 +21,7 @@ from apps.material.serializers import (
     ImportacaoMaterialResultadoSerializer,
     ImportarMaterialSerializer,
     MaterialConsultaSerializer,
+    MaterialListaSerializer,
 )
 from apps.material.services.importacao_material_service import (
     ImportacaoMaterialService,
@@ -50,6 +53,25 @@ class MaterialViewSet(
         """Inicializa os serviços utilizados pela view."""
         super().__init__(**kwargs)
         self.importacao_service = ImportacaoMaterialService()
+
+    def get_queryset(self) -> QuerySet:
+        """Retorna os materiais filtrados pelo nome ou código."""
+        queryset = super().get_queryset()
+        busca = self.request.query_params.get("busca", "").strip()
+
+        if busca:
+            queryset = queryset.filter(
+                Q(nome__icontains=busca) | Q(codigo__icontains=busca)
+            )
+
+        return queryset
+
+    def get_serializer_class(self) -> type[BaseSerializer]:
+        """Define o serializer conforme a operação solicitada."""
+        if self.action == "list":
+            return MaterialListaSerializer
+
+        return super().get_serializer_class()
 
     @action(
         detail=False,
