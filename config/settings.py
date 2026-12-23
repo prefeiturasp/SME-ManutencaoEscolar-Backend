@@ -89,6 +89,7 @@ APPS_PROJETO = [
     "apps.equipe",
     "apps.solicitacao_manutencao",
     "apps.notificacao",
+    "apps.material",
 ]
 
 # ==========================================
@@ -250,6 +251,7 @@ SPECTACULAR_SETTINGS = {
         "tagsSorter": "alpha",
         "operationsSorter": "alpha",
     },
+    "COMPONENT_SPLIT_REQUEST": True,
 }
 
 # Internationalization

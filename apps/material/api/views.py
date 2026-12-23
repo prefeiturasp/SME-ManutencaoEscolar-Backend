@@ -1,0 +1,88 @@
+"""Views da API do domínio Material."""
+
+from typing import Any
+
+from django.core.exceptions import ValidationError as DjangoValidationError
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import NotAuthenticated
+from rest_framework.exceptions import ValidationError as DRFValidationError
+from rest_framework.mixins import ListModelMixin, RetrieveModelMixin
+from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.request import Request
+from rest_framework.response import Response
+
+from apps.core.pagination import PaginacaoPadrao
+from apps.material.models import Material
+from apps.material.schemas import MATERIAL_SCHEMA
+from apps.material.serializers import (
+    ImportacaoMaterialResultadoSerializer,
+    ImportarMaterialSerializer,
+    MaterialConsultaSerializer,
+)
+from apps.material.services.importacao_material_service import (
+    ImportacaoMaterialService,
+)
+from apps.usuarios.models import Usuario
+from apps.usuarios.permissions import PermissaoCadastros
+
+
+@MATERIAL_SCHEMA
+class MaterialViewSet(
+    RetrieveModelMixin,
+    ListModelMixin,
+    viewsets.GenericViewSet,
+):
+    """Disponibiliza consulta e importação de materiais."""
+
+    lookup_field = "uuid"
+    permission_classes = [PermissaoCadastros]
+    pagination_class = PaginacaoPadrao
+    serializer_class = MaterialConsultaSerializer
+    queryset = Material.objects.prefetch_related(
+        "precos",
+        "precos__grupo",
+    )
+
+    http_method_names = ["get", "post", "options"]
+
+    def __init__(self, **kwargs: Any) -> None:
+        """Inicializa os serviços utilizados pela view."""
+        super().__init__(**kwargs)
+        self.importacao_service = ImportacaoMaterialService()
+
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="importar",
+        parser_classes=[MultiPartParser, FormParser],
+    )
+    def importar(self, request: Request) -> Response:
+        """Importa uma planilha e persiste grupos, materiais e preços."""
+        serializer = ImportarMaterialSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        usuario = self._obter_usuario()
+
+        try:
+            resultado = self.importacao_service.importar(
+                arquivo=serializer.validated_data["arquivo"],
+                ano=serializer.validated_data.get("ano"),
+                semestre=serializer.validated_data.get("semestre"),
+                usuario=usuario,
+            )
+        except DjangoValidationError as exc:
+            if hasattr(exc, "message_dict"):
+                raise DRFValidationError(exc.message_dict) from exc
+            raise DRFValidationError(exc.messages) from exc
+        except ValueError as exc:
+            raise DRFValidationError(str(exc)) from exc
+
+        resposta = ImportacaoMaterialResultadoSerializer(instance=resultado)
+        return Response(resposta.data, status=status.HTTP_200_OK)
+
+    def _obter_usuario(self) -> Usuario:
+        """Retorna o usuário autenticado responsável pela importação."""
+        usuario = self.request.user
+        if not isinstance(usuario, Usuario):
+            raise NotAuthenticated("Usuário não identificado.")
+        return usuario
