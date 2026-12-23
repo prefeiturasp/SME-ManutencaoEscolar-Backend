@@ -775,6 +775,17 @@ SOLICITACAO_MANUTENCAO_DRE_SCHEMA = extend_schema_view(
             )
         ],
         request=SolicitacaoManutencaoDreCriarSerializer,
+        examples=[
+            OpenApiExample(
+                name="Exemplo de edição de solicitação pela DRE",
+                request_only=True,
+                value={
+                    **_SOLICITACAO_EXEMPLO_ENTRADA,
+                    "diretoria_regional": "108100",
+                    "devolutiva": "Ajustes realizados conforme solicitado.",
+                },
+            ),
+        ],
         responses={
             200: SolicitacaoManutencaoDreCriarSerializer,
             400: OpenApiResponse(description=_DADOS_INVALIDOS),

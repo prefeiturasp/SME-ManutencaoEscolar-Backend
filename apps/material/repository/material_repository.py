@@ -13,7 +13,6 @@ class MaterialRepository:
     """Consultas e operações de persistência do domínio Material."""
 
     @transaction.atomic
-    @transaction.atomic
     def importar(
         self,
         registros: list[dict[str, Any]],
@@ -195,9 +194,10 @@ class MaterialRepository:
             for codigo, nome, unidade in chaves_materiais
             if (codigo, nome, unidade) not in materiais_existentes
         ]
+        if not materiais_novos:
+            return materiais_existentes, 0
 
-        if materiais_novos:
-            Material.objects.bulk_create(materiais_novos, batch_size=500)
+        Material.objects.bulk_create(materiais_novos, batch_size=500)
 
         materiais = {
             (material.codigo, material.nome, material.unidade_medida): material
