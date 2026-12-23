@@ -3,7 +3,6 @@
 from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Q, QuerySet
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -57,26 +56,6 @@ class MaterialViewSet(
         """Inicializa os serviços utilizados pela view."""
         super().__init__(**kwargs)
         self.importacao_service = ImportacaoMaterialService()
-
-    def get_queryset(self) -> QuerySet[Material]:
-        """Retorna os materiais filtrados pelo nome ou código.
-
-        Returns:
-            QuerySet: Consulta dos materiais, filtrada pelo termo informado no
-                parâmetro `nome_ou_codigo`, quando fornecido.
-        """
-        queryset = super().get_queryset()
-        nome_ou_codigo = self.request.query_params.get(
-            "nome_ou_codigo", ""
-        ).strip()
-
-        if nome_ou_codigo:
-            queryset = queryset.filter(
-                Q(nome__icontains=nome_ou_codigo)
-                | Q(codigo__icontains=nome_ou_codigo)
-            )
-
-        return queryset
 
     def get_serializer_class(self) -> type[BaseSerializer]:
         """Define o serializer conforme a operação solicitada.
