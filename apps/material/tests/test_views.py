@@ -296,3 +296,95 @@ class TestMaterialViewSet:
         assert resposta.status_code == status.HTTP_200_OK
         assert resposta.data["count"] == 0
         assert resposta.data["results"] == []
+
+    def test_deve_retornar_serializer_padrao_para_outras_acoes(self) -> None:
+        """Deve retornar o serializer padrão para ações diferentes de list."""
+        view = MaterialViewSet()
+        view.action = "retrieve"
+
+        assert view.get_serializer_class() is MaterialConsultaSerializer
+
+    @pytest.mark.parametrize(
+        ("parametro", "valor"),
+        [
+            ("codigo", "123"),
+            ("nome", "cimento"),
+            ("grupo_codigo", "01"),
+            ("grupo_nome", "Materiais"),
+            ("ano", "2026"),
+            ("semestre", "1"),
+        ],
+    )
+    def test_deve_filtrar_materiais_pelos_filtros_disponiveis(
+        self,
+        api_cliente,
+        preco_material_cadastrado,
+        parametro: str,
+        valor: str,
+    ) -> None:
+        """Deve filtrar materiais pelos campos disponíveis na consulta."""
+        resposta = api_cliente.get(
+            "/api/v1/materiais/",
+            {parametro: valor},
+        )
+
+        material = preco_material_cadastrado.material
+
+        assert resposta.status_code == status.HTTP_200_OK
+        assert resposta.data["count"] == 1
+        assert resposta.data["results"][0] == {
+            "uuid": str(material.uuid),
+            "nome": material.nome,
+            "codigo": material.codigo,
+            "unidade_medida": material.unidade_medida,
+        }
+
+    def test_deve_combinar_filtros_de_material_grupo_e_preco(
+        self,
+        api_cliente,
+        preco_material_cadastrado,
+    ) -> None:
+        """Deve aplicar simultaneamente os filtros informados."""
+        resposta = api_cliente.get(
+            "/api/v1/materiais/",
+            {
+                "nome": "cimento",
+                "grupo_codigo": "01",
+                "ano": 2026,
+                "semestre": 1,
+            },
+        )
+
+        material = preco_material_cadastrado.material
+
+        assert resposta.status_code == status.HTTP_200_OK
+        assert resposta.data["count"] == 1
+        assert resposta.data["results"][0]["uuid"] == str(material.uuid)
+
+    @pytest.mark.parametrize(
+        ("parametro", "valor"),
+        [
+            ("codigo", "999"),
+            ("nome", "material inexistente"),
+            ("grupo_codigo", "99"),
+            ("grupo_nome", "grupo inexistente"),
+            ("ano", "2020"),
+            ("semestre", "2"),
+        ],
+    )
+    def test_deve_retornar_lista_vazia_quando_filtro_nao_encontrar_resultado(
+        self,
+        api_cliente,
+        preco_material_cadastrado,
+        parametro: str,
+        valor: str,
+    ) -> None:
+        """Deve retornar lista vazia quando não encontrar materiais."""
+        resposta = api_cliente.get(
+            "/api/v1/materiais/",
+            {parametro: valor},
+        )
+
+        assert resposta.status_code == status.HTTP_200_OK
+        assert resposta.data["count"] == 0
+        assert resposta.data["results"] == []
