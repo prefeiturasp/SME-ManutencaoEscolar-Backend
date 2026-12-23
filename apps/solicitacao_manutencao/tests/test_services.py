@@ -1035,6 +1035,40 @@ def test_dre_edita_solicitacao_em_necessidade_de_revisao(
     )
 
 
+def test_ue_reenvia_solicitacao_com_devolutiva_no_historico(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ue: Usuario,
+) -> None:
+    """Registra no histórico o comentário da UE ao reenviar para a DRE."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="ue-revisao-dre",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        situacao=SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
+        criado_por=usuario_ue,
+    )
+    SolicitacaoManutencaoUeRepository().registrar_situacao(
+        solicitacao.id,
+        SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
+        usuario_ue,
+    )
+
+    SolicitacaoManutencaoUeService().atualizar(
+        {"id": solicitacao.id, "situacao": solicitacao.situacao},
+        {
+            "devolutiva": "Informações complementadas.",
+            "tipo_atendimento": "comum",
+        },
+        usuario_ue,
+        True,
+    )
+
+    historico_envio = solicitacao.historico_situacoes.get(
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE
+    )
+    assert historico_envio.observacoes == "Informações complementadas."
+
+
 def test_dre_edicao_altera_solicitante_para_dre_e_remove_unidade(
     unidade_educacional_emef: Unidadeeducacional,
     usuario_dre: Usuario,

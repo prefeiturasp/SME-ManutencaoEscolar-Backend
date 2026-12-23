@@ -34,6 +34,7 @@ from apps.solicitacao_manutencao.serializers.sme_serializer import (
 )
 from apps.solicitacao_manutencao.serializers.ue_serializer import (
     SolicitacaoManutencaoDetalheUeSerializer,
+    SolicitacaoManutencaoUeCriarEditarSerializer,
 )
 
 pytestmark = pytest.mark.django_db
@@ -148,6 +149,21 @@ def test_serializer_dre_aceita_devolutiva(
 
     assert serializer.is_valid(), serializer.errors
     assert serializer.validated_data["devolutiva"] == "Ajustes realizados."
+
+
+def test_serializer_ue_aceita_devolutiva(
+    solicitacao_payload: dict[str, Any],
+) -> None:
+    """Aceita a devolutiva da UE no payload de edição da solicitação."""
+    solicitacao_payload["devolutiva"] = "Corrigi os dados solicitados."
+    serializer = SolicitacaoManutencaoUeCriarEditarSerializer(
+        data=solicitacao_payload
+    )
+
+    assert serializer.is_valid(), serializer.errors
+    assert serializer.validated_data["devolutiva"] == (
+        "Corrigi os dados solicitados."
+    )
 
 
 def test_normaliza_servico_catalogado_vazio() -> None:

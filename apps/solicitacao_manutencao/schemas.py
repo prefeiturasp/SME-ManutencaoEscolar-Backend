@@ -657,6 +657,14 @@ SOLICITACAO_MANUTENCAO_UE_SCHEMA = extend_schema_view(
         },
         examples=[
             OpenApiExample(
+                name="Exemplo de edição de solicitação pela UE",
+                request_only=True,
+                value={
+                    **_SOLICITACAO_EXEMPLO_ENTRADA,
+                    "devolutiva": "Informações complementadas pela UE.",
+                },
+            ),
+            OpenApiExample(
                 name="Solicitação editada",
                 response_only=True,
                 status_codes=["200"],
