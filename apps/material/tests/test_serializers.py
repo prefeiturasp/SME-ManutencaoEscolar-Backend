@@ -10,6 +10,7 @@ from apps.material.serializers import (
     ImportacaoMaterialResultadoSerializer,
     ImportarMaterialSerializer,
     MaterialConsultaSerializer,
+    MaterialListaSerializer,
     PrecoMaterialConsultaSerializer,
 )
 
@@ -195,3 +196,58 @@ class TestImportacaoMaterialResultadoSerializer:
 
         with pytest.raises(KeyError):
             _ = serializer.data
+
+
+@pytest.mark.django_db
+class TestMaterialListaSerializer:
+    """Testa a serialização resumida dos dados do material."""
+
+    def test_deve_retornar_campos_basicos_do_material(
+        self,
+        material_cadastrado,
+    ) -> None:
+        """Deve retornar UUID, nome, código e unidade de medida."""
+        material = material_cadastrado
+
+        resultado = MaterialListaSerializer(material).data
+
+        assert resultado == {
+            "uuid": str(material.uuid),
+            "nome": "Cimento",
+            "codigo": "123",
+            "unidade_medida": "SC",
+        }
+
+    def test_nao_deve_retornar_campos_adicionais(
+        self,
+        material_cadastrado,
+    ) -> None:
+        """Deve retornar somente os campos definidos para a listagem."""
+        resultado = MaterialListaSerializer(material_cadastrado).data
+
+        assert set(resultado.keys()) == {
+            "uuid",
+            "nome",
+            "codigo",
+            "unidade_medida",
+        }
+
+    def test_deve_serializar_varios_materiais(
+        self, material_cadastrado
+    ) -> None:
+        """Deve serializar uma lista de materiais."""
+        material = material_cadastrado
+
+        resultado = MaterialListaSerializer(
+            [material],
+            many=True,
+        ).data
+
+        assert resultado == [
+            {
+                "uuid": str(material.uuid),
+                "nome": "Cimento",
+                "codigo": "123",
+                "unidade_medida": "SC",
+            }
+        ]
