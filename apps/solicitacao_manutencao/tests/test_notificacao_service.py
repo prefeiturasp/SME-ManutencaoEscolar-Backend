@@ -288,7 +288,7 @@ def test_envio_publica_o_evento_para_a_notificacao_interna_da_dre(
             ),
             "usuario_id": usuario_ue.id,
             "usuario_nome": usuario_ue.nome,
-            "usuario_rf": usuario_ue.registro_funcional or "",
+            "usuario_rf": usuario_ue.username,
         },
     )
     email_service.enviar.assert_called_once()
@@ -314,6 +314,30 @@ def test_falha_ao_publicar_o_webhook_nao_impede_o_e_mail(
 
     logger.exception.assert_called_once()
     email_service.enviar.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("registro_funcional", "username", "esperado"),
+    [
+        ("1234567", "9999999", "1234567"),
+        (None, "12345678901", "12345678901"),
+        ("   ", "12345678901", "12345678901"),
+        ("", "", ""),
+        (None, "  ", ""),
+    ],
+)
+def test_rf_da_notificacao_usa_o_username_na_falta_do_registro_funcional(
+    registro_funcional: str | None, username: str, esperado: str
+) -> None:
+    """Usa o username quando o RF é nulo ou vazio, ou texto vazio."""
+    usuario = Usuario(
+        username=username,
+        registro_funcional=registro_funcional,
+    )
+
+    assert notificacao_service._registro_funcional_do_usuario(usuario) == (
+        esperado
+    )
 
 
 def test_aprovacao_publica_o_evento_para_a_notificacao_da_ue(

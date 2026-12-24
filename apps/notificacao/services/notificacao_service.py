@@ -8,8 +8,8 @@ from django.db.models import QuerySet
 from apps.notificacao.constants import (
     MSG_ACESSAR_SOLICITACAO,
     MSG_ACESSAR_SOLICITACAO_PARA_ANALISE,
-    MSG_ACESSAR_SOLICITACAO_PARA_REVISAO,
     MSG_CONFERIR_SOLICITACAO,
+    MSG_DETALHE_SOLICITACAO_DEVOLVIDA_PARA_REVISAO,
     MSG_SOLICITACAO_APROVADA_PELA_DRE,
     MSG_SOLICITACAO_DEVOLVIDA_PARA_REVISAO,
     MSG_SOLICITACAO_ENVIADA_PARA_ANALISE,
@@ -207,7 +207,8 @@ class NotificacaoService:
             evento_id,
             dados,
             MSG_SOLICITACAO_DEVOLVIDA_PARA_REVISAO,
-            MSG_ACESSAR_SOLICITACAO_PARA_REVISAO,
+            MSG_ACESSAR_SOLICITACAO_PARA_ANALISE,
+            MSG_DETALHE_SOLICITACAO_DEVOLVIDA_PARA_REVISAO,
         )
 
     def _notificar_ue(
@@ -216,6 +217,7 @@ class NotificacaoService:
         dados: dict[str, Any],
         modelo_titulo: str,
         complemento: str,
+        modelo_mensagem: str | None = None,
     ) -> list[Notificacao]:
         """Notifica os usuários UE da unidade sobre uma análise da DRE.
 
@@ -224,8 +226,10 @@ class NotificacaoService:
             dados: Dados do evento da análise.
             modelo_titulo: Título com os marcadores ``{nome}``, ``{rf}`` e
                 ``{codigo}``.
-            complemento: Texto com o link AQUI, que segue o título na
+            complemento: Texto com o link AQUI, que segue o texto da
                 mensagem.
+            modelo_mensagem: Texto da mensagem, com os mesmos marcadores do
+                título. Sem ele, a mensagem repete o título.
 
         Returns:
             As notificações criadas.
@@ -233,13 +237,19 @@ class NotificacaoService:
         destinatarios = self.usuario_repository.listar_ids_usuarios_ue(
             dados["unidade_educacional_id"]
         )
-        titulo = modelo_titulo.format(
-            nome=dados["usuario_nome"],
-            rf=dados["usuario_rf"],
-            codigo=dados["codigo"],
-        )
+        valores = {
+            "nome": dados["usuario_nome"],
+            "rf": dados["usuario_rf"],
+            "codigo": dados["codigo"],
+        }
+        titulo = modelo_titulo.format(**valores)
+        mensagem = (modelo_mensagem or modelo_titulo).format(**valores)
         return self._criar_para(
-            destinatarios, evento_id, dados, titulo, f"{titulo} {complemento}"
+            destinatarios,
+            evento_id,
+            dados,
+            titulo,
+            f"{mensagem} {complemento}",
         )
 
     def notificar_envio_para_gme_sme(
