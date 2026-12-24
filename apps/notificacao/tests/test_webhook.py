@@ -188,10 +188,9 @@ def test_task_repete_quando_o_receptor_falha_com_5xx(
 ) -> None:
     """Propaga o erro 5xx para que o Celery agende nova tentativa."""
     _responder(monkeypatch, 503)
-    envelope = _envelope("x", {})
 
     with pytest.raises(requests.HTTPError):
-        enviar_webhook_notificacao_task.run(envelope)
+        enviar_webhook_notificacao_task.run(_envelope("x", {}))
 
 
 def test_task_nao_repete_quando_o_receptor_rejeita_com_4xx(
