@@ -57,6 +57,9 @@ class NotificacaoSolicitacaoService:
     template_revisao_dre = (
         "solicitacao_manutencao/solicitacao_revisao_dre.html"
     )
+    template_revisao_gme_sme = (
+        "solicitacao_manutencao/solicitacao_revisao_gme_sme.html"
+    )
     template_aprovacao_gme_sme = (
         "solicitacao_manutencao/solicitacao_aprovada_gme_sme.html"
     )
@@ -225,8 +228,9 @@ class NotificacaoSolicitacaoService:
     ) -> None:
         """Avisa a UE e a DRE que a GME/SME reprovou a solicitação.
 
-        O e-mail é enviado a todos os usuários UE da unidade da solicitação
-        e a todos os usuários DRE da diretoria regional. Sem destinatários
+        Publica o evento da notificação interna e envia o e-mail a todos os
+        usuários UE da unidade da solicitação e a todos os usuários DRE da
+        diretoria regional. Sem destinatários
         com e-mail, apenas registra um aviso. Uma falha no envio é
         registrada e não interrompe o fluxo de quem reprovou.
 
@@ -235,6 +239,15 @@ class NotificacaoSolicitacaoService:
             analise: Dados da análise registrada pela GME/SME.
             reprovador: Usuário GME/SME responsável pela reprovação.
         """
+        self._publicar_analise_dre(
+            EventoWebhook.SOLICITACAO_REPROVADA_PELA_GME,
+            solicitacao_id,
+            reprovador,
+            campos_destino=(
+                "unidade_educacional_id",
+                "diretoria_regional_id",
+            ),
+        )
         self._notificar_analise_dre(
             solicitacao_id,
             analise,
@@ -270,13 +283,13 @@ class NotificacaoSolicitacaoService:
             EventoWebhook.SOLICITACAO_REVISAO_SOLICITADA_PELA_GME,
             solicitacao_id,
             revisor,
-            campo_destino="diretoria_regional_id",
+            campos_destino=("diretoria_regional_id",),
         )
         self._notificar_analise_dre(
             solicitacao_id,
             analise,
             revisor,
-            template=self.template_revisao_dre,
+            template=self.template_revisao_gme_sme,
             assunto=(
                 "Solicitação de manutenção escolar nº {codigo} "
                 "com necessidade de REVISÃO"
@@ -291,7 +304,7 @@ class NotificacaoSolicitacaoService:
         evento: EventoWebhook,
         solicitacao_id: int,
         responsavel: Usuario,
-        campo_destino: str = "unidade_educacional_id",
+        campos_destino: tuple[str, ...] = ("unidade_educacional_id",),
     ) -> None:
         """Publica o evento da análise para a notificação interna.
 
@@ -302,9 +315,9 @@ class NotificacaoSolicitacaoService:
             evento: Evento da análise.
             solicitacao_id: Identificador da solicitação analisada.
             responsavel: Usuário responsável pela análise.
-            campo_destino: Campo de ``obter_dados_notificacao`` que
-                identifica quem é notificado: a unidade (padrão) ou a
-                diretoria regional (``diretoria_regional_id``).
+            campos_destino: Campos de ``obter_dados_notificacao`` que
+                identificam quem é notificado: a unidade (padrão), a
+                diretoria regional ou ambas.
         """
         dados = self.solicitacao_repository.obter_dados_notificacao(
             solicitacao_id
@@ -317,7 +330,7 @@ class NotificacaoSolicitacaoService:
                 {
                     "solicitacao_uuid": str(dados["uuid"]),
                     "codigo": dados["codigo"],
-                    campo_destino: dados[campo_destino],
+                    **{campo: dados[campo] for campo in campos_destino},
                     "usuario_id": responsavel.id,
                     "usuario_nome": responsavel.nome,
                     "usuario_rf": _registro_funcional_do_usuario(responsavel),

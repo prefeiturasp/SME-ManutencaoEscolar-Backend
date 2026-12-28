@@ -446,6 +446,38 @@ def test_reprovacao_publica_o_evento_para_a_notificacao_da_ue(
     )
 
 
+def test_reprovacao_pela_gme_sme_publica_o_evento_para_ue_e_dre(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    usuario_gme: Usuario,
+    email_service: MagicMock,
+) -> None:
+    """Publica o evento com a unidade e a diretoria regional como destino."""
+    webhook = MagicMock()
+    service = NotificacaoSolicitacaoService(
+        email_service=email_service, webhook_service=webhook
+    )
+
+    service.notificar_reprovacao_gme_sme(
+        solicitacao_aguardando_dre.id,
+        {"data_alteracao": timezone.now(), "observacoes": "Sem verba."},
+        usuario_gme,
+    )
+
+    unidade = solicitacao_aguardando_dre.unidade_educacional
+    webhook.publicar.assert_called_once_with(
+        EventoWebhook.SOLICITACAO_REPROVADA_PELA_GME,
+        {
+            "solicitacao_uuid": str(solicitacao_aguardando_dre.uuid),
+            "codigo": "0000009",
+            "unidade_educacional_id": unidade.id,
+            "diretoria_regional_id": unidade.diretoria_regional_id,
+            "usuario_id": usuario_gme.id,
+            "usuario_nome": usuario_gme.nome,
+            "usuario_rf": usuario_gme.registro_funcional,
+        },
+    )
+
+
 def test_revisao_pela_gme_sme_publica_o_evento_para_a_dre(
     solicitacao_aguardando_dre: SolicitacaoManutencao,
     gestor_dre: Usuario,
@@ -1478,11 +1510,11 @@ ANALISES_GME_SME = [
         AnaliseGmeSme(
             "solicitar_revisao_pela_sme",
             SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE,
-            "solicitacao_manutencao/solicitacao_revisao_dre.html",
+            "solicitacao_manutencao/solicitacao_revisao_gme_sme.html",
             "Solicitação de manutenção escolar nº 0000009 "
             "com necessidade de REVISÃO",
             "necessita ser revisada:",
-            "Usuário DRE responsável pela solicitação da revisão",
+            "Usuário GME/SME responsável pela solicitação da revisão",
             "solicitação de revisão",
             False,
         ),
