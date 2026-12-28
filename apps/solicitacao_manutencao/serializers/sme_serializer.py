@@ -6,9 +6,9 @@ from apps.escola.serializers.unidade_educacional_serializers import (
     UnidadeEducacionalResumoSerializer,
 )
 from apps.solicitacao_manutencao.constants import (
-    MSG_DECISAO_GME_SME_DEVE_SER_APROVADA,
-    MSG_DECISAO_GME_SME_DEVE_SER_REPROVADA,
-    MSG_DECISAO_GME_SME_DEVE_SER_REVISAO,
+    MSG_SITUACAO_GME_SME_DEVE_SER_APROVADA,
+    MSG_SITUACAO_GME_SME_DEVE_SER_REPROVADA,
+    MSG_SITUACAO_GME_SME_DEVE_SER_REVISAO,
     SituacaoSolicitacao,
 )
 from apps.solicitacao_manutencao.serializers.base_serializer import (
@@ -28,7 +28,7 @@ class SolicitacaoManutencaoDetalheSmeSerializer(
 class HistoricoAprovacaoGmeSmeSerializer(AnaliseSolicitacaoSerializer):
     """Valida e serializa a aprovação de uma solicitação pela GME/SME."""
 
-    decisao = serializers.ChoiceField(
+    situacao = serializers.ChoiceField(
         choices=[
             (
                 SituacaoSolicitacao.APROVADA_GME_SME.value,
@@ -36,7 +36,7 @@ class HistoricoAprovacaoGmeSmeSerializer(AnaliseSolicitacaoSerializer):
             )
         ],
         error_messages={
-            "invalid_choice": MSG_DECISAO_GME_SME_DEVE_SER_APROVADA
+            "invalid_choice": MSG_SITUACAO_GME_SME_DEVE_SER_APROVADA
         },
     )
 
@@ -44,7 +44,7 @@ class HistoricoAprovacaoGmeSmeSerializer(AnaliseSolicitacaoSerializer):
 class HistoricoReprovacaoGmeSmeSerializer(AnaliseSolicitacaoSerializer):
     """Valida e serializa a reprovação de uma solicitação pela GME/SME."""
 
-    decisao = serializers.ChoiceField(
+    situacao = serializers.ChoiceField(
         choices=[
             (
                 SituacaoSolicitacao.REPROVADA_GME_SME.value,
@@ -52,7 +52,7 @@ class HistoricoReprovacaoGmeSmeSerializer(AnaliseSolicitacaoSerializer):
             )
         ],
         error_messages={
-            "invalid_choice": MSG_DECISAO_GME_SME_DEVE_SER_REPROVADA
+            "invalid_choice": MSG_SITUACAO_GME_SME_DEVE_SER_REPROVADA
         },
     )
 
@@ -60,7 +60,7 @@ class HistoricoReprovacaoGmeSmeSerializer(AnaliseSolicitacaoSerializer):
 class HistoricoRevisaoGmeSmeSerializer(AnaliseSolicitacaoSerializer):
     """Valida a solicitação de revisão da GME/SME."""
 
-    decisao = serializers.ChoiceField(
+    situacao = serializers.ChoiceField(
         choices=[
             (
                 SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE.value,
@@ -68,6 +68,6 @@ class HistoricoRevisaoGmeSmeSerializer(AnaliseSolicitacaoSerializer):
             )
         ],
         error_messages={
-            "invalid_choice": MSG_DECISAO_GME_SME_DEVE_SER_REVISAO
+            "invalid_choice": MSG_SITUACAO_GME_SME_DEVE_SER_REVISAO
         },
     )

@@ -20,7 +20,7 @@ from apps.usuarios.models import Usuario
 class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
     """Gerencia a persistência de solicitações de manutenção pela DRE."""
 
-    campos_analise = ("decisao", "observacoes")
+    campos_analise = ("situacao", "observacoes")
 
     def get_detalhes_solicitacao(
         self, usuario: Usuario | None, uuid: str
@@ -143,6 +143,7 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
         solicitacao: dict[str, Any],
         dados: dict[str, Any],
         usuario: Usuario,
+        nova_situacao: str | None = None,
     ) -> dict[str, Any]:
         """Atualiza a solicitação e registra a análise da DRE.
 
@@ -164,9 +165,14 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
             for campo, valor in dados.items()
             if campo not in self.campos_analise
         }
+        if nova_situacao is not None:
+            dados_solicitacao["situacao"] = nova_situacao
         self._atualizar_campos(solicitacao, dados_solicitacao, usuario)
         historico = self._registrar_situacoes_da_analise(
-            solicitacao["id"], dados_analise, dados_solicitacao, usuario
+            solicitacao["id"],
+            dados_analise,
+            usuario,
+            nova_situacao,
         )
         return {
             "uuid": historico["uuid"],
@@ -180,8 +186,8 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
         self,
         solicitacao_id: int,
         dados_analise: dict[str, Any],
-        dados_solicitacao: dict[str, Any],
         usuario: Usuario,
+        nova_situacao: str | None,
     ) -> dict[str, Any]:
         """Registra no histórico a decisão da DRE e a nova situação.
 
@@ -192,18 +198,16 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
         Args:
             solicitacao_id: Identificador da solicitação analisada.
             dados_analise: Decisão e observações da análise.
-            dados_solicitacao: Campos aplicados à solicitação.
             usuario: Usuário responsável pela análise.
         """
-        decisao = dados_analise["decisao"]
+        situacao = dados_analise["situacao"]
         historico = self.registrar_situacao(
             solicitacao_id,
-            decisao,
+            situacao,
             usuario,
             dados_analise.get("observacoes", ""),
         )
-        nova_situacao = dados_solicitacao.get("situacao")
-        if nova_situacao is not None and nova_situacao != decisao:
+        if nova_situacao is not None and nova_situacao != situacao:
             self.registrar_situacao(
                 solicitacao_id, str(nova_situacao), usuario
             )

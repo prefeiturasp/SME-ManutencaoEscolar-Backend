@@ -40,14 +40,14 @@ class SolicitacaoManutencaoSmeRepository(SolicitacaoManutencaoBaseRepository):
         Returns:
             Dados do histórico da decisão registrada.
         """
-        decisao = dados_analise["decisao"]
+        situacao = dados_analise["situacao"]
         historico = self.registrar_situacao(
             solicitacao_id,
-            decisao,
+            situacao,
             usuario,
             dados_analise.get("observacoes", ""),
         )
-        if nova_situacao is not None and nova_situacao != decisao:
+        if nova_situacao is not None and nova_situacao != situacao:
             self.registrar_situacao(solicitacao_id, nova_situacao, usuario)
         return historico
 

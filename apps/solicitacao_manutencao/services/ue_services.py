@@ -247,12 +247,10 @@ class SolicitacaoManutencaoUeService(SolicitacaoManutencaoBaseService):
         """
         resultado = self._registrar_analise_pela_dre(
             solicitacao,
-            {
-                **dados,
-                "situacao": SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
-            },
+            dados,
             usuario,
             MSG_SOLICITACAO_APROVADA_DRE,
+            SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
         )
         transaction.on_commit(
             lambda: self.notificacao_service.notificar_aprovacao_dre(
@@ -289,9 +287,10 @@ class SolicitacaoManutencaoUeService(SolicitacaoManutencaoBaseService):
         """
         resultado = self._registrar_analise_pela_dre(
             solicitacao,
-            {**dados, "situacao": SituacaoSolicitacao.REPROVADA_DRE},
+            dados,
             usuario,
             MSG_SOLICITACAO_REPROVADA_DRE,
+            SituacaoSolicitacao.REPROVADA_DRE,
         )
         transaction.on_commit(
             lambda: self.notificacao_service.notificar_reprovacao_dre(
@@ -323,9 +322,10 @@ class SolicitacaoManutencaoUeService(SolicitacaoManutencaoBaseService):
         """
         resultado = self._registrar_analise_pela_dre(
             solicitacao,
-            {**dados, "situacao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE},
+            dados,
             usuario,
             MSG_SOLICITACAO_REVISAO_DRE,
+            SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
         )
         transaction.on_commit(
             lambda: self.notificacao_service.notificar_solicitacao_revisao(
@@ -340,6 +340,7 @@ class SolicitacaoManutencaoUeService(SolicitacaoManutencaoBaseService):
         dados: dict[str, Any],
         usuario: Usuario,
         mensagem: str,
+        nova_situacao: str,
     ) -> dict[str, Any]:
         """Registra a análise da DRE na solicitação.
 
@@ -369,7 +370,7 @@ class SolicitacaoManutencaoUeService(SolicitacaoManutencaoBaseService):
             )
         try:
             analise = self.dre_repository.registrar_analise(
-                solicitacao, dados, usuario
+                solicitacao, dados, usuario, nova_situacao
             )
             return {
                 "analise": analise,
