@@ -11,8 +11,8 @@ from apps.solicitacao_manutencao.constants import (
     MSG_DECISAO_GME_SME_DEVE_SER_REVISAO,
     SituacaoSolicitacao,
 )
-from apps.solicitacao_manutencao.models import HistoricoAnaliseSolicitacao
 from apps.solicitacao_manutencao.serializers.base_serializer import (
+    AnaliseSolicitacaoSerializer,
     SolicitacaoManutencaoDetalheSerializer,
 )
 
@@ -25,26 +25,7 @@ class SolicitacaoManutencaoDetalheSmeSerializer(
     serializer_unidade_educacional = UnidadeEducacionalResumoSerializer
 
 
-class HistoricoAnaliseGmeSmeSerializer(serializers.ModelSerializer):
-    """Serializa a análise comum aos fluxos de decisão da GME/SME."""
-
-    usuario = serializers.IntegerField(read_only=True)
-
-    class Meta:
-        """Configura os campos comuns da análise da GME/SME."""
-
-        model = HistoricoAnaliseSolicitacao
-        fields = (
-            "uuid",
-            "usuario",
-            "decisao",
-            "observacoes",
-            "data_alteracao",
-        )
-        read_only_fields = ("uuid", "usuario")
-
-
-class HistoricoAprovacaoGmeSmeSerializer(HistoricoAnaliseGmeSmeSerializer):
+class HistoricoAprovacaoGmeSmeSerializer(AnaliseSolicitacaoSerializer):
     """Valida e serializa a aprovação de uma solicitação pela GME/SME."""
 
     decisao = serializers.ChoiceField(
@@ -60,7 +41,7 @@ class HistoricoAprovacaoGmeSmeSerializer(HistoricoAnaliseGmeSmeSerializer):
     )
 
 
-class HistoricoReprovacaoGmeSmeSerializer(HistoricoAnaliseGmeSmeSerializer):
+class HistoricoReprovacaoGmeSmeSerializer(AnaliseSolicitacaoSerializer):
     """Valida e serializa a reprovação de uma solicitação pela GME/SME."""
 
     decisao = serializers.ChoiceField(
@@ -76,7 +57,7 @@ class HistoricoReprovacaoGmeSmeSerializer(HistoricoAnaliseGmeSmeSerializer):
     )
 
 
-class HistoricoRevisaoGmeSmeSerializer(HistoricoAnaliseGmeSmeSerializer):
+class HistoricoRevisaoGmeSmeSerializer(AnaliseSolicitacaoSerializer):
     """Valida a solicitação de revisão da GME/SME."""
 
     decisao = serializers.ChoiceField(

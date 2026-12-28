@@ -1,6 +1,7 @@
 """Serializers de solicitações de manutenção organizados por perfil."""
 
 from apps.solicitacao_manutencao.serializers.base_serializer import (
+    AnaliseSolicitacaoSerializer,
     FotoLocalReparoSerializer,
     HistoricoSituacaoSolicitacaoSerializer,
     ServicoManutencaoDetalhesSerializer,
@@ -28,6 +29,7 @@ from apps.solicitacao_manutencao.serializers.ue_serializer import (
 
 __all__ = [
     "FotoLocalReparoSerializer",
+    "AnaliseSolicitacaoSerializer",
     "HistoricoAprovacaoGmeSmeSerializer",
     "HistoricoAprovacaoSolicitacaoSerializer",
     "HistoricoReprovacaoGmeSmeSerializer",

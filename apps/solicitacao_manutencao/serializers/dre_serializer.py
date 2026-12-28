@@ -18,11 +18,9 @@ from apps.solicitacao_manutencao.constants import (
     MSG_SERVIDOR_RESPONSAVEL_UE_SEM_UNIDADE,
     SituacaoSolicitacao,
 )
-from apps.solicitacao_manutencao.models import (
-    HistoricoAnaliseSolicitacao,
-    SolicitacaoManutencao,
-)
+from apps.solicitacao_manutencao.models import SolicitacaoManutencao
 from apps.solicitacao_manutencao.serializers.base_serializer import (
+    AnaliseSolicitacaoSerializer,
     SolicitacaoManutencaoCriarEditarSerializer,
     SolicitacaoManutencaoDetalheSerializer,
 )
@@ -80,10 +78,9 @@ class SolicitacaoManutencaoDreCriarSerializer(
         return attrs
 
 
-class HistoricoAprovacaoSolicitacaoSerializer(serializers.ModelSerializer):
+class HistoricoAprovacaoSolicitacaoSerializer(AnaliseSolicitacaoSerializer):
     """Valida e serializa uma aprovação da solicitação pela DRE."""
 
-    usuario = serializers.IntegerField(read_only=True)
     decisao = serializers.ChoiceField(
         choices=[
             (
@@ -94,23 +91,8 @@ class HistoricoAprovacaoSolicitacaoSerializer(serializers.ModelSerializer):
         error_messages={"invalid_choice": MSG_DECISAO_DRE_DEVE_SER_APROVADA},
     )
 
-    class Meta:
-        """Configura os campos da análise da DRE."""
 
-        model = HistoricoAnaliseSolicitacao
-        fields = (
-            "uuid",
-            "usuario",
-            "decisao",
-            "observacoes",
-            "data_alteracao",
-        )
-        read_only_fields = ("uuid", "usuario")
-
-
-class HistoricoReprovacaoSolicitacaoSerializer(
-    HistoricoAprovacaoSolicitacaoSerializer
-):
+class HistoricoReprovacaoSolicitacaoSerializer(AnaliseSolicitacaoSerializer):
     """Valida e serializa a reprovação de uma solicitação pela DRE."""
 
     decisao = serializers.ChoiceField(
@@ -124,9 +106,7 @@ class HistoricoReprovacaoSolicitacaoSerializer(
     )
 
 
-class HistoricoRevisaoSolicitacaoSerializer(
-    HistoricoAprovacaoSolicitacaoSerializer
-):
+class HistoricoRevisaoSolicitacaoSerializer(AnaliseSolicitacaoSerializer):
     """Valida e serializa a solicitação de revisão da DRE para a UE."""
 
     decisao = serializers.ChoiceField(

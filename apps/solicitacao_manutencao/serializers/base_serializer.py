@@ -179,6 +179,15 @@ class HistoricoSituacaoSolicitacaoSerializer(serializers.Serializer):
     observacoes = serializers.CharField(read_only=True, allow_blank=True)
 
 
+class AnaliseSolicitacaoSerializer(serializers.Serializer):
+    """Serializa os campos comuns análises de solicitação."""
+
+    uuid = serializers.UUIDField(read_only=True, required=False)
+    usuario = serializers.IntegerField(read_only=True)
+    observacoes = serializers.CharField(required=False, allow_blank=True)
+    data_alteracao = serializers.DateTimeField(read_only=True, required=False)
+
+
 class ServicoManutencaoDetalhesSerializer(serializers.ModelSerializer):
     """Serializa os dados de leitura de um serviço da solicitação."""
 
