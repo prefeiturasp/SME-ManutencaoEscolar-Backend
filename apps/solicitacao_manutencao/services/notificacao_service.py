@@ -266,6 +266,12 @@ class NotificacaoSolicitacaoService:
             analise: Dados da análise registrada pela GME/SME.
             revisor: Usuário GME/SME que solicitou a revisão.
         """
+        self._publicar_analise_dre(
+            EventoWebhook.SOLICITACAO_REVISAO_SOLICITADA_PELA_GME,
+            solicitacao_id,
+            revisor,
+            campo_destino="diretoria_regional_id",
+        )
         self._notificar_analise_dre(
             solicitacao_id,
             analise,
@@ -285,16 +291,20 @@ class NotificacaoSolicitacaoService:
         evento: EventoWebhook,
         solicitacao_id: int,
         responsavel: Usuario,
+        campo_destino: str = "unidade_educacional_id",
     ) -> None:
-        """Publica o evento da análise da DRE para a notificação da UE.
+        """Publica o evento da análise para a notificação interna.
 
         Uma falha na publicação é registrada e não impede o envio dos
         e-mails nem interrompe o fluxo de quem analisou.
 
         Args:
-            evento: Evento da análise (aprovação ou reprovação).
+            evento: Evento da análise.
             solicitacao_id: Identificador da solicitação analisada.
-            responsavel: Usuário DRE responsável pela análise.
+            responsavel: Usuário responsável pela análise.
+            campo_destino: Campo de ``obter_dados_notificacao`` que
+                identifica quem é notificado: a unidade (padrão) ou a
+                diretoria regional (``diretoria_regional_id``).
         """
         dados = self.solicitacao_repository.obter_dados_notificacao(
             solicitacao_id
@@ -307,7 +317,7 @@ class NotificacaoSolicitacaoService:
                 {
                     "solicitacao_uuid": str(dados["uuid"]),
                     "codigo": dados["codigo"],
-                    "unidade_educacional_id": dados["unidade_educacional_id"],
+                    campo_destino: dados[campo_destino],
                     "usuario_id": responsavel.id,
                     "usuario_nome": responsavel.nome,
                     "usuario_rf": _registro_funcional_do_usuario(responsavel),

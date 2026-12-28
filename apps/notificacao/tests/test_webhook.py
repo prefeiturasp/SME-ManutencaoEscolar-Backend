@@ -228,6 +228,10 @@ def test_task_nao_repete_quando_o_receptor_rejeita_com_4xx(
             EventoWebhook.SOLICITACAO_ENVIADA_PARA_GME,
             "solicitacao.enviada_para_gme_sme",
         ),
+        (
+            EventoWebhook.SOLICITACAO_REVISAO_SOLICITADA_PELA_GME,
+            "solicitacao.revisao_solicitada_pela_gme_sme",
+        ),
     ],
 )
 def test_publicar_agenda_o_envio_do_evento(
@@ -257,6 +261,10 @@ def test_publicar_agenda_o_envio_do_evento(
             "notificar_devolucao_para_revisao",
         ),
         ("solicitacao.enviada_para_gme_sme", "notificar_envio_para_gme_sme"),
+        (
+            "solicitacao.revisao_solicitada_pela_gme_sme",
+            "notificar_revisao_pela_gme_sme",
+        ),
     ],
 )
 def test_processar_encaminha_o_evento_ao_servico_de_notificacoes(

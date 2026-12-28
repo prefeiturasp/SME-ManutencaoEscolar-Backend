@@ -38,6 +38,14 @@ MSG_DETALHE_SOLICITACAO_DEVOLVIDA_PARA_REVISAO = (
     "Usuário {nome} RF {rf} alterou a situação da solicitação de manutenção "
     "n° {codigo} para Necessidade de revisão (UE)."
 )
+MSG_SOLICITACAO_REVISAO_SOLICITADA_PELA_GME = (
+    "Usuário {nome} RF {rf} alterou a solicitação de manutenção n° {codigo} "
+    "para a situação Necessidade de revisão (DRE)."
+)
+MSG_DETALHE_SOLICITACAO_REVISAO_SOLICITADA_PELA_GME = (
+    "Usuário {nome} RF {rf} alterou a situação da solicitação de manutenção "
+    "n° {codigo} para Necessidade de revisão (DRE)."
+)
 
 
 class EventoWebhook(models.TextChoices):
@@ -62,6 +70,10 @@ class EventoWebhook(models.TextChoices):
     SOLICITACAO_DEVOLVIDA_PARA_REVISAO = (
         "solicitacao.devolvida_para_revisao",
         "Solicitação devolvida para revisão",
+    )
+    SOLICITACAO_REVISAO_SOLICITADA_PELA_GME = (
+        "solicitacao.revisao_solicitada_pela_gme_sme",
+        "Revisão da solicitação pedida pela GME/SME",
     )
 
 
