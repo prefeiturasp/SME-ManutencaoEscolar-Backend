@@ -10,12 +10,14 @@ from apps.notificacao.constants import (
     MSG_ACESSAR_SOLICITACAO_PARA_ANALISE,
     MSG_CONFERIR_SOLICITACAO,
     MSG_DETALHE_SOLICITACAO_DEVOLVIDA_PARA_REVISAO,
+    MSG_DETALHE_SOLICITACAO_REVISAO_SOLICITADA_PELA_GME,
     MSG_SOLICITACAO_APROVADA_PELA_DRE,
     MSG_SOLICITACAO_DEVOLVIDA_PARA_REVISAO,
     MSG_SOLICITACAO_ENVIADA_PARA_ANALISE,
     MSG_SOLICITACAO_ENVIADA_PARA_GME,
     MSG_SOLICITACAO_ENVIADA_PARA_SUA_ANALISE,
     MSG_SOLICITACAO_REPROVADA_PELA_DRE,
+    MSG_SOLICITACAO_REVISAO_SOLICITADA_PELA_GME,
     CategoriaNotificacao,
     TipoNotificacao,
 )
@@ -250,6 +252,42 @@ class NotificacaoService:
             dados,
             titulo,
             f"{mensagem} {complemento}",
+        )
+
+    def notificar_revisao_pela_gme_sme(
+        self, evento_id: UUID, dados: dict[str, Any]
+    ) -> list[Notificacao]:
+        """Avisa os usuários da DRE que a GME/SME pediu a revisão.
+
+        Todo usuário DRE ativo da diretoria regional da solicitação recebe a
+        notificação, mesmo sem e-mail cadastrado.
+
+        Args:
+            evento_id: Identificador do evento que originou a notificação.
+            dados: Dados do evento: ``solicitacao_uuid``, ``codigo``,
+                ``diretoria_regional_id`` e o usuário GME/SME
+                (``usuario_id``, ``usuario_nome`` e ``usuario_rf``) que
+                pediu a revisão.
+
+        Returns:
+            As notificações criadas.
+        """
+        campos = {
+            "nome": dados["usuario_nome"],
+            "rf": dados["usuario_rf"],
+            "codigo": dados["codigo"],
+        }
+        mensagem = MSG_DETALHE_SOLICITACAO_REVISAO_SOLICITADA_PELA_GME.format(
+            **campos
+        )
+        return self._criar_para(
+            self.usuario_repository.listar_ids_usuarios_dre(
+                dados["diretoria_regional_id"]
+            ),
+            evento_id,
+            dados,
+            MSG_SOLICITACAO_REVISAO_SOLICITADA_PELA_GME.format(**campos),
+            f"{mensagem} {MSG_ACESSAR_SOLICITACAO_PARA_ANALISE}",
         )
 
     def notificar_envio_para_gme_sme(

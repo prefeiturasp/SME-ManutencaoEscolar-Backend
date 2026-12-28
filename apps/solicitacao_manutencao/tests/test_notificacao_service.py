@@ -446,6 +446,65 @@ def test_reprovacao_publica_o_evento_para_a_notificacao_da_ue(
     )
 
 
+def test_revisao_pela_gme_sme_publica_o_evento_para_a_dre(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    usuario_gme: Usuario,
+    email_service: MagicMock,
+) -> None:
+    """Publica o evento com a diretoria regional como destino."""
+    webhook = MagicMock()
+    service = NotificacaoSolicitacaoService(
+        email_service=email_service, webhook_service=webhook
+    )
+
+    service.notificar_revisao_gme_sme(
+        solicitacao_aguardando_dre.id,
+        {"data_alteracao": timezone.now(), "observacoes": "Ajustar."},
+        usuario_gme,
+    )
+
+    webhook.publicar.assert_called_once_with(
+        EventoWebhook.SOLICITACAO_REVISAO_SOLICITADA_PELA_GME,
+        {
+            "solicitacao_uuid": str(solicitacao_aguardando_dre.uuid),
+            "codigo": "0000009",
+            "diretoria_regional_id": (
+                solicitacao_aguardando_dre.unidade_educacional.diretoria_regional_id
+            ),
+            "usuario_id": usuario_gme.id,
+            "usuario_nome": usuario_gme.nome,
+            "usuario_rf": usuario_gme.registro_funcional,
+        },
+    )
+
+
+def test_falha_ao_publicar_a_revisao_nao_impede_o_e_mail(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    usuario_gme: Usuario,
+    email_service: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Registra o erro de publicação e ainda envia o e-mail à DRE."""
+    logger = MagicMock()
+    monkeypatch.setattr(notificacao_service, "logger", logger)
+    webhook = MagicMock()
+    webhook.publicar.side_effect = RuntimeError("broker fora")
+    service = NotificacaoSolicitacaoService(
+        email_service=email_service, webhook_service=webhook
+    )
+
+    service.notificar_revisao_gme_sme(
+        solicitacao_aguardando_dre.id,
+        {"data_alteracao": timezone.now(), "observacoes": None},
+        usuario_gme,
+    )
+
+    logger.exception.assert_called_once()
+    email_service.enviar.assert_called_once()
+
+
 def test_falha_ao_publicar_a_reprovacao_nao_impede_o_e_mail(
     solicitacao_aguardando_dre: SolicitacaoManutencao,
     gestor_dre: Usuario,
@@ -1395,7 +1454,7 @@ ANALISES_GME_SME = [
             "solicitacao_manutencao/solicitacao_aprovada_gme_sme.html",
             "Solicitação de manutenção escolar 0000009 APROVADA por GME/SME!",
             "foi <strong>APROVADA</strong> por GME/SME.",
-            "Usuário DRE responsável pela aprovação",
+            "Usuário GME/SME responsável pela aprovação",
             "situação de aprovação",
             True,
         ),

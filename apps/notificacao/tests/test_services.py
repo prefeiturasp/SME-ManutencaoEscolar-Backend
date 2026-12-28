@@ -142,6 +142,70 @@ CASOS_ANALISE_DRE = [
 ]
 
 
+def test_revisao_pela_gme_sme_notifica_os_usuarios_dre_da_diretoria(
+    usuario_dre: Usuario,
+    unidade_educacional_emef: Unidadeeducacional,
+    outra_dre: DiretoriaRegional,
+) -> None:
+    """Notifica só os usuários DRE ativos da diretoria, mesmo sem e-mail."""
+    usuario_dre.email = ""
+    usuario_dre.save(update_fields=["email"])
+    outro_usuario = Usuario.objects.create(username="9990003", nome="Outra")
+    HistoricoAcessoUsuario.objects.create(
+        usuario=outro_usuario,
+        perfil=PerfilAcesso.DRE,
+        diretoria_regional=outra_dre,
+    )
+    gme = Usuario.objects.create(username="5550009", nome="Carla GME")
+    dados = {
+        "solicitacao_uuid": SOLICITACAO_UUID,
+        "codigo": "0000007",
+        "diretoria_regional_id": (
+            unidade_educacional_emef.diretoria_regional_id
+        ),
+        "usuario_id": gme.id,
+        "usuario_nome": gme.nome,
+        "usuario_rf": "5550009",
+    }
+
+    criadas = service.notificar_revisao_pela_gme_sme(EVENTO_ID, dados)
+
+    assert [n.destinatario_id for n in criadas] == [usuario_dre.id]
+    notificacao = Notificacao.objects.get(destinatario=usuario_dre)
+    assert notificacao.titulo == (
+        "Usuário Carla GME RF 5550009 alterou a solicitação de manutenção "
+        "n° 0000007 para a situação Necessidade de revisão (DRE)."
+    )
+    assert notificacao.mensagem == (
+        "Usuário Carla GME RF 5550009 alterou a situação da solicitação "
+        "de manutenção n° 0000007 para Necessidade de revisão (DRE). "
+        "Acesse AQUI a solicitação para análise."
+    )
+    assert notificacao.tipo == "solicitacao_manutencao"
+    assert notificacao.categoria == "aviso"
+    assert notificacao.lida is False
+    assert notificacao.criado_por_id == gme.id
+    assert str(notificacao.solicitacao_manutencao_uuid) == SOLICITACAO_UUID
+
+
+def test_revisao_pela_gme_sme_sem_usuarios_dre_nao_cria_notificacao(
+    outra_dre: DiretoriaRegional,
+) -> None:
+    """Não cria nada quando a diretoria não tem usuários DRE."""
+    gme = Usuario.objects.create(username="5550009", nome="Carla GME")
+    dados = {
+        "solicitacao_uuid": SOLICITACAO_UUID,
+        "codigo": "0000007",
+        "diretoria_regional_id": outra_dre.id,
+        "usuario_id": gme.id,
+        "usuario_nome": gme.nome,
+        "usuario_rf": "5550009",
+    }
+
+    assert service.notificar_revisao_pela_gme_sme(EVENTO_ID, dados) == []
+    assert Notificacao.objects.count() == 0
+
+
 @pytest.mark.parametrize(
     ("metodo", "trecho", "trecho_mensagem", "complemento"), CASOS_ANALISE_DRE
 )
