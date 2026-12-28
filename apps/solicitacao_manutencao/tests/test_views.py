@@ -58,7 +58,7 @@ from apps.solicitacao_manutencao.constants import (
 )
 from apps.solicitacao_manutencao.filters import SolicitacaoManutencaoFilter
 from apps.solicitacao_manutencao.models import (
-    HistoricoAnaliseSolicitacao,
+    HistoricoSituacaoSolicitacao,
     ServicoManutencao,
     SolicitacaoManutencao,
 )
@@ -684,10 +684,11 @@ def test_busca_solicitacao_por_uuid(
         situacao=situacao,
         criado_por=usuario_ue,
     )
-    HistoricoAnaliseSolicitacao.objects.create(
+    HistoricoSituacaoSolicitacao.objects.create(
         solicitacao_manutencao=solicitacao,
+        fase=FaseSolicitacao.SOLICITACAO,
         usuario=usuario_dre,
-        decisao=situacao,
+        situacao=situacao,
         observacoes="Análise mais recente da DRE.",
     )
 
@@ -830,10 +831,11 @@ def test_ue_recebe_dados_da_ultima_analise_no_detalhe(
         criado_por=usuario_ue,
         situacao=SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
     )
-    HistoricoAnaliseSolicitacao.objects.create(
+    HistoricoSituacaoSolicitacao.objects.create(
         solicitacao_manutencao=solicitacao,
+        fase=FaseSolicitacao.SOLICITACAO,
         usuario=usuario_ativo,
-        decisao=SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
+        situacao=SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
         observacoes="Serviço precisa de revisão.",
     )
 
@@ -863,10 +865,11 @@ def test_ue_recebe_mensagem_da_dre_quando_solicitacao_reprovada(
         criado_por=usuario_ue,
         situacao=SituacaoSolicitacao.REPROVADA_DRE,
     )
-    HistoricoAnaliseSolicitacao.objects.create(
+    HistoricoSituacaoSolicitacao.objects.create(
         solicitacao_manutencao=solicitacao,
+        fase=FaseSolicitacao.SOLICITACAO,
         usuario=usuario_ativo,
-        decisao=SituacaoSolicitacao.REPROVADA_DRE,
+        situacao=SituacaoSolicitacao.REPROVADA_DRE,
         observacoes="Serviço não procede.",
     )
 
@@ -1424,8 +1427,9 @@ def test_dre_aprova_solicitacao_e_envia_para_gme_sme(
     )
 
     assert resposta.status_code == status.HTTP_200_OK, resposta.json()
-    analise = HistoricoAnaliseSolicitacao.objects.get(
-        solicitacao_manutencao=solicitacao
+    analise = HistoricoSituacaoSolicitacao.objects.get(
+        solicitacao_manutencao=solicitacao,
+        situacao=SituacaoSolicitacao.APROVADA_DRE,
     )
     assert resposta.json() == {
         "dados": {
@@ -1433,7 +1437,9 @@ def test_dre_aprova_solicitacao_e_envia_para_gme_sme(
             "usuario": analise.usuario_id,
             "decisao": SituacaoSolicitacao.APROVADA_DRE,
             "observacoes": "Serviço necessário.",
-            "data_alteracao": None,
+            "data_alteracao": DateTimeField().to_representation(
+                analise.criado_em
+            ),
         },
         "detail": MSG_SOLICITACAO_APROVADA_DRE.format(
             codigo=solicitacao.codigo
@@ -1469,7 +1475,7 @@ def test_dre_aprovacao_rejeita_decisao_diferente_de_aprovada(
 
     assert resposta.status_code == status.HTTP_400_BAD_REQUEST
     assert resposta.json() == {"decisao": [MSG_DECISAO_DRE_DEVE_SER_APROVADA]}
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert not HistoricoSituacaoSolicitacao.objects.exists()
     solicitacao.refresh_from_db()
     assert solicitacao.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE
 
@@ -1532,8 +1538,9 @@ def test_dre_reprova_solicitacao(
     )
 
     assert resposta.status_code == status.HTTP_200_OK, resposta.json()
-    analise = HistoricoAnaliseSolicitacao.objects.get(
-        solicitacao_manutencao=solicitacao
+    analise = HistoricoSituacaoSolicitacao.objects.get(
+        solicitacao_manutencao=solicitacao,
+        situacao=SituacaoSolicitacao.REPROVADA_DRE,
     )
     assert resposta.json() == {
         "dados": {
@@ -1541,7 +1548,9 @@ def test_dre_reprova_solicitacao(
             "usuario": analise.usuario_id,
             "decisao": SituacaoSolicitacao.REPROVADA_DRE,
             "observacoes": "Não procede.",
-            "data_alteracao": None,
+            "data_alteracao": DateTimeField().to_representation(
+                analise.criado_em
+            ),
         },
         "detail": MSG_SOLICITACAO_REPROVADA_DRE.format(
             codigo=solicitacao.codigo
@@ -1572,7 +1581,7 @@ def test_dre_reprovacao_rejeita_decisao_diferente_de_reprovada(
 
     assert resposta.status_code == status.HTTP_400_BAD_REQUEST
     assert resposta.json() == {"decisao": [MSG_DECISAO_DRE_DEVE_SER_REPROVADA]}
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert not HistoricoSituacaoSolicitacao.objects.exists()
     solicitacao.refresh_from_db()
     assert solicitacao.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE
 
@@ -1600,8 +1609,9 @@ def test_dre_solicita_revisao(
     )
 
     assert resposta.status_code == status.HTTP_200_OK, resposta.json()
-    analise = HistoricoAnaliseSolicitacao.objects.get(
-        solicitacao_manutencao=solicitacao
+    analise = HistoricoSituacaoSolicitacao.objects.get(
+        solicitacao_manutencao=solicitacao,
+        situacao=SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
     )
     assert resposta.json() == {
         "dados": {
@@ -1609,7 +1619,9 @@ def test_dre_solicita_revisao(
             "usuario": analise.usuario_id,
             "decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
             "observacoes": "Detalhar o local.",
-            "data_alteracao": None,
+            "data_alteracao": DateTimeField().to_representation(
+                analise.criado_em
+            ),
         },
         "detail": MSG_SOLICITACAO_REVISAO_DRE.format(
             codigo=solicitacao.codigo
@@ -1640,7 +1652,7 @@ def test_dre_revisao_rejeita_decisao_diferente_de_revisao(
 
     assert resposta.status_code == status.HTTP_400_BAD_REQUEST
     assert resposta.json() == {"decisao": [MSG_DECISAO_DRE_DEVE_SER_REVISAO]}
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert not HistoricoSituacaoSolicitacao.objects.exists()
     solicitacao.refresh_from_db()
     assert solicitacao.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE
 
@@ -1715,7 +1727,7 @@ def test_dre_analise_rejeita_solicitacao_que_nao_aguarda_analise_dre(
     assert resposta.json() == {
         "situacao": [MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_DRE]
     }
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert not HistoricoSituacaoSolicitacao.objects.exists()
     solicitacao.refresh_from_db()
     assert solicitacao.situacao == situacao
     assert solicitacao.fase == fase
@@ -1764,7 +1776,7 @@ def test_endpoints_dre_rejeitam_perfil_ue(
 
     assert resposta.status_code == status.HTTP_403_FORBIDDEN
     assert not SolicitacaoManutencao.objects.exists()
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert not HistoricoSituacaoSolicitacao.objects.exists()
 
 
 def test_perfil_ue_pode_listar_servicos(api_cliente_perfil):
@@ -2247,10 +2259,11 @@ def test_dre_edita_solicitacao_e_envia_para_gme_sme(
     assert solicitacao.informacoes_adicionais == "Atualizada pela DRE."
     assert solicitacao.data_envio is not None
     assert solicitacao.servicos_manutencao.get().fotos.count() == 1
-    analise = HistoricoAnaliseSolicitacao.objects.get(
-        solicitacao_manutencao=solicitacao
+    analise = HistoricoSituacaoSolicitacao.objects.get(
+        solicitacao_manutencao=solicitacao,
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
     )
-    assert analise.decisao == SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    assert analise.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
     assert analise.usuario == usuario_dre
 
 
@@ -2287,7 +2300,12 @@ def test_dre_edicao_permite_outro_usuario_da_mesma_dre(
     assert solicitacao.situacao == (
         SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
     )
-    assert HistoricoAnaliseSolicitacao.objects.count() == 1
+    assert (
+        HistoricoSituacaoSolicitacao.objects.filter(
+            solicitacao_manutencao=solicitacao
+        ).count()
+        == 2
+    )
 
 
 def test_sme_aprova_solicitacao_e_envia_para_vistoria(
@@ -2311,8 +2329,9 @@ def test_sme_aprova_solicitacao_e_envia_para_vistoria(
     )
 
     assert resposta.status_code == status.HTTP_200_OK, resposta.json()
-    analise = HistoricoAnaliseSolicitacao.objects.get(
-        solicitacao_manutencao=solicitacao
+    analise = HistoricoSituacaoSolicitacao.objects.get(
+        solicitacao_manutencao=solicitacao,
+        situacao=SituacaoSolicitacao.APROVADA_GME_SME,
     )
     assert resposta.json() == {
         "dados": {
@@ -2320,7 +2339,9 @@ def test_sme_aprova_solicitacao_e_envia_para_vistoria(
             "usuario": analise.usuario_id,
             "decisao": SituacaoSolicitacao.APROVADA_GME_SME,
             "observacoes": "Aprovada para vistoria.",
-            "data_alteracao": None,
+            "data_alteracao": DateTimeField().to_representation(
+                analise.criado_em
+            ),
         },
         "detail": MSG_SOLICITACAO_APROVADA_GME_SME.format(
             codigo=solicitacao.codigo
@@ -2384,7 +2405,7 @@ def test_sme_aprovacao_rejeita_decisao_diferente_de_aprovada(
     assert resposta.json() == {
         "decisao": [MSG_DECISAO_GME_SME_DEVE_SER_APROVADA]
     }
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert not HistoricoSituacaoSolicitacao.objects.exists()
     solicitacao.refresh_from_db()
     assert (
         solicitacao.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
@@ -2416,7 +2437,7 @@ def test_sme_aprovacao_rejeita_solicitacao_ja_aprovada(
     assert resposta.json() == {
         "situacao": [MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_GME_SME]
     }
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert not HistoricoSituacaoSolicitacao.objects.exists()
 
 
 def test_sme_aprovacao_retorna_404_para_solicitacao_invisivel(
@@ -2479,8 +2500,9 @@ def test_sme_reprova_solicitacao(
     )
 
     assert resposta.status_code == status.HTTP_200_OK, resposta.json()
-    analise = HistoricoAnaliseSolicitacao.objects.get(
-        solicitacao_manutencao=solicitacao
+    analise = HistoricoSituacaoSolicitacao.objects.get(
+        solicitacao_manutencao=solicitacao,
+        situacao=SituacaoSolicitacao.REPROVADA_GME_SME,
     )
     assert resposta.json() == {
         "dados": {
@@ -2488,7 +2510,9 @@ def test_sme_reprova_solicitacao(
             "usuario": analise.usuario_id,
             "decisao": SituacaoSolicitacao.REPROVADA_GME_SME,
             "observacoes": "Serviço não procede.",
-            "data_alteracao": None,
+            "data_alteracao": DateTimeField().to_representation(
+                analise.criado_em
+            ),
         },
         "detail": MSG_SOLICITACAO_REPROVADA_GME_SME.format(
             codigo=solicitacao.codigo
@@ -2522,8 +2546,9 @@ def test_sme_solicita_revisao_da_solicitacao(
     )
 
     assert resposta.status_code == status.HTTP_200_OK, resposta.json()
-    analise = HistoricoAnaliseSolicitacao.objects.get(
-        solicitacao_manutencao=solicitacao
+    analise = HistoricoSituacaoSolicitacao.objects.get(
+        solicitacao_manutencao=solicitacao,
+        situacao=SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE,
     )
     assert resposta.json() == {
         "dados": {
@@ -2531,7 +2556,9 @@ def test_sme_solicita_revisao_da_solicitacao(
             "usuario": analise.usuario_id,
             "decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE,
             "observacoes": "Complementar orçamento.",
-            "data_alteracao": None,
+            "data_alteracao": DateTimeField().to_representation(
+                analise.criado_em
+            ),
         },
         "detail": MSG_SOLICITACAO_REVISAO_GME_SME.format(
             codigo=solicitacao.codigo
@@ -2563,7 +2590,7 @@ def test_sme_revisao_rejeita_decisao_diferente_de_necessidade_revisao(
     assert resposta.json() == {
         "decisao": [MSG_DECISAO_GME_SME_DEVE_SER_REVISAO]
     }
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert not HistoricoSituacaoSolicitacao.objects.exists()
 
 
 def test_sme_revisao_rejeita_solicitacao_fora_da_analise(
@@ -2590,7 +2617,7 @@ def test_sme_revisao_rejeita_solicitacao_fora_da_analise(
     assert resposta.json() == {
         "situacao": [MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_GME_SME]
     }
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert not HistoricoSituacaoSolicitacao.objects.exists()
 
 
 def test_sme_reprova_solicitacao_de_origem_dre(
@@ -2643,7 +2670,7 @@ def test_sme_reprovacao_rejeita_decisao_diferente_de_reprovada(
     assert resposta.json() == {
         "decisao": [MSG_DECISAO_GME_SME_DEVE_SER_REPROVADA]
     }
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert not HistoricoSituacaoSolicitacao.objects.exists()
     solicitacao.refresh_from_db()
     assert (
         solicitacao.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
@@ -2674,7 +2701,7 @@ def test_sme_reprovacao_rejeita_solicitacao_ja_reprovada(
     assert resposta.json() == {
         "situacao": [MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_GME_SME]
     }
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert not HistoricoSituacaoSolicitacao.objects.exists()
 
 
 def test_sme_reprovacao_retorna_404_para_solicitacao_invisivel(

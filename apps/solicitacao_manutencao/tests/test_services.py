@@ -34,7 +34,7 @@ from apps.solicitacao_manutencao.constants import (
 )
 from apps.solicitacao_manutencao.models import (
     FotoLocalReparo,
-    HistoricoAnaliseSolicitacao,
+    HistoricoSituacaoSolicitacao,
     ServicoManutencao,
     SolicitacaoManutencao,
 )
@@ -166,16 +166,18 @@ def test_detalha_solicitacao_com_ultima_analise_para_usuario_ue(
         criado_por=usuario_ue,
         situacao=SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
     )
-    HistoricoAnaliseSolicitacao.objects.create(
+    HistoricoSituacaoSolicitacao.objects.create(
         solicitacao_manutencao=solicitacao,
+        fase=FaseSolicitacao.SOLICITACAO,
         usuario=usuario_ue,
-        decisao=SituacaoSolicitacao.REPROVADA_DRE,
+        situacao=SituacaoSolicitacao.REPROVADA_DRE,
         observacoes="Primeira análise.",
     )
-    HistoricoAnaliseSolicitacao.objects.create(
+    HistoricoSituacaoSolicitacao.objects.create(
         solicitacao_manutencao=solicitacao,
+        fase=FaseSolicitacao.SOLICITACAO,
         usuario=usuario_ativo,
-        decisao=SituacaoSolicitacao.APROVADA_DRE,
+        situacao=SituacaoSolicitacao.APROVADA_DRE,
         observacoes="Última análise.",
     )
 
@@ -228,10 +230,11 @@ def test_detalha_solicitacao_sem_analise_para_ue_fora_de_revisao(
         criado_por=usuario_ue,
         situacao=SituacaoSolicitacao.APROVADA_DRE,
     )
-    HistoricoAnaliseSolicitacao.objects.create(
+    HistoricoSituacaoSolicitacao.objects.create(
         solicitacao_manutencao=solicitacao,
+        fase=FaseSolicitacao.SOLICITACAO,
         usuario=usuario_ativo,
-        decisao=SituacaoSolicitacao.APROVADA_DRE,
+        situacao=SituacaoSolicitacao.APROVADA_DRE,
         observacoes="Aprovada.",
     )
 
@@ -261,10 +264,11 @@ def test_detalha_solicitacao_reprovada_dre_inclui_analise_para_ue(
         criado_por=usuario_ue,
         situacao=SituacaoSolicitacao.REPROVADA_DRE,
     )
-    HistoricoAnaliseSolicitacao.objects.create(
+    HistoricoSituacaoSolicitacao.objects.create(
         solicitacao_manutencao=solicitacao,
+        fase=FaseSolicitacao.SOLICITACAO,
         usuario=usuario_ativo,
-        decisao=SituacaoSolicitacao.REPROVADA_DRE,
+        situacao=SituacaoSolicitacao.REPROVADA_DRE,
         observacoes="Serviço não procede.",
     )
 
@@ -679,8 +683,9 @@ def test_reprovar_registra_analise_e_reprova_solicitacao(
     )
 
     solicitacao.refresh_from_db()
-    analise = HistoricoAnaliseSolicitacao.objects.get(
-        solicitacao_manutencao=solicitacao
+    analise = HistoricoSituacaoSolicitacao.objects.get(
+        solicitacao_manutencao=solicitacao,
+        situacao=SituacaoSolicitacao.REPROVADA_DRE,
     )
     assert resultado["analise"]["decisao"] == SituacaoSolicitacao.REPROVADA_DRE
     assert analise.observacoes == "Não procede."
@@ -717,8 +722,9 @@ def test_solicitar_revisao_registra_analise_e_altera_situacao(
     )
 
     solicitacao.refresh_from_db()
-    analise = HistoricoAnaliseSolicitacao.objects.get(
-        solicitacao_manutencao=solicitacao
+    analise = HistoricoSituacaoSolicitacao.objects.get(
+        solicitacao_manutencao=solicitacao,
+        situacao=SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
     )
     assert resultado["analise"]["decisao"] == (
         SituacaoSolicitacao.NECESSIDADE_REVISAO_UE
@@ -819,7 +825,7 @@ def test_dre_cria_solicitacao_para_ela_mesma_sem_enviar(
     assert solicitacao.data_envio is None
     assert solicitacao.criado_por == usuario_dre
     assert solicitacao.servicos_manutencao.count() == 1
-    assert not solicitacao.analises_solicitacao.exists()
+    assert solicitacao.historico_situacoes.count() == 1
     assert list(
         solicitacao.historico_situacoes.values_list("situacao", flat=True)
     ) == [SituacaoSolicitacao.NAO_ENVIADO_GME_SME]
@@ -850,9 +856,9 @@ def test_dre_cria_solicitacao_para_unidade_e_envia_para_gme_sme(
         SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
     )
     assert solicitacao.data_envio is not None
-    analise = solicitacao.analises_solicitacao.get()
-    assert analise.decisao == SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
-    assert analise.usuario == usuario_dre
+    historico = solicitacao.historico_situacoes.get()
+    assert historico.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    assert historico.usuario == usuario_dre
 
 
 def test_dre_lista_e_detalha_solicitacao_criada_para_ela_mesma(
@@ -971,9 +977,11 @@ def test_dre_edita_solicitacao_criada_por_ela_e_envia_para_gme_sme(
     assert atualizada.data_envio is not None
     assert atualizada.atualizado_por == usuario_dre
     assert atualizada.servicos_manutencao.get().local_reparo == "Auditório"
-    analise = atualizada.analises_solicitacao.get()
-    assert analise.decisao == SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
-    assert analise.usuario == usuario_dre
+    historico = atualizada.historico_situacoes.get(
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    )
+    assert historico.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    assert historico.usuario == usuario_dre
     assert list(
         atualizada.historico_situacoes.order_by("id").values_list(
             "situacao", flat=True
@@ -997,7 +1005,6 @@ def test_dre_edita_solicitacao_sem_enviar_para_gme_sme(
     atualizada = SolicitacaoManutencao.objects.get(pk=solicitacao["id"])
     assert atualizada.situacao == SituacaoSolicitacao.NAO_ENVIADO_GME_SME
     assert atualizada.data_envio is None
-    assert not atualizada.analises_solicitacao.exists()
     assert atualizada.historico_situacoes.count() == 1
 
 
@@ -1021,7 +1028,12 @@ def test_dre_edita_solicitacao_em_necessidade_de_revisao(
     assert atualizada.situacao == (
         SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
     )
-    assert atualizada.analises_solicitacao.count() == 2
+    assert (
+        atualizada.historico_situacoes.filter(
+            situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+        ).count()
+        == 2
+    )
     historico_envio = (
         atualizada.historico_situacoes.filter(
             situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
@@ -1139,6 +1151,7 @@ def test_dre_edicao_rejeita_usuario_de_outra_dre(
 ) -> None:
     """Impede que um usuário de outra DRE edite a solicitação."""
     solicitacao = _criar_solicitacao_dre(usuario_dre)
+    quantidade_historicos = HistoricoSituacaoSolicitacao.objects.count()
     outra_diretoria = DiretoriaRegional.objects.create(
         codigo="DRE98", nome="Outra DRE", abreviacao="OUT"
     )
@@ -1162,7 +1175,9 @@ def test_dre_edicao_rejeita_usuario_de_outra_dre(
             usuario_outra_dre,
         )
 
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert (
+        HistoricoSituacaoSolicitacao.objects.count() == quantidade_historicos
+    )
 
 
 def test_dre_edicao_rejeita_solicitacao_nao_criada_por_usuario_dre(
@@ -1186,7 +1201,7 @@ def test_dre_edicao_rejeita_solicitacao_nao_criada_por_usuario_dre(
             solicitacao, _dados_solicitacao_dre(usuario_dre), usuario_dre
         )
 
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert not HistoricoSituacaoSolicitacao.objects.exists()
 
 
 def test_dre_edicao_rejeita_solicitacao_ja_enviada_para_gme_sme(
@@ -1201,7 +1216,7 @@ def test_dre_edicao_rejeita_solicitacao_ja_enviada_para_gme_sme(
         )
 
     assert "situacao" in erro.value.message_dict
-    assert HistoricoAnaliseSolicitacao.objects.count() == 1
+    assert HistoricoSituacaoSolicitacao.objects.count() == 1
 
 
 def test_detalhes_propaga_erro_inesperado_na_consulta(
@@ -1336,7 +1351,7 @@ def test_analise_dre_rejeita_solicitacao_que_nao_aguarda_analise(
     assert erro.value.message_dict == {
         "situacao": [MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_DRE]
     }
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert not HistoricoSituacaoSolicitacao.objects.exists()
     solicitacao.refresh_from_db()
     assert solicitacao.situacao == situacao
 
@@ -1372,7 +1387,7 @@ def test_analise_dre_aceita_solicitacao_em_necessidade_revisao_dre(
     assert resultado["analise"]["decisao"] == (
         SituacaoSolicitacao.APROVADA_DRE
     )
-    assert HistoricoAnaliseSolicitacao.objects.filter(
+    assert HistoricoSituacaoSolicitacao.objects.filter(
         solicitacao_manutencao=solicitacao
     ).exists()
 
@@ -1404,7 +1419,7 @@ def test_analise_dre_propaga_erro_inesperado(
 
     solicitacao.refresh_from_db()
     assert solicitacao.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert not HistoricoSituacaoSolicitacao.objects.exists()
 
 
 def test_ue_criacao_propaga_erro_de_validacao_da_persistencia(
@@ -1450,7 +1465,7 @@ def test_analise_dre_propaga_erro_de_validacao_da_persistencia(
 
     solicitacao.refresh_from_db()
     assert solicitacao.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert not HistoricoSituacaoSolicitacao.objects.exists()
 
 
 def test_sincronizar_arquivos_formato_webp(
@@ -1607,7 +1622,7 @@ def test_sme_aprovacao_propaga_erro_inesperado(
     assert solicitacao.situacao == (
         SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
     )
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert not HistoricoSituacaoSolicitacao.objects.exists()
 
 
 def test_dre_exclui_logicamente_solicitacao_nao_enviada_para_gme_sme(
@@ -1677,7 +1692,7 @@ def test_sme_aprovacao_rejeita_solicitacao_que_nao_aguarda_analise(
     assert erro.value.message_dict == {
         "situacao": [MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_GME_SME]
     }
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert not HistoricoSituacaoSolicitacao.objects.exists()
     solicitacao.refresh_from_db()
     assert solicitacao.situacao == situacao
 
@@ -1798,7 +1813,7 @@ def test_sme_reprovacao_rejeita_solicitacao_que_nao_aguarda_analise(
     assert erro.value.message_dict == {
         "situacao": [MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_GME_SME]
     }
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert not HistoricoSituacaoSolicitacao.objects.exists()
     solicitacao.refresh_from_db()
     assert solicitacao.situacao == situacao
 
@@ -1830,4 +1845,4 @@ def test_sme_reprovacao_propaga_erro_inesperado(
     assert solicitacao.situacao == (
         SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
     )
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert not HistoricoSituacaoSolicitacao.objects.exists()
