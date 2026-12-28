@@ -22,6 +22,35 @@ from apps.usuarios.models import Usuario
 class SolicitacaoManutencaoSmeRepository(SolicitacaoManutencaoBaseRepository):
     """Gerencia a consulta de solicitações de manutenção pela GME/SME."""
 
+    def _registrar_analise(
+        self,
+        solicitacao_id: int,
+        dados_analise: dict[str, Any],
+        usuario: Usuario,
+        nova_situacao: str | None = None,
+    ) -> dict[str, Any]:
+        """Registra a decisão e, quando diferente, a situação final.
+
+        Args:
+            solicitacao_id: Identificador da solicitação analisada.
+            dados_analise: Decisão e observações da análise.
+            usuario: Usuário responsável pela análise.
+            nova_situacao: Situação final da solicitação.
+
+        Returns:
+            Dados do histórico da decisão registrada.
+        """
+        decisao = dados_analise["decisao"]
+        historico = self.registrar_situacao(
+            solicitacao_id,
+            decisao,
+            usuario,
+            dados_analise.get("observacoes", ""),
+        )
+        if nova_situacao is not None and nova_situacao != decisao:
+            self.registrar_situacao(solicitacao_id, nova_situacao, usuario)
+        return historico
+
     def listar_por_usuario(
         self, usuario: Usuario | None
     ) -> QuerySet[SolicitacaoManutencao, dict[str, Any]]:
@@ -72,11 +101,8 @@ class SolicitacaoManutencaoSmeRepository(SolicitacaoManutencaoBaseRepository):
         Returns:
             Dados da análise registrada.
         """
-        self.registrar_situacao(
-            solicitacao["id"],
-            dados_analise["decisao"],
-            usuario,
-            dados_analise.get("observacoes", ""),
+        historico = self._registrar_analise(
+            solicitacao["id"], dados_analise, usuario
         )
         self._atualizar_campos(
             solicitacao,
@@ -86,13 +112,16 @@ class SolicitacaoManutencaoSmeRepository(SolicitacaoManutencaoBaseRepository):
             },
             usuario,
         )
-        analise = self.criar_historico_analise(
-            solicitacao, dados_analise, usuario
-        )
         self.registrar_situacao(
             solicitacao["id"], FaseVistoria.VISTORIA_AGUARDANDO, usuario
         )
-        return analise
+        return {
+            "uuid": historico["uuid"],
+            "usuario": usuario.id,
+            **dados_analise,
+            "data_alteracao": historico["data_alteracao"],
+            "criado_em": historico["criado_em"],
+        }
 
     @transaction.atomic
     def registrar_reprovacao(
@@ -120,16 +149,19 @@ class SolicitacaoManutencaoSmeRepository(SolicitacaoManutencaoBaseRepository):
             {"situacao": SituacaoSolicitacao.REPROVADA_GME_SME},
             usuario,
         )
-        analise = self.criar_historico_analise(
-            solicitacao, dados_analise, usuario
-        )
-        self.registrar_situacao(
+        historico = self._registrar_analise(
             solicitacao["id"],
-            dados_analise["decisao"],
+            dados_analise,
             usuario,
-            dados_analise.get("observacoes", ""),
+            SituacaoSolicitacao.REPROVADA_GME_SME,
         )
-        return analise
+        return {
+            "uuid": historico["uuid"],
+            "usuario": usuario.id,
+            **dados_analise,
+            "data_alteracao": historico["data_alteracao"],
+            "criado_em": historico["criado_em"],
+        }
 
     @transaction.atomic
     def registrar_revisao(
@@ -153,13 +185,16 @@ class SolicitacaoManutencaoSmeRepository(SolicitacaoManutencaoBaseRepository):
             {"situacao": SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE},
             usuario,
         )
-        analise = self.criar_historico_analise(
-            solicitacao, dados_analise, usuario
-        )
-        self.registrar_situacao(
+        historico = self._registrar_analise(
             solicitacao["id"],
-            dados_analise["decisao"],
+            dados_analise,
             usuario,
-            dados_analise.get("observacoes", ""),
+            SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE,
         )
-        return analise
+        return {
+            "uuid": historico["uuid"],
+            "usuario": usuario.id,
+            **dados_analise,
+            "data_alteracao": historico["data_alteracao"],
+            "criado_em": historico["criado_em"],
+        }

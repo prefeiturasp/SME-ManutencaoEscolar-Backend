@@ -116,7 +116,7 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
         A solicitação é vinculada à diretoria regional informada, que deve
         ser a mesma do usuário. Quando a unidade educacional é informada, o
         solicitante registrado é a UE; caso contrário, a própria DRE. Quando
-        enviada para a GME/SME, registra o envio no histórico de análises.
+        enviada ou não para a GME/SME, a situação é registrada no histórico.
 
         Args:
             dados: Dados validados da solicitação e de seus serviços,
@@ -134,10 +134,7 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
         dados = self._definir_solicitante(
             self._definir_situacao(dados, enviar), usuario
         )
-        solicitacao = self._criar_solicitacao_com_servicos(dados, usuario)
-        if enviar:
-            self._registrar_envio_gme_sme(solicitacao, usuario)
-        return solicitacao
+        return self._criar_solicitacao_com_servicos(dados, usuario)
 
     @transaction.atomic
     def atualizar(
@@ -149,8 +146,8 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
     ) -> dict[str, Any]:
         """Atualiza uma solicitação criada por um usuário da mesma DRE.
 
-        Sincroniza os serviços e anexos por UUID. Quando enviada para a
-        GME/SME, registra o envio no histórico de análises.
+        Sincroniza os serviços e anexos por UUID. Alterações de situação
+        são registradas no histórico pelo repositório.
 
         Args:
             solicitacao: Solicitação a ser atualizada.
@@ -189,8 +186,6 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
         solicitacao_atualizada["servicos"] = self._sincronizar_servicos(
             solicitacao["id"], servicos, usuario
         )
-        if enviar:
-            self._registrar_envio_gme_sme(solicitacao_atualizada, usuario)
         return solicitacao_atualizada
 
     @transaction.atomic
@@ -305,24 +300,6 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
                 dados, SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
             )
         return {**dados, "situacao": SituacaoSolicitacao.NAO_ENVIADO_GME_SME}
-
-    def _registrar_envio_gme_sme(
-        self, solicitacao: dict[str, Any], usuario: Usuario
-    ) -> dict[str, Any]:
-        """Registra no histórico de análises o envio para a GME/SME.
-
-        Args:
-            solicitacao: Solicitação enviada.
-            usuario: Usuário DRE responsável pelo envio.
-
-        Returns:
-            Dados da análise registrada.
-        """
-        return self.repository.criar_historico_analise(
-            solicitacao,
-            {"decisao": SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME},
-            usuario,
-        )
 
     @staticmethod
     def _definir_solicitante(

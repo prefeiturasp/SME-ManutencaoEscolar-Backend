@@ -305,7 +305,7 @@ _ANALISE_DRE_EXEMPLO_SAIDA: dict[str, Any] = {
 }
 
 _ANALISE_DRE_RESPOSTA_SERIALIZER = inline_serializer(
-    name="HistoricoAnaliseSolicitacaoResposta",
+    name="DecisaoSolicitacaoResposta",
     fields={
         "dados": HistoricoAprovacaoSolicitacaoSerializer(),
         "detail": serializers.CharField(),

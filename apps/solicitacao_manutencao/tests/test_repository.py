@@ -13,7 +13,6 @@ from apps.solicitacao_manutencao.constants import (
 )
 from apps.solicitacao_manutencao.models import (
     FotoLocalReparo,
-    HistoricoAnaliseSolicitacao,
     HistoricoSituacaoSolicitacao,
     ServicoManutencao,
     SolicitacaoManutencao,
@@ -398,19 +397,19 @@ def test_dre_cria_analise_ao_aprovar_solicitacao(
     )
 
     solicitacao.refresh_from_db()
-    analise = HistoricoAnaliseSolicitacao.objects.get(
-        solicitacao_manutencao=solicitacao
+    analise = HistoricoSituacaoSolicitacao.objects.get(
+        solicitacao_manutencao=solicitacao,
+        situacao=SituacaoSolicitacao.APROVADA_DRE,
     )
     assert resultado == {
-        "id": analise.id,
         "uuid": str(analise.uuid),
         "usuario": usuario_ativo.id,
         "decisao": SituacaoSolicitacao.APROVADA_DRE,
         "observacoes": "Serviço necessário.",
-        "data_alteracao": None,
+        "data_alteracao": analise.criado_em,
         "criado_em": analise.criado_em,
     }
-    assert analise.criado_por == usuario_ativo
+    assert analise.usuario == usuario_ativo
     assert (
         solicitacao.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
     )
@@ -442,12 +441,13 @@ def test_dre_registra_novo_historico_a_cada_analise(
         usuario_ue,
     )
 
-    historicos = HistoricoAnaliseSolicitacao.objects.filter(
+    historicos = HistoricoSituacaoSolicitacao.objects.filter(
         solicitacao_manutencao=solicitacao
     ).order_by("id")
-    assert segunda["id"] != primeira["id"]
+    assert primeira["decisao"] == SituacaoSolicitacao.APROVADA_DRE
+    assert segunda["decisao"] == SituacaoSolicitacao.REPROVADA_DRE
     assert [
-        (historico.decisao, historico.usuario_id) for historico in historicos
+        (historico.situacao, historico.usuario_id) for historico in historicos
     ] == [
         (SituacaoSolicitacao.APROVADA_DRE, usuario_ativo.id),
         (SituacaoSolicitacao.REPROVADA_DRE, usuario_ue.id),
@@ -671,10 +671,11 @@ def test_exclui_solicitacao_e_arquivo_apos_commit(
         tipo_atendimento="comum",
         unidade_educacional=unidade_educacional_emef,
     )
-    historico = HistoricoAnaliseSolicitacao.objects.create(
+    historico = HistoricoSituacaoSolicitacao.objects.create(
         solicitacao_manutencao=solicitacao,
+        fase=FaseSolicitacao.SOLICITACAO,
         usuario=usuario_ativo,
-        decisao=SituacaoSolicitacao.APROVADA_DRE,
+        situacao=SituacaoSolicitacao.APROVADA_DRE,
     )
     servico = ServicoManutencaoUeRepository().criar(
         {
@@ -798,16 +799,18 @@ def test_obtem_ultima_analise_da_solicitacao(
         tipo_atendimento="comum",
         unidade_educacional=unidade_educacional_emef,
     )
-    HistoricoAnaliseSolicitacao.objects.create(
+    HistoricoSituacaoSolicitacao.objects.create(
         solicitacao_manutencao=solicitacao,
+        fase=FaseSolicitacao.SOLICITACAO,
         usuario=usuario_ue,
-        decisao=SituacaoSolicitacao.REPROVADA_DRE,
+        situacao=SituacaoSolicitacao.REPROVADA_DRE,
         observacoes="Primeira análise.",
     )
-    HistoricoAnaliseSolicitacao.objects.create(
+    HistoricoSituacaoSolicitacao.objects.create(
         solicitacao_manutencao=solicitacao,
+        fase=FaseSolicitacao.SOLICITACAO,
         usuario=usuario_ativo,
-        decisao=SituacaoSolicitacao.APROVADA_DRE,
+        situacao=SituacaoSolicitacao.APROVADA_DRE,
         observacoes="Última análise.",
     )
 
@@ -1025,11 +1028,11 @@ def test_sme_registra_aprovacao_e_envia_para_vistoria(
     assert solicitacao.fase == FaseSolicitacao.VISTORIA
     assert solicitacao.situacao == FaseVistoria.VISTORIA_AGUARDANDO
     assert solicitacao.atualizado_por == usuario_ativo
-    registro = HistoricoAnaliseSolicitacao.objects.get(
-        solicitacao_manutencao=solicitacao
+    registro = HistoricoSituacaoSolicitacao.objects.get(
+        solicitacao_manutencao=solicitacao,
+        situacao=SituacaoSolicitacao.APROVADA_GME_SME,
     )
-    assert analise["uuid"] == str(registro.uuid)
-    assert registro.decisao == SituacaoSolicitacao.APROVADA_GME_SME
+    assert analise["decisao"] == SituacaoSolicitacao.APROVADA_GME_SME
     assert registro.observacoes == "Aprovada."
     assert list(
         HistoricoSituacaoSolicitacao.objects.filter(
@@ -1072,11 +1075,11 @@ def test_sme_registra_reprovacao(
     assert solicitacao.fase == FaseSolicitacao.SOLICITACAO
     assert solicitacao.situacao == SituacaoSolicitacao.REPROVADA_GME_SME
     assert solicitacao.atualizado_por == usuario_ativo
-    registro = HistoricoAnaliseSolicitacao.objects.get(
-        solicitacao_manutencao=solicitacao
+    registro = HistoricoSituacaoSolicitacao.objects.get(
+        solicitacao_manutencao=solicitacao,
+        situacao=SituacaoSolicitacao.REPROVADA_GME_SME,
     )
-    assert analise["uuid"] == str(registro.uuid)
-    assert registro.decisao == SituacaoSolicitacao.REPROVADA_GME_SME
+    assert analise["decisao"] == SituacaoSolicitacao.REPROVADA_GME_SME
     assert registro.observacoes == "Reprovada."
     assert list(
         HistoricoSituacaoSolicitacao.objects.filter(
@@ -1088,4 +1091,38 @@ def test_sme_registra_reprovacao(
             FaseSolicitacao.SOLICITACAO,
             "Reprovada.",
         ),
+    ]
+
+
+def test_sme_registra_situacao_final_diferente_da_decisao(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ativo: Usuario,
+) -> None:
+    """Registra decisão e situação final quando seus valores diferem."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="sme-situacao-diferente",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+    )
+
+    historico = SolicitacaoManutencaoSmeRepository()._registrar_analise(
+        solicitacao.id,
+        {
+            "decisao": SituacaoSolicitacao.APROVADA_GME_SME,
+            "observacoes": "Aprovada.",
+        },
+        usuario_ativo,
+        SituacaoSolicitacao.REPROVADA_GME_SME,
+    )
+
+    assert historico["situacao"] == SituacaoSolicitacao.APROVADA_GME_SME
+    assert list(
+        HistoricoSituacaoSolicitacao.objects.filter(
+            solicitacao_manutencao=solicitacao
+        )
+        .order_by("id")
+        .values_list("situacao", "observacoes")
+    ) == [
+        (SituacaoSolicitacao.APROVADA_GME_SME, "Aprovada."),
+        (SituacaoSolicitacao.REPROVADA_GME_SME, ""),
     ]

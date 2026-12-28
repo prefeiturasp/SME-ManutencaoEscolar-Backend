@@ -7,7 +7,7 @@ from django.db.models import Q, QuerySet
 
 from apps.solicitacao_manutencao.constants import SituacaoSolicitacao
 from apps.solicitacao_manutencao.models import (
-    HistoricoAnaliseSolicitacao,
+    HistoricoSituacaoSolicitacao,
     SolicitacaoManutencao,
 )
 from apps.solicitacao_manutencao.repositories.solicitacao_repository import (
@@ -132,9 +132,9 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
             ``True`` se houver análise registrada com o envio para a
             GME/SME, ainda que a solicitação tenha voltado para a DRE.
         """
-        return HistoricoAnaliseSolicitacao.objects.filter(
+        return HistoricoSituacaoSolicitacao.objects.filter(
             solicitacao_manutencao_id=solicitacao_id,
-            decisao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
+            situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
         ).exists()
 
     @transaction.atomic
@@ -165,13 +165,16 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
             if campo not in self.campos_analise
         }
         self._atualizar_campos(solicitacao, dados_solicitacao, usuario)
-        analise = self.criar_historico_analise(
-            solicitacao, dados_analise, usuario
-        )
-        self._registrar_situacoes_da_analise(
+        historico = self._registrar_situacoes_da_analise(
             solicitacao["id"], dados_analise, dados_solicitacao, usuario
         )
-        return analise
+        return {
+            "uuid": historico["uuid"],
+            "usuario": usuario.id,
+            **dados_analise,
+            "data_alteracao": historico["data_alteracao"],
+            "criado_em": historico["criado_em"],
+        }
 
     def _registrar_situacoes_da_analise(
         self,
@@ -179,7 +182,7 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
         dados_analise: dict[str, Any],
         dados_solicitacao: dict[str, Any],
         usuario: Usuario,
-    ) -> None:
+    ) -> dict[str, Any]:
         """Registra no histórico a decisão da DRE e a nova situação.
 
         A decisão leva as observações da análise. Quando a solicitação passa
@@ -193,7 +196,7 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
             usuario: Usuário responsável pela análise.
         """
         decisao = dados_analise["decisao"]
-        self.registrar_situacao(
+        historico = self.registrar_situacao(
             solicitacao_id,
             decisao,
             usuario,
@@ -204,3 +207,4 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
             self.registrar_situacao(
                 solicitacao_id, str(nova_situacao), usuario
             )
+        return historico

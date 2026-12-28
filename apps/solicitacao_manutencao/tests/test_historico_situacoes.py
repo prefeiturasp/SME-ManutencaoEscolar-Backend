@@ -425,4 +425,7 @@ def test_migracao_grava_a_situacao_atual_das_solicitacoes_existentes() -> None:
             )
         ]
     )
-    executor.migrate(executor.loader.graph.leaf_nodes())
+    executor = MigrationExecutor(connection)
+    executor.migrate(
+        [("solicitacao_manutencao", "0010_remover_historico_analise")]
+    )
