@@ -110,7 +110,7 @@ def test_edicao_grava_somente_quando_a_situacao_muda(
     ]
 
 
-def test_aprovacao_da_dre_grava_decisao_com_texto_e_nova_situacao(
+def test_aprovacao_da_dre_grava_situacao_com_texto_e_nova_situacao(
     unidade_educacional_emef: Unidadeeducacional,
     usuario_ue: Usuario,
     usuario_ativo: Usuario,
@@ -121,22 +121,22 @@ def test_aprovacao_da_dre_grava_decisao_com_texto_e_nova_situacao(
     SolicitacaoManutencaoDreRepository().registrar_analise(
         {"id": solicitacao.id},
         {
-            "decisao": SituacaoSolicitacao.APROVADA_DRE,
+            "situacao": SituacaoSolicitacao.APROVADA_DRE,
             "observacoes": "Serviço necessário.",
-            "situacao": SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
         },
         usuario_ativo,
+        SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
     )
 
     assert _registros(solicitacao) == [
         (SituacaoSolicitacao.APROVADA_DRE, "solicitacao"),
         (SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME, "solicitacao"),
     ]
-    decisao = HistoricoSituacaoSolicitacao.objects.get(
+    situacao = HistoricoSituacaoSolicitacao.objects.get(
         situacao=SituacaoSolicitacao.APROVADA_DRE
     )
-    assert decisao.observacoes == "Serviço necessário."
-    assert decisao.usuario == usuario_ativo
+    assert situacao.observacoes == "Serviço necessário."
+    assert situacao.usuario == usuario_ativo
 
 
 def test_reprovacao_da_dre_grava_um_unico_registro(
@@ -150,9 +150,8 @@ def test_reprovacao_da_dre_grava_um_unico_registro(
     SolicitacaoManutencaoDreRepository().registrar_analise(
         {"id": solicitacao.id},
         {
-            "decisao": SituacaoSolicitacao.REPROVADA_DRE,
-            "observacoes": "Fora do escopo.",
             "situacao": SituacaoSolicitacao.REPROVADA_DRE,
+            "observacoes": "Fora do escopo.",
         },
         usuario_ativo,
     )
@@ -162,7 +161,7 @@ def test_reprovacao_da_dre_grava_um_unico_registro(
     ]
 
 
-def test_decisao_sem_nova_situacao_grava_apenas_a_decisao(
+def test_situacao_sem_nova_situacao_grava_apenas_a_situacao(
     unidade_educacional_emef: Unidadeeducacional,
     usuario_ue: Usuario,
     usuario_ativo: Usuario,
@@ -172,7 +171,7 @@ def test_decisao_sem_nova_situacao_grava_apenas_a_decisao(
 
     SolicitacaoManutencaoDreRepository().registrar_analise(
         {"id": solicitacao.id},
-        {"decisao": SituacaoSolicitacao.APROVADA_DRE},
+        {"situacao": SituacaoSolicitacao.APROVADA_DRE},
         usuario_ativo,
     )
 
@@ -262,9 +261,8 @@ def test_ue_visualiza_o_historico_da_solicitacao(
     SolicitacaoManutencaoDreRepository().registrar_analise(
         {"id": solicitacao_da_ue.id},
         {
-            "decisao": SituacaoSolicitacao.REPROVADA_DRE,
-            "observacoes": "Fora do escopo.",
             "situacao": SituacaoSolicitacao.REPROVADA_DRE,
+            "observacoes": "Fora do escopo.",
         },
         usuario_ativo,
     )

@@ -389,11 +389,11 @@ def test_dre_cria_analise_ao_aprovar_solicitacao(
     resultado = SolicitacaoManutencaoDreRepository().registrar_analise(
         {"id": solicitacao.id},
         {
-            "decisao": SituacaoSolicitacao.APROVADA_DRE,
+            "situacao": SituacaoSolicitacao.APROVADA_DRE,
             "observacoes": "Serviço necessário.",
-            "situacao": SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
         },
         usuario_ativo,
+        SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
     )
 
     solicitacao.refresh_from_db()
@@ -404,7 +404,7 @@ def test_dre_cria_analise_ao_aprovar_solicitacao(
     assert resultado == {
         "uuid": str(analise.uuid),
         "usuario": usuario_ativo.id,
-        "decisao": SituacaoSolicitacao.APROVADA_DRE,
+        "situacao": SituacaoSolicitacao.APROVADA_DRE,
         "observacoes": "Serviço necessário.",
         "data_alteracao": analise.criado_em,
         "criado_em": analise.criado_em,
@@ -431,21 +431,21 @@ def test_dre_registra_novo_historico_a_cada_analise(
     repositorio = SolicitacaoManutencaoDreRepository()
     primeira = repositorio.registrar_analise(
         {"id": solicitacao.id},
-        {"decisao": SituacaoSolicitacao.APROVADA_DRE},
+        {"situacao": SituacaoSolicitacao.APROVADA_DRE},
         usuario_ativo,
     )
 
     segunda = repositorio.registrar_analise(
         {"id": solicitacao.id},
-        {"decisao": SituacaoSolicitacao.REPROVADA_DRE},
+        {"situacao": SituacaoSolicitacao.REPROVADA_DRE},
         usuario_ue,
     )
 
     historicos = HistoricoSituacaoSolicitacao.objects.filter(
         solicitacao_manutencao=solicitacao
     ).order_by("id")
-    assert primeira["decisao"] == SituacaoSolicitacao.APROVADA_DRE
-    assert segunda["decisao"] == SituacaoSolicitacao.REPROVADA_DRE
+    assert primeira["situacao"] == SituacaoSolicitacao.APROVADA_DRE
+    assert segunda["situacao"] == SituacaoSolicitacao.REPROVADA_DRE
     assert [
         (historico.situacao, historico.usuario_id) for historico in historicos
     ] == [
@@ -1018,7 +1018,7 @@ def test_sme_registra_aprovacao_e_envia_para_vistoria(
     analise = SolicitacaoManutencaoSmeRepository().registrar_aprovacao(
         {"id": solicitacao.id},
         {
-            "decisao": SituacaoSolicitacao.APROVADA_GME_SME,
+            "situacao": SituacaoSolicitacao.APROVADA_GME_SME,
             "observacoes": "Aprovada.",
         },
         usuario_ativo,
@@ -1032,7 +1032,7 @@ def test_sme_registra_aprovacao_e_envia_para_vistoria(
         solicitacao_manutencao=solicitacao,
         situacao=SituacaoSolicitacao.APROVADA_GME_SME,
     )
-    assert analise["decisao"] == SituacaoSolicitacao.APROVADA_GME_SME
+    assert analise["situacao"] == SituacaoSolicitacao.APROVADA_GME_SME
     assert registro.observacoes == "Aprovada."
     assert list(
         HistoricoSituacaoSolicitacao.objects.filter(
@@ -1065,7 +1065,7 @@ def test_sme_registra_reprovacao(
     analise = SolicitacaoManutencaoSmeRepository().registrar_reprovacao(
         {"id": solicitacao.id},
         {
-            "decisao": SituacaoSolicitacao.REPROVADA_GME_SME,
+            "situacao": SituacaoSolicitacao.REPROVADA_GME_SME,
             "observacoes": "Reprovada.",
         },
         usuario_ativo,
@@ -1079,7 +1079,7 @@ def test_sme_registra_reprovacao(
         solicitacao_manutencao=solicitacao,
         situacao=SituacaoSolicitacao.REPROVADA_GME_SME,
     )
-    assert analise["decisao"] == SituacaoSolicitacao.REPROVADA_GME_SME
+    assert analise["situacao"] == SituacaoSolicitacao.REPROVADA_GME_SME
     assert registro.observacoes == "Reprovada."
     assert list(
         HistoricoSituacaoSolicitacao.objects.filter(
@@ -1108,7 +1108,7 @@ def test_sme_registra_situacao_final_diferente_da_decisao(
     historico = SolicitacaoManutencaoSmeRepository()._registrar_analise(
         solicitacao.id,
         {
-            "decisao": SituacaoSolicitacao.APROVADA_GME_SME,
+            "situacao": SituacaoSolicitacao.APROVADA_GME_SME,
             "observacoes": "Aprovada.",
         },
         usuario_ativo,

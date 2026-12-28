@@ -643,12 +643,12 @@ def test_aprovar_registra_analise_e_envia_para_gme_sme(
             "codigo": solicitacao.codigo,
             "situacao": solicitacao.situacao,
         },
-        {"decisao": SituacaoSolicitacao.APROVADA_DRE},
+        {"situacao": SituacaoSolicitacao.APROVADA_DRE},
         usuario_ativo,
     )
 
     solicitacao.refresh_from_db()
-    assert resultado["analise"]["decisao"] == SituacaoSolicitacao.APROVADA_DRE
+    assert resultado["analise"]["situacao"] == SituacaoSolicitacao.APROVADA_DRE
     assert solicitacao.situacao == (
         SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
     )
@@ -676,7 +676,7 @@ def test_reprovar_registra_analise_e_reprova_solicitacao(
             "situacao": solicitacao.situacao,
         },
         {
-            "decisao": SituacaoSolicitacao.REPROVADA_DRE,
+            "situacao": SituacaoSolicitacao.REPROVADA_DRE,
             "observacoes": "Não procede.",
         },
         usuario_ativo,
@@ -687,7 +687,9 @@ def test_reprovar_registra_analise_e_reprova_solicitacao(
         solicitacao_manutencao=solicitacao,
         situacao=SituacaoSolicitacao.REPROVADA_DRE,
     )
-    assert resultado["analise"]["decisao"] == SituacaoSolicitacao.REPROVADA_DRE
+    assert (
+        resultado["analise"]["situacao"] == SituacaoSolicitacao.REPROVADA_DRE
+    )
     assert analise.observacoes == "Não procede."
     assert solicitacao.situacao == SituacaoSolicitacao.REPROVADA_DRE
     assert solicitacao.data_envio is None
@@ -715,7 +717,7 @@ def test_solicitar_revisao_registra_analise_e_altera_situacao(
             "situacao": solicitacao.situacao,
         },
         {
-            "decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
+            "situacao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
             "observacoes": "Detalhar o local.",
         },
         usuario_ativo,
@@ -726,7 +728,7 @@ def test_solicitar_revisao_registra_analise_e_altera_situacao(
         solicitacao_manutencao=solicitacao,
         situacao=SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
     )
-    assert resultado["analise"]["decisao"] == (
+    assert resultado["analise"]["situacao"] == (
         SituacaoSolicitacao.NECESSIDADE_REVISAO_UE
     )
     assert analise.observacoes == "Detalhar o local."
@@ -1306,7 +1308,7 @@ def test_ue_edicao_propaga_erro_inesperado(usuario_ue: Usuario) -> None:
 
 
 @pytest.mark.parametrize(
-    ("acao", "decisao"),
+    ("acao", "situacao_analise"),
     [
         ("aprovar_pela_dre", SituacaoSolicitacao.APROVADA_DRE),
         ("reprovar", SituacaoSolicitacao.REPROVADA_DRE),
@@ -1314,7 +1316,7 @@ def test_ue_edicao_propaga_erro_inesperado(usuario_ue: Usuario) -> None:
     ],
 )
 @pytest.mark.parametrize(
-    "situacao",
+    "situacao_atual",
     [
         SituacaoSolicitacao.NAO_ENVIADO_GME_SME,
         SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
@@ -1326,15 +1328,15 @@ def test_analise_dre_rejeita_solicitacao_que_nao_aguarda_analise(
     unidade_educacional_emef: Unidadeeducacional,
     usuario_dre: Usuario,
     acao: str,
-    decisao: str,
-    situacao: str,
+    situacao_analise: str,
+    situacao_atual: str,
 ) -> None:
     """Rejeita a análise da DRE fora da situação de análise da DRE."""
     solicitacao = SolicitacaoManutencao.objects.create(
         codigo="dre-analise-fora-contexto",
         tipo_atendimento="comum",
         unidade_educacional=unidade_educacional_emef,
-        situacao=situacao,
+        situacao=situacao_atual,
     )
 
     with pytest.raises(ValidationError) as erro:
@@ -1344,7 +1346,7 @@ def test_analise_dre_rejeita_solicitacao_que_nao_aguarda_analise(
                 "codigo": solicitacao.codigo,
                 "situacao": solicitacao.situacao,
             },
-            {"decisao": decisao},
+            {"situacao": situacao_analise},
             usuario_dre,
         )
 
@@ -1353,7 +1355,7 @@ def test_analise_dre_rejeita_solicitacao_que_nao_aguarda_analise(
     }
     assert not HistoricoSituacaoSolicitacao.objects.exists()
     solicitacao.refresh_from_db()
-    assert solicitacao.situacao == situacao
+    assert solicitacao.situacao == situacao_atual
 
 
 def test_analise_dre_aceita_solicitacao_em_necessidade_revisao_dre(
@@ -1376,7 +1378,7 @@ def test_analise_dre_aceita_solicitacao_em_necessidade_revisao_dre(
             "codigo": solicitacao.codigo,
             "situacao": solicitacao.situacao,
         },
-        {"decisao": SituacaoSolicitacao.APROVADA_DRE},
+        {"situacao": SituacaoSolicitacao.APROVADA_DRE},
         usuario_dre,
     )
 
@@ -1384,7 +1386,7 @@ def test_analise_dre_aceita_solicitacao_em_necessidade_revisao_dre(
     assert solicitacao.situacao == (
         SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
     )
-    assert resultado["analise"]["decisao"] == (
+    assert resultado["analise"]["situacao"] == (
         SituacaoSolicitacao.APROVADA_DRE
     )
     assert HistoricoSituacaoSolicitacao.objects.filter(
@@ -1457,7 +1459,7 @@ def test_analise_dre_propaga_erro_de_validacao_da_persistencia(
                 "situacao": solicitacao.situacao,
             },
             {
-                "decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
+                "situacao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
                 "uuid": "invalido",
             },
             usuario_dre,
@@ -1546,12 +1548,12 @@ def test_sme_aprova_solicitacao_e_envia_para_vistoria(
             "codigo": solicitacao.codigo,
             "situacao": solicitacao.situacao,
         },
-        {"decisao": SituacaoSolicitacao.APROVADA_GME_SME},
+        {"situacao": SituacaoSolicitacao.APROVADA_GME_SME},
         usuario_ativo,
     )
 
     solicitacao.refresh_from_db()
-    assert resultado["analise"]["decisao"] == (
+    assert resultado["analise"]["situacao"] == (
         SituacaoSolicitacao.APROVADA_GME_SME
     )
     assert resultado["mensagem"] == MSG_SOLICITACAO_APROVADA_GME_SME.format(
@@ -1580,12 +1582,12 @@ def test_sme_aprova_solicitacao_da_dre_e_envia_para_vistoria(
             "codigo": solicitacao.codigo,
             "situacao": solicitacao.situacao,
         },
-        {"decisao": SituacaoSolicitacao.APROVADA_GME_SME},
+        {"situacao": SituacaoSolicitacao.APROVADA_GME_SME},
         usuario_ativo,
     )
 
     solicitacao.refresh_from_db()
-    assert resultado["analise"]["decisao"] == (
+    assert resultado["analise"]["situacao"] == (
         SituacaoSolicitacao.APROVADA_GME_SME
     )
     assert resultado["mensagem"] == MSG_SOLICITACAO_APROVADA_GME_SME.format(
@@ -1685,7 +1687,7 @@ def test_sme_aprovacao_rejeita_solicitacao_que_nao_aguarda_analise(
                 "codigo": solicitacao.codigo,
                 "situacao": solicitacao.situacao,
             },
-            {"decisao": SituacaoSolicitacao.APROVADA_GME_SME},
+            {"situacao": SituacaoSolicitacao.APROVADA_GME_SME},
             usuario_ativo,
         )
 
@@ -1763,12 +1765,12 @@ def test_sme_reprova_solicitacao(
             "codigo": solicitacao.codigo,
             "situacao": solicitacao.situacao,
         },
-        {"decisao": SituacaoSolicitacao.REPROVADA_GME_SME},
+        {"situacao": SituacaoSolicitacao.REPROVADA_GME_SME},
         usuario_ativo,
     )
 
     solicitacao.refresh_from_db()
-    assert resultado["analise"]["decisao"] == (
+    assert resultado["analise"]["situacao"] == (
         SituacaoSolicitacao.REPROVADA_GME_SME
     )
     assert resultado["mensagem"] == MSG_SOLICITACAO_REPROVADA_GME_SME.format(
@@ -1806,7 +1808,7 @@ def test_sme_reprovacao_rejeita_solicitacao_que_nao_aguarda_analise(
                 "codigo": solicitacao.codigo,
                 "situacao": solicitacao.situacao,
             },
-            {"decisao": SituacaoSolicitacao.REPROVADA_GME_SME},
+            {"situacao": SituacaoSolicitacao.REPROVADA_GME_SME},
             usuario_ativo,
         )
 
