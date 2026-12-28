@@ -35,7 +35,7 @@ class CustomManager(models.Manager):
     :class:`SoftDeleteMixin`.
     """
 
-    def get_queryset(self) -> models.QuerySet:
+    def get_queryset(self) -> models.QuerySet:  # type: ignore[override]
         """Retorna os registros que não possuem data de exclusão.
 
         Returns:
@@ -157,7 +157,7 @@ class SoftDeleteMixin(models.Model):
         return 1, {self._meta.label: 1}
 
     def delete(
-        self, using: str | None = None, keep_parents: bool = False
+        self, using: object | None = None, keep_parents: bool = False
     ) -> tuple[int, dict[str, int]]:
         """
         Remove fisicamente o registro do banco de dados.

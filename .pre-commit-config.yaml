@@ -36,4 +36,4 @@ repos:
           - django-celery-beat
           - djangorestframework-simplejwt
           - django-minio-backend
-          - git+https://github.com/prefeiturasp/SME-Workflow-SDK.git@feature/159193-empacotamento-da-biblioteca
+          - git+https://github.com/prefeiturasp/SME-Workflow-SDK.git@test

@@ -7,13 +7,13 @@ estados:
 
       enviar:
         proximo_estado: aguardando_analise_dre
-        terminal: false
+        terminal: true
 
   nao_enviado_dre:
     acoes:
       enviar:
         proximo_estado: aguardando_analise_dre
-        terminal: false
+        terminal: true
 
   aguardando_analise_dre:
     acoes: null

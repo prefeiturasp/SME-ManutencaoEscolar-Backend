@@ -4,16 +4,9 @@ from typing import Any
 
 from django.db import transaction
 from django.utils import timezone
-from sme_workflow_sdk import ContextoExecucao
-from sme_workflow_sdk.excecoes import TransicaoInvalidaError
 
-from apps.core.repository.workflow_repository import WorkflowRepository
 from apps.core.services.anexo_service import AnexoService
-from apps.core.workflow import workflow
 from apps.solicitacao_manutencao.constants import PerfisSolicitacao
-from apps.solicitacao_manutencao.models import (
-    SituacaoSolicitacao,
-)
 from apps.solicitacao_manutencao.repository import (
     ArquivoServicoManutencaoRepository,
     ServicoManutencaoRepository,
@@ -79,27 +72,27 @@ class SolicitacaoManutencaoUeService:
             Dados da solicitação criada com seus serviços associados.
         """
         dados_servicos = dados.pop("servicos")
-        acao = "enviar" if enviar else "salvar"
-        execucao_validada = workflow.validar(
-            estado_atual="nao_criada",
-            acao=acao,
-        )
+        # acao = "enviar" if enviar else "salvar"
+        # execucao_validada = workflow.validar(
+        #     estado_atual="nao_criada",
+        #     acao=acao,
+        # )
         if enviar:
             dados["data_envio"] = timezone.now()
         dados["codigo"] = self.gerar_codigo()
         dados["solicitante"] = PerfisSolicitacao.UE
 
-        resultado = workflow.executar(
-            execucao_validada,
-            contexto=ContextoExecucao(
-                autor=str(usuario.uuid),
-                dados={},
-            ),
-        )
-        if not resultado["sucesso"]:
-            raise TransicaoInvalidaError
+        # resultado = workflow.executar(
+        #     execucao_validada,
+        #     contexto=ContextoExecucao(
+        #         autor=str(usuario.uuid),
+        #         dados={},
+        #     ),
+        # )
+        # if not resultado["sucesso"]:
+        #     raise TransicaoInvalidaError
 
-        dados["situacao"] = SituacaoSolicitacao(resultado["proximo_estado"])
+        # dados["situacao"] = SituacaoSolicitacao(resultado["proximo_estado"])
         solicitacao = self.repository.criar(
             dados=dados,
             usuario=usuario,
@@ -107,12 +100,12 @@ class SolicitacaoManutencaoUeService:
         solicitacao["servicos"] = self._criar_servicos(
             solicitacao, dados_servicos, usuario
         )
-        WorkflowRepository().registrar_transicao(
-            app_label="solicitacao_manutencao",
-            tipo_entidade="SolicitacaoManutencao",
-            entidade=solicitacao,
-            resultado_workflow=resultado,
-        )
+        # WorkflowRepository().registrar_transicao(
+        #     app_label="solicitacao_manutencao",
+        #     tipo_entidade="SolicitacaoManutencao",
+        #     entidade=solicitacao,
+        #     resultado_workflow=resultado,
+        # )
         return solicitacao
 
     def _criar_servicos(
