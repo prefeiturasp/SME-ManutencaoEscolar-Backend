@@ -26,6 +26,23 @@ logger = get_logger(__name__)
 FORMATO_DATA = "%d/%m/%Y"
 
 
+def _registro_funcional_do_usuario(usuario: Usuario) -> str:
+    """Retorna o RF a exibir nas notificações do usuário.
+
+    Usa o registro funcional e, se ele for nulo ou estiver em branco, o
+    nome de usuário. Sem nenhum dos dois, retorna texto vazio.
+
+    Args:
+        usuario: Usuário responsável pela ação notificada.
+
+    Returns:
+        Registro funcional, nome de usuário ou texto vazio.
+    """
+    return (usuario.registro_funcional or "").strip() or (
+        usuario.username or ""
+    ).strip()
+
+
 class NotificacaoSolicitacaoService:
     """Envia e-mails sobre o andamento das solicitações de manutenção."""
 
@@ -293,7 +310,7 @@ class NotificacaoSolicitacaoService:
                     "unidade_educacional_id": dados["unidade_educacional_id"],
                     "usuario_id": responsavel.id,
                     "usuario_nome": responsavel.nome,
-                    "usuario_rf": responsavel.registro_funcional or "",
+                    "usuario_rf": _registro_funcional_do_usuario(responsavel),
                 },
             )
         except Exception:
@@ -458,7 +475,7 @@ class NotificacaoSolicitacaoService:
                     ),
                     "usuario_id": solicitante.id,
                     "usuario_nome": solicitante.nome,
-                    "usuario_rf": solicitante.registro_funcional or "",
+                    "usuario_rf": _registro_funcional_do_usuario(solicitante),
                 },
             )
         except Exception:

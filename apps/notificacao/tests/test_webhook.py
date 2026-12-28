@@ -401,8 +401,8 @@ def test_endpoint_rejeita_evento_invalido(envelope: dict[str, Any]) -> None:
             "solicitar_revisao",
             SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
             ["solicitacao.devolvida_para_revisao"],
-            "alterou a solicitação de manutenção n° 0000009 para "
-            '"Necessidade de revisão (UE)".',
+            "alterou a solicitação de manutenção n° 0000009 para a situação "
+            "Necessidade de revisão (UE).",
             False,
         ),
     ],

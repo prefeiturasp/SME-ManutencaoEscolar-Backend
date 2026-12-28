@@ -122,24 +122,28 @@ CASOS_ANALISE_DRE = [
     (
         "notificar_aprovacao_dre",
         'alterou a manutenção n° 0000007 para a situação "Aprovada (DRE)".',
+        'alterou a manutenção n° 0000007 para a situação "Aprovada (DRE)".',
         "Acesse AQUI a solicitação para acompanhamento.",
     ),
     (
         "notificar_reprovacao_dre",
         'alterou a manutenção n° 0000007 para a situação "Reprovada (DRE)".',
+        'alterou a manutenção n° 0000007 para a situação "Reprovada (DRE)".',
         "Acesse AQUI a solicitação para análise.",
     ),
     (
         "notificar_devolucao_para_revisao",
-        "alterou a solicitação de manutenção n° 0000007 para "
-        '"Necessidade de revisão (UE)".',
-        "Acesse AQUI a solicitação para revisão.",
+        "alterou a solicitação de manutenção n° 0000007 para a situação "
+        "Necessidade de revisão (UE).",
+        "alterou a situação da solicitação de manutenção n° 0000007 para "
+        "Necessidade de revisão (UE).",
+        "Acesse AQUI a solicitação para análise.",
     ),
 ]
 
 
 @pytest.mark.parametrize(
-    ("metodo", "trecho", "complemento"), CASOS_ANALISE_DRE
+    ("metodo", "trecho", "trecho_mensagem", "complemento"), CASOS_ANALISE_DRE
 )
 def test_analise_da_dre_notifica_os_usuarios_ue_da_unidade(
     usuario_dre: Usuario,
@@ -148,6 +152,7 @@ def test_analise_da_dre_notifica_os_usuarios_ue_da_unidade(
     cargo_diretor_eol: CargoEOL,
     metodo: str,
     trecho: str,
+    trecho_mensagem: str,
     complemento: str,
 ) -> None:
     """Notifica o usuário UE vinculado à unidade, mesmo sem e-mail."""
@@ -169,9 +174,9 @@ def test_analise_da_dre_notifica_os_usuarios_ue_da_unidade(
 
     assert [n.destinatario_id for n in criadas] == [usuario_ue.id]
     notificacao = Notificacao.objects.get(destinatario=usuario_ue)
-    titulo = f"Usuário {usuario_dre.nome} RF 7654321 {trecho}"
-    assert notificacao.titulo == titulo
-    assert notificacao.mensagem == f"{titulo} {complemento}"
+    usuario = f"Usuário {usuario_dre.nome} RF 7654321"
+    assert notificacao.titulo == f"{usuario} {trecho}"
+    assert notificacao.mensagem == f"{usuario} {trecho_mensagem} {complemento}"
     assert notificacao.tipo == "solicitacao_manutencao"
     assert notificacao.categoria == "aviso"
     assert str(notificacao.solicitacao_manutencao_uuid) == SOLICITACAO_UUID
@@ -179,13 +184,14 @@ def test_analise_da_dre_notifica_os_usuarios_ue_da_unidade(
 
 
 @pytest.mark.parametrize(
-    ("metodo", "trecho", "complemento"), CASOS_ANALISE_DRE
+    ("metodo", "trecho", "trecho_mensagem", "complemento"), CASOS_ANALISE_DRE
 )
 def test_analise_da_dre_sem_usuarios_ue_nao_cria_notificacao(
     usuario_dre: Usuario,
     unidade_educacional_emef: Unidadeeducacional,
     metodo: str,
     trecho: str,
+    trecho_mensagem: str,
     complemento: str,
 ) -> None:
     """Não cria nada quando a unidade não tem usuários UE vinculados."""
