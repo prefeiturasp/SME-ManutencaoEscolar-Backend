@@ -203,6 +203,13 @@ def _dados_reprovacao_gme(
 
 
 @pytest.mark.parametrize(
+    ("metodo", "verbo"),
+    [
+        ("notificar_aprovacao_pela_gme_sme", "aprovou"),
+        ("notificar_reprovacao_pela_gme_sme", "reprovou"),
+    ],
+)
+@pytest.mark.parametrize(
     ("com_unidade", "com_dre", "esperados"),
     [
         (True, True, {"ue", "dre"}),
@@ -211,13 +218,15 @@ def _dados_reprovacao_gme(
         (False, False, set()),
     ],
 )
-def test_reprovacao_pela_gme_sme_notifica_usuarios_ue_e_dre(
+def test_analise_da_gme_sme_notifica_usuarios_ue_e_dre(
     usuario_dre: Usuario,
     usuario_ue: Usuario,
     unidade_educacional_emef: Unidadeeducacional,
     com_unidade: bool,
     com_dre: bool,
     esperados: set[str],
+    metodo: str,
+    verbo: str,
 ) -> None:
     """Notifica UE e DRE vinculados, mesmo sem e-mail, e ignora os nulos."""
     usuario_ue.email = ""
@@ -229,7 +238,7 @@ def test_reprovacao_pela_gme_sme_notifica_usuarios_ue_e_dre(
         gme,
     )
 
-    criadas = service.notificar_reprovacao_pela_gme_sme(EVENTO_ID, dados)
+    criadas = getattr(service, metodo)(EVENTO_ID, dados)
 
     por_perfil = {"ue": usuario_ue.id, "dre": usuario_dre.id}
     assert {n.destinatario_id for n in criadas} == {
@@ -237,7 +246,7 @@ def test_reprovacao_pela_gme_sme_notifica_usuarios_ue_e_dre(
     }
     for notificacao in criadas:
         mensagem = (
-            "Usuário Carla GME RF 5550009 reprovou a solicitação de "
+            f"Usuário Carla GME RF 5550009 {verbo} a solicitação de "
             "manutenção n° 0000007."
         )
         assert notificacao.titulo == mensagem

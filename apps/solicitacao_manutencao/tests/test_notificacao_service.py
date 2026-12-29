@@ -446,10 +446,25 @@ def test_reprovacao_publica_o_evento_para_a_notificacao_da_ue(
     )
 
 
-def test_reprovacao_pela_gme_sme_publica_o_evento_para_ue_e_dre(
+@pytest.mark.parametrize(
+    ("metodo", "evento"),
+    [
+        (
+            "notificar_aprovacao_gme_sme",
+            EventoWebhook.SOLICITACAO_APROVADA_PELA_GME,
+        ),
+        (
+            "notificar_reprovacao_gme_sme",
+            EventoWebhook.SOLICITACAO_REPROVADA_PELA_GME,
+        ),
+    ],
+)
+def test_analise_da_gme_sme_publica_o_evento_para_ue_e_dre(
     solicitacao_aguardando_dre: SolicitacaoManutencao,
     usuario_gme: Usuario,
     email_service: MagicMock,
+    metodo: str,
+    evento: EventoWebhook,
 ) -> None:
     """Publica o evento com a unidade e a diretoria regional como destino."""
     webhook = MagicMock()
@@ -457,15 +472,15 @@ def test_reprovacao_pela_gme_sme_publica_o_evento_para_ue_e_dre(
         email_service=email_service, webhook_service=webhook
     )
 
-    service.notificar_reprovacao_gme_sme(
+    getattr(service, metodo)(
         solicitacao_aguardando_dre.id,
-        {"data_alteracao": timezone.now(), "observacoes": "Sem verba."},
+        {"data_alteracao": timezone.now(), "observacoes": "Motivo."},
         usuario_gme,
     )
 
     unidade = solicitacao_aguardando_dre.unidade_educacional
     webhook.publicar.assert_called_once_with(
-        EventoWebhook.SOLICITACAO_REPROVADA_PELA_GME,
+        evento,
         {
             "solicitacao_uuid": str(solicitacao_aguardando_dre.uuid),
             "codigo": "0000009",
