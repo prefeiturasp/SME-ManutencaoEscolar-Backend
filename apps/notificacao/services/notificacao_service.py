@@ -17,6 +17,7 @@ from apps.notificacao.constants import (
     MSG_SOLICITACAO_ENVIADA_PARA_GME,
     MSG_SOLICITACAO_ENVIADA_PARA_SUA_ANALISE,
     MSG_SOLICITACAO_REPROVADA_PELA_DRE,
+    MSG_SOLICITACAO_REPROVADA_PELA_GME,
     MSG_SOLICITACAO_REVISAO_SOLICITADA_PELA_GME,
     CategoriaNotificacao,
     TipoNotificacao,
@@ -252,6 +253,48 @@ class NotificacaoService:
             dados,
             titulo,
             f"{mensagem} {complemento}",
+        )
+
+    def notificar_reprovacao_pela_gme_sme(
+        self, evento_id: UUID, dados: dict[str, Any]
+    ) -> list[Notificacao]:
+        """Avisa os usuários UE e DRE que a GME/SME reprovou a solicitação.
+
+        Todo usuário ativo da unidade e da diretoria regional da solicitação
+        recebe a notificação, mesmo sem e-mail cadastrado. Quando a
+        solicitação não tem unidade (ou diretoria), só o outro lado é
+        notificado.
+
+        Args:
+            evento_id: Identificador do evento que originou a notificação.
+            dados: Dados do evento: ``solicitacao_uuid``, ``codigo``,
+                ``unidade_educacional_id``, ``diretoria_regional_id`` (os
+                dois podem ser nulos) e o usuário GME/SME (``usuario_id``,
+                ``usuario_nome`` e ``usuario_rf``) que reprovou.
+
+        Returns:
+            As notificações criadas.
+        """
+        destinatarios: list[int] = []
+        if dados["unidade_educacional_id"] is not None:
+            destinatarios += self.usuario_repository.listar_ids_usuarios_ue(
+                dados["unidade_educacional_id"]
+            )
+        if dados["diretoria_regional_id"] is not None:
+            destinatarios += self.usuario_repository.listar_ids_usuarios_dre(
+                dados["diretoria_regional_id"]
+            )
+        mensagem = MSG_SOLICITACAO_REPROVADA_PELA_GME.format(
+            nome=dados["usuario_nome"],
+            rf=dados["usuario_rf"],
+            codigo=dados["codigo"],
+        )
+        return self._criar_para(
+            destinatarios,
+            evento_id,
+            dados,
+            mensagem,
+            f"{mensagem} {MSG_ACESSAR_SOLICITACAO_PARA_ANALISE}",
         )
 
     def notificar_revisao_pela_gme_sme(

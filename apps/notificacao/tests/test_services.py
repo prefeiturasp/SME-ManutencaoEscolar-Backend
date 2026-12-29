@@ -188,6 +188,67 @@ def test_revisao_pela_gme_sme_notifica_os_usuarios_dre_da_diretoria(
     assert str(notificacao.solicitacao_manutencao_uuid) == SOLICITACAO_UUID
 
 
+def _dados_reprovacao_gme(
+    unidade_id: int | None, dre_id: int | None, gme: Usuario
+) -> dict[str, Any]:
+    return {
+        "solicitacao_uuid": SOLICITACAO_UUID,
+        "codigo": "0000007",
+        "unidade_educacional_id": unidade_id,
+        "diretoria_regional_id": dre_id,
+        "usuario_id": gme.id,
+        "usuario_nome": gme.nome,
+        "usuario_rf": "5550009",
+    }
+
+
+@pytest.mark.parametrize(
+    ("com_unidade", "com_dre", "esperados"),
+    [
+        (True, True, {"ue", "dre"}),
+        (True, False, {"ue"}),
+        (False, True, {"dre"}),
+        (False, False, set()),
+    ],
+)
+def test_reprovacao_pela_gme_sme_notifica_usuarios_ue_e_dre(
+    usuario_dre: Usuario,
+    usuario_ue: Usuario,
+    unidade_educacional_emef: Unidadeeducacional,
+    com_unidade: bool,
+    com_dre: bool,
+    esperados: set[str],
+) -> None:
+    """Notifica UE e DRE vinculados, mesmo sem e-mail, e ignora os nulos."""
+    usuario_ue.email = ""
+    usuario_ue.save(update_fields=["email"])
+    gme = Usuario.objects.create(username="5550009", nome="Carla GME")
+    dados = _dados_reprovacao_gme(
+        unidade_educacional_emef.id if com_unidade else None,
+        unidade_educacional_emef.diretoria_regional_id if com_dre else None,
+        gme,
+    )
+
+    criadas = service.notificar_reprovacao_pela_gme_sme(EVENTO_ID, dados)
+
+    por_perfil = {"ue": usuario_ue.id, "dre": usuario_dre.id}
+    assert {n.destinatario_id for n in criadas} == {
+        por_perfil[perfil] for perfil in esperados
+    }
+    for notificacao in criadas:
+        mensagem = (
+            "Usuário Carla GME RF 5550009 reprovou a solicitação de "
+            "manutenção n° 0000007."
+        )
+        assert notificacao.titulo == mensagem
+        assert notificacao.mensagem == (
+            f"{mensagem} Acesse AQUI a solicitação para análise."
+        )
+        assert notificacao.tipo == "solicitacao_manutencao"
+        assert notificacao.categoria == "aviso"
+        assert notificacao.criado_por_id == gme.id
+
+
 def test_revisao_pela_gme_sme_sem_usuarios_dre_nao_cria_notificacao(
     outra_dre: DiretoriaRegional,
 ) -> None:
