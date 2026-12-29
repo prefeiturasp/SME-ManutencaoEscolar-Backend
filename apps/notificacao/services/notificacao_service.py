@@ -12,6 +12,7 @@ from apps.notificacao.constants import (
     MSG_DETALHE_SOLICITACAO_DEVOLVIDA_PARA_REVISAO,
     MSG_DETALHE_SOLICITACAO_REVISAO_SOLICITADA_PELA_GME,
     MSG_SOLICITACAO_APROVADA_PELA_DRE,
+    MSG_SOLICITACAO_APROVADA_PELA_GME,
     MSG_SOLICITACAO_DEVOLVIDA_PARA_REVISAO,
     MSG_SOLICITACAO_ENVIADA_PARA_ANALISE,
     MSG_SOLICITACAO_ENVIADA_PARA_GME,
@@ -255,10 +256,48 @@ class NotificacaoService:
             f"{mensagem} {complemento}",
         )
 
+    def notificar_aprovacao_pela_gme_sme(
+        self, evento_id: UUID, dados: dict[str, Any]
+    ) -> list[Notificacao]:
+        """Avisa os usuários UE e DRE que a GME/SME aprovou a solicitação.
+
+        Args:
+            evento_id: Identificador do evento que originou a notificação.
+            dados: Dados do evento: ``solicitacao_uuid``, ``codigo``,
+                ``unidade_educacional_id``, ``diretoria_regional_id`` (os
+                dois podem ser nulos) e o usuário GME/SME (``usuario_id``,
+                ``usuario_nome`` e ``usuario_rf``) que aprovou.
+
+        Returns:
+            As notificações criadas.
+        """
+        return self._notificar_ue_e_dre(
+            evento_id, dados, MSG_SOLICITACAO_APROVADA_PELA_GME
+        )
+
     def notificar_reprovacao_pela_gme_sme(
         self, evento_id: UUID, dados: dict[str, Any]
     ) -> list[Notificacao]:
         """Avisa os usuários UE e DRE que a GME/SME reprovou a solicitação.
+
+        Args:
+            evento_id: Identificador do evento que originou a notificação.
+            dados: Dados do evento: ``solicitacao_uuid``, ``codigo``,
+                ``unidade_educacional_id``, ``diretoria_regional_id`` (os
+                dois podem ser nulos) e o usuário GME/SME (``usuario_id``,
+                ``usuario_nome`` e ``usuario_rf``) que reprovou.
+
+        Returns:
+            As notificações criadas.
+        """
+        return self._notificar_ue_e_dre(
+            evento_id, dados, MSG_SOLICITACAO_REPROVADA_PELA_GME
+        )
+
+    def _notificar_ue_e_dre(
+        self, evento_id: UUID, dados: dict[str, Any], modelo: str
+    ) -> list[Notificacao]:
+        """Notifica os usuários UE e DRE sobre uma análise da GME/SME.
 
         Todo usuário ativo da unidade e da diretoria regional da solicitação
         recebe a notificação, mesmo sem e-mail cadastrado. Quando a
@@ -267,10 +306,9 @@ class NotificacaoService:
 
         Args:
             evento_id: Identificador do evento que originou a notificação.
-            dados: Dados do evento: ``solicitacao_uuid``, ``codigo``,
-                ``unidade_educacional_id``, ``diretoria_regional_id`` (os
-                dois podem ser nulos) e o usuário GME/SME (``usuario_id``,
-                ``usuario_nome`` e ``usuario_rf``) que reprovou.
+            dados: Dados do evento da análise.
+            modelo: Texto com os marcadores ``{nome}``, ``{rf}`` e
+                ``{codigo}``, usado no título e na mensagem.
 
         Returns:
             As notificações criadas.
@@ -284,7 +322,7 @@ class NotificacaoService:
             destinatarios += self.usuario_repository.listar_ids_usuarios_dre(
                 dados["diretoria_regional_id"]
             )
-        mensagem = MSG_SOLICITACAO_REPROVADA_PELA_GME.format(
+        mensagem = modelo.format(
             nome=dados["usuario_nome"],
             rf=dados["usuario_rf"],
             codigo=dados["codigo"],

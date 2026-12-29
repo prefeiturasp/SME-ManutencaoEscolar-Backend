@@ -84,6 +84,9 @@ class WebhookNotificacaoService:
             EventoWebhook.SOLICITACAO_DEVOLVIDA_PARA_REVISAO: (
                 servico.notificar_devolucao_para_revisao
             ),
+            EventoWebhook.SOLICITACAO_APROVADA_PELA_GME: (
+                servico.notificar_aprovacao_pela_gme_sme
+            ),
             EventoWebhook.SOLICITACAO_REPROVADA_PELA_GME: (
                 servico.notificar_reprovacao_pela_gme_sme
             ),

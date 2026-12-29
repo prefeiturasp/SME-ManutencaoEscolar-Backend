@@ -197,8 +197,9 @@ class NotificacaoSolicitacaoService:
     ) -> None:
         """Avisa a UE e a DRE que a GME/SME aprovou a solicitação.
 
-        O e-mail é enviado a todos os usuários UE da unidade da solicitação
-        e a todos os usuários DRE da diretoria regional. Sem destinatários
+        Publica o evento da notificação interna e envia o e-mail a todos os
+        usuários UE da unidade da solicitação e a todos os usuários DRE da
+        diretoria regional. Sem destinatários
         com e-mail, apenas registra um aviso. Uma falha no envio é
         registrada e não interrompe o fluxo de quem aprovou.
 
@@ -207,6 +208,15 @@ class NotificacaoSolicitacaoService:
             analise: Dados da análise registrada pela GME/SME.
             aprovador: Usuário GME/SME responsável pela aprovação.
         """
+        self._publicar_analise_dre(
+            EventoWebhook.SOLICITACAO_APROVADA_PELA_GME,
+            solicitacao_id,
+            aprovador,
+            campos_destino=(
+                "unidade_educacional_id",
+                "diretoria_regional_id",
+            ),
+        )
         self._notificar_analise_dre(
             solicitacao_id,
             analise,
