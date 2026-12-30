@@ -290,7 +290,7 @@ _SOLICITACAO_DETALHE_REVISAO_UE_EXEMPLO: dict[str, Any] = {
 }
 
 _ANALISE_DRE_EXEMPLO_ENTRADA: dict[str, Any] = {
-    "decisao": "aprovada_dre",
+    "situacao": "aprovada_dre",
     "observacoes": "Serviço necessário.",
 }
 
@@ -305,7 +305,7 @@ _ANALISE_DRE_EXEMPLO_SAIDA: dict[str, Any] = {
 }
 
 _ANALISE_DRE_RESPOSTA_SERIALIZER = inline_serializer(
-    name="DecisaoSolicitacaoResposta",
+    name="SituacaoSolicitacaoResposta",
     fields={
         "dados": HistoricoAprovacaoSolicitacaoSerializer(),
         "detail": serializers.CharField(),
@@ -313,7 +313,7 @@ _ANALISE_DRE_RESPOSTA_SERIALIZER = inline_serializer(
 )
 
 _REPROVACAO_DRE_EXEMPLO_ENTRADA: dict[str, Any] = {
-    "decisao": "reprovada_dre",
+    "situacao": "reprovada_dre",
     "observacoes": "Serviço não procede.",
     "data_alteracao": "2026-10-20T14:32:00-03:00",
 }
@@ -337,7 +337,7 @@ _REPROVACAO_DRE_RESPOSTA_SERIALIZER = inline_serializer(
 )
 
 _REVISAO_DRE_EXEMPLO_ENTRADA: dict[str, Any] = {
-    "decisao": "necessidade_revisao_ue",
+    "situacao": "necessidade_revisao_ue",
     "observacoes": "Detalhar melhor o local do reparo.",
 }
 
@@ -360,7 +360,7 @@ _REVISAO_DRE_RESPOSTA_SERIALIZER = inline_serializer(
 )
 
 _APROVACAO_GME_SME_EXEMPLO_ENTRADA: dict[str, Any] = {
-    "decisao": "aprovada_gme_sme",
+    "situacao": "aprovada_gme_sme",
     "observacoes": "Aprovada para vistoria.",
 }
 
@@ -383,7 +383,7 @@ _APROVACAO_GME_SME_RESPOSTA_SERIALIZER = inline_serializer(
 )
 
 _REPROVACAO_GME_SME_EXEMPLO_ENTRADA: dict[str, Any] = {
-    "decisao": "reprovada_gme_sme",
+    "situacao": "reprovada_gme_sme",
     "observacoes": "Serviço não procede.",
 }
 
@@ -406,7 +406,7 @@ _REPROVACAO_GME_SME_RESPOSTA_SERIALIZER = inline_serializer(
 )
 
 _REVISAO_GME_SME_EXEMPLO_ENTRADA: dict[str, Any] = {
-    "decisao": "necessidade_revisao_dre",
+    "situacao": "necessidade_revisao_dre",
     "observacoes": "Complementar as informações da solicitação.",
 }
 _REVISAO_GME_SME_EXEMPLO_SAIDA: dict[str, Any] = {
@@ -815,7 +815,7 @@ SOLICITACAO_MANUTENCAO_DRE_SCHEMA = extend_schema_view(
             "Registra a aprovação do perfil DRE para uma solicitação com "
             "situação `aguardando_analise_dre` da sua diretoria regional e "
             "a envia para análise da GME/SME (`aguardando_analise_gme_sme`). "
-            "A `decisao` informada deve ser `aprovada_dre`. Retorna os dados "
+            "A `situacao` informada deve ser `aprovada_dre`. Retorna os dados "
             "da análise registrada em `dados` e a confirmação para o usuário "
             "em `detail`."
         ),
@@ -854,7 +854,7 @@ SOLICITACAO_MANUTENCAO_DRE_SCHEMA = extend_schema_view(
         description=(
             "Registra a reprovação do perfil DRE para uma solicitação com "
             "situação `aguardando_analise_dre` da sua diretoria regional, "
-            "alterando sua situação para `reprovada_dre`. A `decisao` "
+            "alterando sua situação para `reprovada_dre`. A `situacao` "
             "informada deve ser `reprovada_dre`. Retorna os dados da análise "
             "registrada em `dados` e a confirmação para o usuário em `detail`."
         ),
@@ -894,7 +894,7 @@ SOLICITACAO_MANUTENCAO_DRE_SCHEMA = extend_schema_view(
             "Registra a solicitação de revisão do perfil DRE para uma "
             "solicitação com situação `aguardando_analise_dre` da sua "
             "diretoria regional, alterando sua situação para "
-            "`necessidade_revisao_ue`. A `decisao` informada deve ser "
+            "`necessidade_revisao_ue`. A `situacao` informada deve ser "
             "`necessidade_revisao_ue`. Retorna os dados da análise "
             "registrada em `dados` e a confirmação para o usuário em `detail`."
         ),
@@ -936,7 +936,7 @@ SOLICITACAO_MANUTENCAO_SME_SCHEMA = extend_schema_view(
         description=(
             "Registra a solicitação de revisão para uma solicitação com "
             "situação `aguardando_analise_gme_sme`, alterando sua situação "
-            "para `necessidade_revisao_dre`. A `decisao` informada deve ser "
+            "para `necessidade_revisao_dre`. A `situacao` informada deve ser "
             "`necessidade_revisao_dre`. Retorna os dados da análise em "
             "`dados` e a confirmação em `detail`."
         ),
@@ -971,7 +971,7 @@ SOLICITACAO_MANUTENCAO_SME_SCHEMA = extend_schema_view(
             "Registra a aprovação do perfil GME/SME para uma solicitação com "
             "situação `aguardando_analise_gme_sme` e a envia para a fase de "
             "vistoria (`vistoria`), com situação `aguardando_vistoria`. A "
-            "`decisao` informada deve ser `aprovada_gme_sme`. Retorna os "
+            "`situacao` informada deve ser `aprovada_gme_sme`. Retorna os "
             "dados da análise registrada em `dados` e a confirmação para o "
             "usuário em `detail`."
         ),
@@ -1011,7 +1011,7 @@ SOLICITACAO_MANUTENCAO_SME_SCHEMA = extend_schema_view(
         description=(
             "Registra a reprovação do perfil GME/SME para uma solicitação "
             "com situação `aguardando_analise_gme_sme`, que passa para a "
-            "situação `reprovada_gme_sme`. A `decisao` informada deve ser "
+            "situação `reprovada_gme_sme`. A `situacao` informada deve ser "
             "`reprovada_gme_sme`. Retorna os dados da análise registrada em "
             "`dados` e a confirmação para o usuário em `detail`."
         ),

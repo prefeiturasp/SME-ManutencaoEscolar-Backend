@@ -400,7 +400,7 @@ def test_endpoint_rejeita_evento_invalido(envelope: dict[str, Any]) -> None:
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    ("acao", "decisao", "eventos", "trecho", "avisa_gme"),
+    ("acao", "situacao", "eventos", "trecho", "avisa_gme"),
     [
         (
             "aprovar_pela_dre",
@@ -439,7 +439,7 @@ def test_analise_da_dre_notifica_o_usuario_ue_pelo_webhook(
     django_capture_on_commit_callbacks: Callable[..., Any],
     webhook_http: list[dict[str, Any]],
     acao: str,
-    decisao: str,
+    situacao: str,
     eventos: list[str],
     trecho: str,
     avisa_gme: bool,
@@ -487,7 +487,7 @@ def test_analise_da_dre_notifica_o_usuario_ue_pelo_webhook(
                 "codigo": solicitacao.codigo,
                 "situacao": solicitacao.situacao,
             },
-            {"decisao": decisao, "observacoes": "Ok."},
+            {"situacao": situacao, "observacoes": "Ok."},
             usuario_dre,
         )
 

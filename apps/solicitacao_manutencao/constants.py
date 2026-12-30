@@ -18,13 +18,13 @@ MSG_SOLICITACAO_REPROVADA_GME_SME = "A solicitação nº {codigo} foi reprovada.
 MSG_SOLICITACAO_REVISAO_GME_SME = (
     "Solicitação de manutenção cód: {codigo} foi enviada para revisão da DRE."
 )
-MSG_DECISAO_GME_SME_DEVE_SER_APROVADA = (
+MSG_SITUACAO_GME_SME_DEVE_SER_APROVADA = (
     "A decisão informada deve ser de aprovação da GME/SME."
 )
-MSG_DECISAO_GME_SME_DEVE_SER_REPROVADA = (
-    "A decisão informada deve ser de reprovação da GME/SME."
+MSG_SITUACAO_GME_SME_DEVE_SER_REPROVADA = (
+    "A situação informada deve ser de reprovação da GME/SME."
 )
-MSG_DECISAO_GME_SME_DEVE_SER_REVISAO = (
+MSG_SITUACAO_GME_SME_DEVE_SER_REVISAO = (
     "A decisão informada deve ser de necessidade de revisão da GME/SME."
 )
 MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_GME_SME = (
@@ -34,13 +34,13 @@ MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_DRE = (
     "Apenas solicitações da UE aguardando análise da DRE podem ser "
     "analisadas."
 )
-MSG_DECISAO_DRE_DEVE_SER_APROVADA = (
+MSG_SITUACAO_DRE_DEVE_SER_APROVADA = (
     "A decisão informada deve ser de aprovação da DRE."
 )
-MSG_DECISAO_DRE_DEVE_SER_REPROVADA = (
+MSG_SITUACAO_DRE_DEVE_SER_REPROVADA = (
     "A decisão informada deve ser de reprovação da DRE."
 )
-MSG_DECISAO_DRE_DEVE_SER_REVISAO = (
+MSG_SITUACAO_DRE_DEVE_SER_REVISAO = (
     "A decisão informada deve ser de necessidade de revisão da UE."
 )
 MSG_DRE_DIFERENTE_DO_USUARIO = (

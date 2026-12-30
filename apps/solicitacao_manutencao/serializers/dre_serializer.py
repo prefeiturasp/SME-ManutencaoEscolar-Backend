@@ -11,11 +11,11 @@ from apps.escola.serializers.unidade_educacional_serializers import (
     UnidadeEducacionalSerializer,
 )
 from apps.solicitacao_manutencao.constants import (
-    MSG_DECISAO_DRE_DEVE_SER_APROVADA,
-    MSG_DECISAO_DRE_DEVE_SER_REPROVADA,
-    MSG_DECISAO_DRE_DEVE_SER_REVISAO,
     MSG_SERVIDOR_RESPONSAVEL_UE_OBRIGATORIO,
     MSG_SERVIDOR_RESPONSAVEL_UE_SEM_UNIDADE,
+    MSG_SITUACAO_DRE_DEVE_SER_APROVADA,
+    MSG_SITUACAO_DRE_DEVE_SER_REPROVADA,
+    MSG_SITUACAO_DRE_DEVE_SER_REVISAO,
     SituacaoSolicitacao,
 )
 from apps.solicitacao_manutencao.models import SolicitacaoManutencao
@@ -81,42 +81,42 @@ class SolicitacaoManutencaoDreCriarSerializer(
 class HistoricoAprovacaoSolicitacaoSerializer(AnaliseSolicitacaoSerializer):
     """Valida e serializa uma aprovação da solicitação pela DRE."""
 
-    decisao = serializers.ChoiceField(
+    situacao = serializers.ChoiceField(
         choices=[
             (
                 SituacaoSolicitacao.APROVADA_DRE.value,
                 SituacaoSolicitacao.APROVADA_DRE.label,
             )
         ],
-        error_messages={"invalid_choice": MSG_DECISAO_DRE_DEVE_SER_APROVADA},
+        error_messages={"invalid_choice": MSG_SITUACAO_DRE_DEVE_SER_APROVADA},
     )
 
 
 class HistoricoReprovacaoSolicitacaoSerializer(AnaliseSolicitacaoSerializer):
     """Valida e serializa a reprovação de uma solicitação pela DRE."""
 
-    decisao = serializers.ChoiceField(
+    situacao = serializers.ChoiceField(
         choices=[
             (
                 SituacaoSolicitacao.REPROVADA_DRE.value,
                 SituacaoSolicitacao.REPROVADA_DRE.label,
             )
         ],
-        error_messages={"invalid_choice": MSG_DECISAO_DRE_DEVE_SER_REPROVADA},
+        error_messages={"invalid_choice": MSG_SITUACAO_DRE_DEVE_SER_REPROVADA},
     )
 
 
 class HistoricoRevisaoSolicitacaoSerializer(AnaliseSolicitacaoSerializer):
     """Valida e serializa a solicitação de revisão da DRE para a UE."""
 
-    decisao = serializers.ChoiceField(
+    situacao = serializers.ChoiceField(
         choices=[
             (
                 SituacaoSolicitacao.NECESSIDADE_REVISAO_UE.value,
                 SituacaoSolicitacao.NECESSIDADE_REVISAO_UE.label,
             )
         ],
-        error_messages={"invalid_choice": MSG_DECISAO_DRE_DEVE_SER_REVISAO},
+        error_messages={"invalid_choice": MSG_SITUACAO_DRE_DEVE_SER_REVISAO},
     )
 
 

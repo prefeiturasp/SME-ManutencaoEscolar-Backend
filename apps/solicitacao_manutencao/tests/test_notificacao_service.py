@@ -619,7 +619,7 @@ def test_solicitacao_de_revisao_notifica_a_ue_apos_o_commit(
                 "situacao": solicitacao_aguardando_dre.situacao,
             },
             {
-                "decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
+                "situacao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
                 "observacoes": "Corrigir as fotos.",
             },
             gestor_dre,
@@ -697,7 +697,7 @@ def _aprovar(
                 "situacao": solicitacao.situacao,
             },
             {
-                "decisao": SituacaoSolicitacao.APROVADA_DRE,
+                "situacao": SituacaoSolicitacao.APROVADA_DRE,
                 "observacoes": observacoes,
             },
             aprovador,
@@ -854,7 +854,7 @@ def _reprovar(
                 "situacao": solicitacao.situacao,
             },
             {
-                "decisao": SituacaoSolicitacao.REPROVADA_DRE,
+                "situacao": SituacaoSolicitacao.REPROVADA_DRE,
                 "observacoes": observacoes,
             },
             reprovador,
@@ -875,7 +875,7 @@ def _solicitar_revisao(
                 "situacao": solicitacao.situacao,
             },
             {
-                "decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
+                "situacao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
                 "observacoes": observacoes,
             },
             revisor,
@@ -1484,7 +1484,7 @@ class AnaliseGmeSme(NamedTuple):
     """Dados de uma análise da GME/SME e do e-mail esperado."""
 
     metodo: str
-    decisao: str
+    situacao: str
     template: str
     assunto: str
     mensagem: str
@@ -1556,7 +1556,10 @@ def _analisar_pela_sme(
                 "codigo": solicitacao.codigo,
                 "situacao": situacao,
             },
-            {"decisao": analise.decisao, "observacoes": "Observação da GME."},
+            {
+                "situacao": analise.situacao,
+                "observacoes": "Observação da GME.",
+            },
             usuario,
         )
 

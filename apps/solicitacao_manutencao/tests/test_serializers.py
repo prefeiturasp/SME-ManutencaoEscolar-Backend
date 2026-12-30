@@ -11,9 +11,9 @@ from apps.escola.models import (
     Unidadeeducacional,
 )
 from apps.solicitacao_manutencao.constants import (
-    MSG_DECISAO_DRE_DEVE_SER_APROVADA,
-    MSG_DECISAO_DRE_DEVE_SER_REPROVADA,
-    MSG_DECISAO_DRE_DEVE_SER_REVISAO,
+    MSG_SITUACAO_DRE_DEVE_SER_APROVADA,
+    MSG_SITUACAO_DRE_DEVE_SER_REPROVADA,
+    MSG_SITUACAO_DRE_DEVE_SER_REVISAO,
     SituacaoSolicitacao,
 )
 from apps.solicitacao_manutencao.models import SolicitacaoManutencao
@@ -186,94 +186,98 @@ def test_valida_servico_catalogado_sem_servico_especifico(
     assert serializer.is_valid(), serializer.errors
 
 
-def test_analise_dre_valida_decisao_e_observacoes() -> None:
+def test_analise_dre_valida_situacao_e_observacoes() -> None:
     """Aceita uma análise da DRE com decisão válida e observações."""
     serializer = HistoricoAprovacaoSolicitacaoSerializer(
         data={
-            "decisao": SituacaoSolicitacao.APROVADA_DRE,
+            "situacao": SituacaoSolicitacao.APROVADA_DRE,
             "observacoes": "Solicitação aprovada.",
         }
     )
 
     assert serializer.is_valid(), serializer.errors
     assert serializer.validated_data == {
-        "decisao": SituacaoSolicitacao.APROVADA_DRE,
+        "situacao": SituacaoSolicitacao.APROVADA_DRE,
         "observacoes": "Solicitação aprovada.",
     }
 
 
-def test_analise_dre_rejeita_decisao_invalida() -> None:
+def test_analise_dre_rejeita_situacao_invalida() -> None:
     """Rejeita uma análise da DRE com decisão fora das opções."""
     serializer = HistoricoAprovacaoSolicitacaoSerializer(
-        data={"decisao": "invalida"}
+        data={"situacao": "invalida"}
     )
 
     assert not serializer.is_valid()
-    assert "decisao" in serializer.errors
+    assert "situacao" in serializer.errors
 
 
-def test_analise_dre_rejeita_decisao_diferente_de_aprovada() -> None:
+def test_analise_dre_rejeita_situacao_diferente_de_aprovada() -> None:
     """Rejeita uma análise da DRE cuja decisão não é de aprovação."""
     serializer = HistoricoAprovacaoSolicitacaoSerializer(
-        data={"decisao": SituacaoSolicitacao.REPROVADA_DRE}
+        data={"situacao": SituacaoSolicitacao.REPROVADA_DRE}
     )
 
     assert not serializer.is_valid()
-    assert serializer.errors["decisao"] == [MSG_DECISAO_DRE_DEVE_SER_APROVADA]
+    assert serializer.errors["situacao"] == [
+        MSG_SITUACAO_DRE_DEVE_SER_APROVADA
+    ]
 
 
-def test_reprovacao_dre_valida_decisao_sem_observacoes() -> None:
+def test_reprovacao_dre_valida_situacao_sem_observacoes() -> None:
     """Aceita a reprovação da DRE sem observações."""
     serializer = HistoricoReprovacaoSolicitacaoSerializer(
-        data={"decisao": SituacaoSolicitacao.REPROVADA_DRE}
+        data={"situacao": SituacaoSolicitacao.REPROVADA_DRE}
     )
 
     assert serializer.is_valid(), serializer.errors
     assert serializer.validated_data == {
-        "decisao": SituacaoSolicitacao.REPROVADA_DRE
+        "situacao": SituacaoSolicitacao.REPROVADA_DRE
     }
 
 
-def test_reprovacao_dre_rejeita_decisao_diferente_de_reprovada() -> None:
+def test_reprovacao_dre_rejeita_situacao_diferente_de_reprovada() -> None:
     """Rejeita uma reprovação da DRE cuja decisão não é de reprovação."""
     serializer = HistoricoReprovacaoSolicitacaoSerializer(
-        data={"decisao": SituacaoSolicitacao.APROVADA_DRE}
+        data={"situacao": SituacaoSolicitacao.APROVADA_DRE}
     )
 
     assert not serializer.is_valid()
-    assert serializer.errors["decisao"] == [MSG_DECISAO_DRE_DEVE_SER_REPROVADA]
+    assert serializer.errors["situacao"] == [
+        MSG_SITUACAO_DRE_DEVE_SER_REPROVADA
+    ]
 
 
-def test_revisao_dre_valida_decisao_de_revisao() -> None:
+def test_revisao_dre_valida_situacao_de_revisao() -> None:
     """Aceita a solicitação de revisão da DRE."""
     serializer = HistoricoRevisaoSolicitacaoSerializer(
-        data={"decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE}
+        data={"situacao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE}
     )
 
     assert serializer.is_valid(), serializer.errors
     assert serializer.validated_data == {
-        "decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE
+        "situacao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE
     }
 
 
-def test_revisao_dre_rejeita_decisao_diferente_de_revisao() -> None:
+def test_revisao_dre_rejeita_situacao_diferente_de_revisao() -> None:
     """Rejeita uma revisão da DRE cuja decisão não é de revisão."""
     serializer = HistoricoRevisaoSolicitacaoSerializer(
-        data={"decisao": SituacaoSolicitacao.REPROVADA_DRE}
+        data={"situacao": SituacaoSolicitacao.REPROVADA_DRE}
     )
 
     assert not serializer.is_valid()
-    assert serializer.errors["decisao"] == [MSG_DECISAO_DRE_DEVE_SER_REVISAO]
+    assert serializer.errors["situacao"] == [MSG_SITUACAO_DRE_DEVE_SER_REVISAO]
 
 
-def test_analise_dre_exige_decisao() -> None:
+def test_analise_dre_exige_situacao() -> None:
     """Rejeita uma análise da DRE sem decisão."""
     serializer = HistoricoAprovacaoSolicitacaoSerializer(
         data={"observacoes_ultima_analise": "Teste"}
     )
 
     assert not serializer.is_valid()
-    assert "decisao" in serializer.errors
+    assert "situacao" in serializer.errors
 
 
 def test_detalhe_dre_sme_serializa_instancia_do_modelo(
