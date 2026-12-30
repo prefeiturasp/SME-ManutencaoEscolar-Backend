@@ -12,7 +12,8 @@ class PermissaoFuncionalidade(BasePermission):
     """Libera o acesso conforme a funcionalidade permitida ao perfil.
 
     As subclasses definem a ``funcionalidade`` exigida. Usuários não
-    autenticados, sem cargo ou com perfil sem acesso recebem ``403``.
+    autenticados, sem histórico de acesso ou com perfil sem acesso recebem
+    ``403``.
     """
 
     funcionalidade: str = ""

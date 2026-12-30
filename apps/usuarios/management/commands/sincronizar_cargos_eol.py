@@ -6,11 +6,11 @@ banco de dados.
 
 A sincronização utiliza ``update_or_create`` para criar novos registros ou
 atualizar registros existentes com base no código EOL do cargo. Para registros
-existentes, somente o nome do cargo é atualizado, preservando os campos
-``perfil`` e ``ativo``, que podem ser gerenciados manualmente no sistema.
+existentes, somente o nome do cargo é atualizado, preservando o campo
+``ativo``, que pode ser gerenciado manualmente no sistema.
 
-Novos cargos são cadastrados com o perfil opcional não informado e com o
-campo ``ativo`` definido como verdadeiro pelo valor padrão do modelo.
+Novos cargos são cadastrados com o campo ``ativo`` definido como verdadeiro
+pelo valor padrão do modelo.
 
 A operação de banco de dados é executada dentro de uma transação atômica,
 garantindo que as alterações realizadas durante a importação sejam
@@ -42,7 +42,7 @@ class Command(BaseCommand):
 
     A sincronização utiliza o código EOL do cargo como identificador.
     Registros existentes têm somente o nome atualizado, preservando as
-    informações de perfil e de ativação cadastradas localmente.
+    informações de ativação cadastradas localmente.
 
     Falhas na comunicação com a API ou respostas inválidas interrompem
     a execução do comando.
@@ -57,9 +57,8 @@ class Command(BaseCommand):
         registro retornado é validado e, quando válido, persistido no
         banco de dados local.
 
-        Registros novos são criados com perfil não definido e com o campo
-        ``ativo`` utilizando o valor padrão do modelo. Registros existentes
-        têm somente o nome atualizado.
+        Registros novos utilizam o valor padrão do campo ``ativo`` do modelo.
+        Registros existentes têm somente o nome atualizado.
 
         Args:
             *args (Any): Argumentos posicionais recebidos pelo comando.
@@ -257,14 +256,14 @@ class Command(BaseCommand):
     def _salvar_cargo(
         registro: dict[str, Any],
     ) -> tuple[CargoEOL, bool]:
-        """Cria ou atualiza um cargo sem alterar perfil ou ativo.
+        """Cria ou atualiza um cargo sem alterar o estado de atividade.
 
         O código EOL é utilizado como identificador do cargo. Quando o
         registro já existe, somente o nome é atualizado. Os campos
-        ``perfil`` e ``ativo`` existentes são preservados.
+        ``ativo`` existente é preservado.
 
-        Para novos registros, o campo ``perfil`` permanece não informado
-        e o campo ``ativo`` utiliza o valor padrão definido no modelo.
+        Para novos registros, o campo ``ativo`` utiliza o valor padrão
+        definido no modelo.
 
         Args:
             registro (dict[str, Any]): Dados do cargo contendo o código e

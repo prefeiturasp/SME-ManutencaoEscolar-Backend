@@ -8,14 +8,18 @@ from django.db.models import QuerySet
 from apps.notificacao.constants import (
     MSG_ACESSAR_SOLICITACAO,
     MSG_ACESSAR_SOLICITACAO_PARA_ANALISE,
-    MSG_ACESSAR_SOLICITACAO_PARA_REVISAO,
     MSG_CONFERIR_SOLICITACAO,
+    MSG_DETALHE_SOLICITACAO_DEVOLVIDA_PARA_REVISAO,
+    MSG_DETALHE_SOLICITACAO_REVISAO_SOLICITADA_PELA_GME,
     MSG_SOLICITACAO_APROVADA_PELA_DRE,
+    MSG_SOLICITACAO_APROVADA_PELA_GME,
     MSG_SOLICITACAO_DEVOLVIDA_PARA_REVISAO,
     MSG_SOLICITACAO_ENVIADA_PARA_ANALISE,
     MSG_SOLICITACAO_ENVIADA_PARA_GME,
     MSG_SOLICITACAO_ENVIADA_PARA_SUA_ANALISE,
     MSG_SOLICITACAO_REPROVADA_PELA_DRE,
+    MSG_SOLICITACAO_REPROVADA_PELA_GME,
+    MSG_SOLICITACAO_REVISAO_SOLICITADA_PELA_GME,
     CategoriaNotificacao,
     TipoNotificacao,
 )
@@ -207,7 +211,8 @@ class NotificacaoService:
             evento_id,
             dados,
             MSG_SOLICITACAO_DEVOLVIDA_PARA_REVISAO,
-            MSG_ACESSAR_SOLICITACAO_PARA_REVISAO,
+            MSG_ACESSAR_SOLICITACAO_PARA_ANALISE,
+            MSG_DETALHE_SOLICITACAO_DEVOLVIDA_PARA_REVISAO,
         )
 
     def _notificar_ue(
@@ -216,6 +221,7 @@ class NotificacaoService:
         dados: dict[str, Any],
         modelo_titulo: str,
         complemento: str,
+        modelo_mensagem: str | None = None,
     ) -> list[Notificacao]:
         """Notifica os usuários UE da unidade sobre uma análise da DRE.
 
@@ -224,8 +230,10 @@ class NotificacaoService:
             dados: Dados do evento da análise.
             modelo_titulo: Título com os marcadores ``{nome}``, ``{rf}`` e
                 ``{codigo}``.
-            complemento: Texto com o link AQUI, que segue o título na
+            complemento: Texto com o link AQUI, que segue o texto da
                 mensagem.
+            modelo_mensagem: Texto da mensagem, com os mesmos marcadores do
+                título. Sem ele, a mensagem repete o título.
 
         Returns:
             As notificações criadas.
@@ -233,13 +241,134 @@ class NotificacaoService:
         destinatarios = self.usuario_repository.listar_ids_usuarios_ue(
             dados["unidade_educacional_id"]
         )
-        titulo = modelo_titulo.format(
+        valores = {
+            "nome": dados["usuario_nome"],
+            "rf": dados["usuario_rf"],
+            "codigo": dados["codigo"],
+        }
+        titulo = modelo_titulo.format(**valores)
+        mensagem = (modelo_mensagem or modelo_titulo).format(**valores)
+        return self._criar_para(
+            destinatarios,
+            evento_id,
+            dados,
+            titulo,
+            f"{mensagem} {complemento}",
+        )
+
+    def notificar_aprovacao_pela_gme_sme(
+        self, evento_id: UUID, dados: dict[str, Any]
+    ) -> list[Notificacao]:
+        """Avisa os usuários UE e DRE que a GME/SME aprovou a solicitação.
+
+        Args:
+            evento_id: Identificador do evento que originou a notificação.
+            dados: Dados do evento: ``solicitacao_uuid``, ``codigo``,
+                ``unidade_educacional_id``, ``diretoria_regional_id`` (os
+                dois podem ser nulos) e o usuário GME/SME (``usuario_id``,
+                ``usuario_nome`` e ``usuario_rf``) que aprovou.
+
+        Returns:
+            As notificações criadas.
+        """
+        return self._notificar_ue_e_dre(
+            evento_id, dados, MSG_SOLICITACAO_APROVADA_PELA_GME
+        )
+
+    def notificar_reprovacao_pela_gme_sme(
+        self, evento_id: UUID, dados: dict[str, Any]
+    ) -> list[Notificacao]:
+        """Avisa os usuários UE e DRE que a GME/SME reprovou a solicitação.
+
+        Args:
+            evento_id: Identificador do evento que originou a notificação.
+            dados: Dados do evento: ``solicitacao_uuid``, ``codigo``,
+                ``unidade_educacional_id``, ``diretoria_regional_id`` (os
+                dois podem ser nulos) e o usuário GME/SME (``usuario_id``,
+                ``usuario_nome`` e ``usuario_rf``) que reprovou.
+
+        Returns:
+            As notificações criadas.
+        """
+        return self._notificar_ue_e_dre(
+            evento_id, dados, MSG_SOLICITACAO_REPROVADA_PELA_GME
+        )
+
+    def _notificar_ue_e_dre(
+        self, evento_id: UUID, dados: dict[str, Any], modelo: str
+    ) -> list[Notificacao]:
+        """Notifica os usuários UE e DRE sobre uma análise da GME/SME.
+
+        Todo usuário ativo da unidade e da diretoria regional da solicitação
+        recebe a notificação, mesmo sem e-mail cadastrado. Quando a
+        solicitação não tem unidade (ou diretoria), só o outro lado é
+        notificado.
+
+        Args:
+            evento_id: Identificador do evento que originou a notificação.
+            dados: Dados do evento da análise.
+            modelo: Texto com os marcadores ``{nome}``, ``{rf}`` e
+                ``{codigo}``, usado no título e na mensagem.
+
+        Returns:
+            As notificações criadas.
+        """
+        destinatarios: list[int] = []
+        if dados["unidade_educacional_id"] is not None:
+            destinatarios += self.usuario_repository.listar_ids_usuarios_ue(
+                dados["unidade_educacional_id"]
+            )
+        if dados["diretoria_regional_id"] is not None:
+            destinatarios += self.usuario_repository.listar_ids_usuarios_dre(
+                dados["diretoria_regional_id"]
+            )
+        mensagem = modelo.format(
             nome=dados["usuario_nome"],
             rf=dados["usuario_rf"],
             codigo=dados["codigo"],
         )
         return self._criar_para(
-            destinatarios, evento_id, dados, titulo, f"{titulo} {complemento}"
+            destinatarios,
+            evento_id,
+            dados,
+            mensagem,
+            f"{mensagem} {MSG_ACESSAR_SOLICITACAO_PARA_ANALISE}",
+        )
+
+    def notificar_revisao_pela_gme_sme(
+        self, evento_id: UUID, dados: dict[str, Any]
+    ) -> list[Notificacao]:
+        """Avisa os usuários da DRE que a GME/SME pediu a revisão.
+
+        Todo usuário DRE ativo da diretoria regional da solicitação recebe a
+        notificação, mesmo sem e-mail cadastrado.
+
+        Args:
+            evento_id: Identificador do evento que originou a notificação.
+            dados: Dados do evento: ``solicitacao_uuid``, ``codigo``,
+                ``diretoria_regional_id`` e o usuário GME/SME
+                (``usuario_id``, ``usuario_nome`` e ``usuario_rf``) que
+                pediu a revisão.
+
+        Returns:
+            As notificações criadas.
+        """
+        campos = {
+            "nome": dados["usuario_nome"],
+            "rf": dados["usuario_rf"],
+            "codigo": dados["codigo"],
+        }
+        mensagem = MSG_DETALHE_SOLICITACAO_REVISAO_SOLICITADA_PELA_GME.format(
+            **campos
+        )
+        return self._criar_para(
+            self.usuario_repository.listar_ids_usuarios_dre(
+                dados["diretoria_regional_id"]
+            ),
+            evento_id,
+            dados,
+            MSG_SOLICITACAO_REVISAO_SOLICITADA_PELA_GME.format(**campos),
+            f"{mensagem} {MSG_ACESSAR_SOLICITACAO_PARA_ANALISE}",
         )
 
     def notificar_envio_para_gme_sme(

@@ -25,10 +25,15 @@ from apps.solicitacao_manutencao.repositories.solicitacao_repository import (
     ArquivoServicoManutencaoBaseRepository,
     ServicoManutencaoBaseRepository,
 )
+from apps.solicitacao_manutencao.services.notificacao_service import (
+    NotificacaoSolicitacaoService,
+)
 from apps.solicitacao_manutencao.services.solicitacao_service import (
     SolicitacaoManutencaoBaseService,
     aprovar_pela_gme_sme,
     registrar_envio,
+    reprovar_pela_gme_sme,
+    solicitar_revisao_pela_gme_sme,
     validar_situacao_editavel,
 )
 from apps.usuarios.models import Usuario
@@ -48,6 +53,7 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
         ) = None,
         anexo_service: AnexoService | None = None,
         sme_repository: SolicitacaoManutencaoSmeRepository | None = None,
+        notificacao_service: NotificacaoSolicitacaoService | None = None,
     ) -> None:
         """Inicializa o serviço com suas dependências.
 
@@ -59,6 +65,7 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
             anexo_service: Serviço de anexos para validação e preparação
                 de arquivos.
             sme_repository: Repositório de análises da GME/SME.
+            notificacao_service: Serviço de notificações por e-mail.
         """
         super().__init__(
             repository=repository or SolicitacaoManutencaoDreRepository(),
@@ -68,6 +75,9 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
         )
         self.sme_repository = (
             sme_repository or SolicitacaoManutencaoSmeRepository()
+        )
+        self.notificacao_service = (
+            notificacao_service or NotificacaoSolicitacaoService()
         )
 
     def deletar(self, solicitacao: dict[str, Any], usuario: Usuario) -> None:
@@ -106,7 +116,7 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
         A solicitação é vinculada à diretoria regional informada, que deve
         ser a mesma do usuário. Quando a unidade educacional é informada, o
         solicitante registrado é a UE; caso contrário, a própria DRE. Quando
-        enviada para a GME/SME, registra o envio no histórico de análises.
+        enviada ou não para a GME/SME, a situação é registrada no histórico.
 
         Args:
             dados: Dados validados da solicitação e de seus serviços,
@@ -124,10 +134,7 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
         dados = self._definir_solicitante(
             self._definir_situacao(dados, enviar), usuario
         )
-        solicitacao = self._criar_solicitacao_com_servicos(dados, usuario)
-        if enviar:
-            self._registrar_envio_gme_sme(solicitacao, usuario)
-        return solicitacao
+        return self._criar_solicitacao_com_servicos(dados, usuario)
 
     @transaction.atomic
     def atualizar(
@@ -139,8 +146,8 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
     ) -> dict[str, Any]:
         """Atualiza uma solicitação criada por um usuário da mesma DRE.
 
-        Sincroniza os serviços e anexos por UUID. Quando enviada para a
-        GME/SME, registra o envio no histórico de análises.
+        Sincroniza os serviços e anexos por UUID. Alterações de situação
+        são registradas no histórico pelo repositório.
 
         Args:
             solicitacao: Solicitação a ser atualizada.
@@ -179,17 +186,20 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
         solicitacao_atualizada["servicos"] = self._sincronizar_servicos(
             solicitacao["id"], servicos, usuario
         )
-        if enviar:
-            self._registrar_envio_gme_sme(solicitacao_atualizada, usuario)
         return solicitacao_atualizada
 
+    @transaction.atomic
     def aprovar_pela_sme(
         self,
         solicitacao: dict[str, Any],
         dados: dict[str, Any],
         usuario: Usuario,
     ) -> dict[str, Any]:
-        """Aprova pela GME/SME uma solicitação da DRE e a envia à vistoria.
+        """Aprova pela GME/SME uma solicitação e a envia à vistoria.
+
+        Atende solicitações de origem UE e DRE. Após a confirmação da
+        transação, notifica por e-mail os usuários UE da unidade da
+        solicitação e os usuários DRE da diretoria regional.
 
         Args:
             solicitacao: Solicitação a ser aprovada.
@@ -200,9 +210,77 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
             Dicionário com os dados da análise registrada (`analise`) e a
             mensagem de confirmação da aprovação (`mensagem`).
         """
-        return aprovar_pela_gme_sme(
+        resultado = aprovar_pela_gme_sme(
             solicitacao, dados, usuario, self.sme_repository
         )
+        transaction.on_commit(
+            lambda: self.notificacao_service.notificar_aprovacao_gme_sme(
+                solicitacao["id"], resultado["analise"], usuario
+            )
+        )
+        return resultado
+
+    @transaction.atomic
+    def reprovar_pela_sme(
+        self,
+        solicitacao: dict[str, Any],
+        dados: dict[str, Any],
+        usuario: Usuario,
+    ) -> dict[str, Any]:
+        """Reprova pela GME/SME uma solicitação.
+
+        Atende solicitações de origem UE e DRE. Após a confirmação da
+        transação, notifica por e-mail os usuários UE da unidade da
+        solicitação e os usuários DRE da diretoria regional.
+
+        Args:
+            solicitacao: Solicitação a ser reprovada.
+            dados: Dados validados da análise.
+            usuario: Usuário GME/SME responsável pela reprovação.
+
+        Returns:
+            Dicionário com os dados da análise registrada (`analise`) e a
+            mensagem de confirmação da reprovação (`mensagem`).
+        """
+        resultado = reprovar_pela_gme_sme(
+            solicitacao, dados, usuario, self.sme_repository
+        )
+        transaction.on_commit(
+            lambda: self.notificacao_service.notificar_reprovacao_gme_sme(
+                solicitacao["id"], resultado["analise"], usuario
+            )
+        )
+        return resultado
+
+    @transaction.atomic
+    def solicitar_revisao_pela_sme(
+        self,
+        solicitacao: dict[str, Any],
+        dados: dict[str, Any],
+        usuario: Usuario,
+    ) -> dict[str, Any]:
+        """Solicita revisão de uma solicitação pela GME/SME.
+
+        Após a confirmação da transação, notifica por e-mail os usuários DRE
+        da diretoria regional da solicitação.
+
+        Args:
+            solicitacao: Solicitação a ser revisada.
+            dados: Dados validados da análise.
+            usuario: Usuário GME/SME responsável.
+
+        Returns:
+            Dados da análise registrada e mensagem de confirmação.
+        """
+        resultado = solicitar_revisao_pela_gme_sme(
+            solicitacao, dados, usuario, self.sme_repository
+        )
+        transaction.on_commit(
+            lambda: self.notificacao_service.notificar_revisao_gme_sme(
+                solicitacao["id"], resultado["analise"], usuario
+            )
+        )
+        return resultado
 
     @staticmethod
     def _definir_situacao(
@@ -222,24 +300,6 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
                 dados, SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
             )
         return {**dados, "situacao": SituacaoSolicitacao.NAO_ENVIADO_GME_SME}
-
-    def _registrar_envio_gme_sme(
-        self, solicitacao: dict[str, Any], usuario: Usuario
-    ) -> dict[str, Any]:
-        """Registra no histórico de análises o envio para a GME/SME.
-
-        Args:
-            solicitacao: Solicitação enviada.
-            usuario: Usuário DRE responsável pelo envio.
-
-        Returns:
-            Dados da análise registrada.
-        """
-        return self.repository.criar_historico_analise(
-            solicitacao,
-            {"decisao": SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME},
-            usuario,
-        )
 
     @staticmethod
     def _definir_solicitante(
@@ -263,15 +323,23 @@ class SolicitacaoManutencaoDreService(SolicitacaoManutencaoBaseService):
             ValidationError: Se a unidade educacional não pertencer à DRE do
                 usuário ou se a diretoria regional não for a do usuário.
         """
+        diretoria_regional = usuario.diretoria_regional
+        diretoria_regional_id = (
+            diretoria_regional.id if diretoria_regional is not None else None
+        )
+
         unidade = dados.get("unidade_educacional")
         if unidade:
-            if unidade.diretoria_regional_id != usuario.diretoria_regional_id:
+            if unidade.diretoria_regional_id != diretoria_regional_id:
                 raise ValidationError(
                     {"unidade_educacional": MSG_UNIDADE_FORA_DA_DRE_DO_USUARIO}
                 )
             return {**dados, "solicitante": PerfisSolicitacao.UE}
 
-        if dados["diretoria_regional"].id != usuario.diretoria_regional_id:
+        if (
+            diretoria_regional_id is None
+            or dados["diretoria_regional"].id != diretoria_regional_id
+        ):
             raise ValidationError(
                 {"diretoria_regional": MSG_DRE_DIFERENTE_DO_USUARIO}
             )

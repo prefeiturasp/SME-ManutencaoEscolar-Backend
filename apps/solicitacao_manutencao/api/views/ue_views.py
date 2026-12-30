@@ -19,8 +19,8 @@ from apps.solicitacao_manutencao.api.views.solicitacao_views import (
 from apps.solicitacao_manutencao.schemas import (
     SOLICITACAO_MANUTENCAO_UE_SCHEMA,
 )
-from apps.solicitacao_manutencao.serializers import (
-    SolicitacaoManutencaoCriarEditarSerializer,
+from apps.solicitacao_manutencao.serializers.ue_serializer import (
+    SolicitacaoManutencaoUeCriarEditarSerializer,
 )
 from apps.solicitacao_manutencao.services.ue_services import (
     SolicitacaoManutencaoUeService,
@@ -34,7 +34,7 @@ class SolicitacaoManutencaoUeViewSet(SolicitacaoManutencaoBaseViewSet):
 
     permission_classes = [PermissaoSolicitacoes, PermissaoPerfilUE]
     http_method_names = ["post", "put", "delete", "options"]
-    serializer_class_padrao = SolicitacaoManutencaoCriarEditarSerializer
+    serializer_class_padrao = SolicitacaoManutencaoUeCriarEditarSerializer
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)

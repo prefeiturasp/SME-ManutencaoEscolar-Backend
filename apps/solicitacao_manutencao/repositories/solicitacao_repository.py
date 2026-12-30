@@ -6,17 +6,16 @@ from typing import Any, cast
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import F, QuerySet
+from django.db.models import F, OuterRef, QuerySet, Subquery
 from django.db.models.functions import Coalesce
 
 from apps.solicitacao_manutencao.models import (
     FotoLocalReparo,
-    HistoricoAnaliseSolicitacao,
     HistoricoSituacaoSolicitacao,
     ServicoManutencao,
     SolicitacaoManutencao,
 )
-from apps.usuarios.models import Usuario
+from apps.usuarios.models import HistoricoAcessoUsuario, Usuario
 
 
 class SolicitacaoManutencaoBaseRepository:
@@ -79,7 +78,15 @@ class SolicitacaoManutencaoBaseRepository:
                 *self.campos_detalhes,
                 criado_por_nome=F("criado_por__nome"),
                 criado_por_username=F("criado_por__username"),
-                criado_por_perfil=F("criado_por__cargo__perfil"),
+                criado_por_perfil=Subquery(
+                    HistoricoAcessoUsuario.objects.filter(
+                        usuario_id=OuterRef("criado_por_id"),
+                        data_fim__isnull=True,
+                        deletado_em__isnull=True,
+                    )
+                    .order_by("-data_inicio", "-id")
+                    .values("perfil")[:1]
+                ),
                 atualizado_por_nome=F("atualizado_por__nome"),
                 atualizado_por_username=F("atualizado_por__username"),
             )
@@ -94,11 +101,11 @@ class SolicitacaoManutencaoBaseRepository:
 
         Returns:
             Dicionário com nome e username do usuário responsável pela
-            análise e as observações. Os valores são ``None`` quando não
-            houver análise registrada.
+            análise e as observações da análise. Os valores são ``None``
+            quando não houver análise registrada.
         """
         analise = (
-            HistoricoAnaliseSolicitacao.objects.filter(
+            HistoricoSituacaoSolicitacao.objects.filter(
                 solicitacao_manutencao_id=solicitacao_id
             )
             .order_by("-criado_em", "-id")
@@ -109,57 +116,12 @@ class SolicitacaoManutencaoBaseRepository:
             return {
                 "nome_usuario": None,
                 "username": None,
-                "observacoes": None,
+                "observacoes_ultima_analise": None,
             }
         return {
             "nome_usuario": analise["usuario__nome"],
             "username": analise["usuario__username"],
-            "observacoes": analise["observacoes"],
-        }
-
-    def criar_historico_analise(
-        self,
-        solicitacao: dict[str, Any],
-        dados_analise: dict[str, Any],
-        usuario: Usuario,
-    ) -> dict[str, Any]:
-        """Cria o histórico de análise da solicitação.
-
-        Args:
-            solicitacao: Dados da solicitação.
-            dados_analise: Dados da análise.
-            usuario: Usuário responsável pela criação do histórico.
-
-        Returns:
-            Dados do histórico de análise criado.
-        """
-        historico = HistoricoAnaliseSolicitacao.objects.create(
-            solicitacao_manutencao_id=solicitacao["id"],
-            **dados_analise,
-            usuario=usuario,
-            criado_por=usuario,
-        )
-        return self._serializar_analise(historico)
-
-    def _serializar_analise(
-        self, analise: HistoricoAnaliseSolicitacao
-    ) -> dict[str, Any]:
-        """Serializa uma análise de solicitação.
-
-        Args:
-            analise: Instância da análise.
-
-        Returns:
-            Dicionário com os dados da análise.
-        """
-        return {
-            "id": analise.id,
-            "uuid": str(analise.uuid),
-            "usuario": analise.usuario_id,
-            "decisao": analise.decisao,
-            "observacoes": analise.observacoes,
-            "data_alteracao": analise.data_alteracao,
-            "criado_em": analise.criado_em,
+            "observacoes_ultima_analise": analise["observacoes"],
         }
 
     def registrar_situacao(
@@ -168,7 +130,7 @@ class SolicitacaoManutencaoBaseRepository:
         situacao: str,
         usuario: Usuario | None,
         observacoes: str = "",
-    ) -> None:
+    ) -> dict[str, Any]:
         """Registra no histórico a situação assumida pela solicitação.
 
         A fase gravada é a que a solicitação tem no momento do registro.
@@ -182,7 +144,7 @@ class SolicitacaoManutencaoBaseRepository:
         fase = self.model.objects.values_list("fase", flat=True).get(
             pk=solicitacao_id
         )
-        HistoricoSituacaoSolicitacao.objects.create(
+        historico = HistoricoSituacaoSolicitacao.objects.create(
             solicitacao_manutencao_id=solicitacao_id,
             situacao=situacao,
             fase=fase,
@@ -190,6 +152,14 @@ class SolicitacaoManutencaoBaseRepository:
             criado_por=usuario,
             observacoes=observacoes,
         )
+        return {
+            "uuid": str(historico.uuid),
+            "usuario": historico.usuario_id,
+            "situacao": historico.situacao,
+            "observacoes": historico.observacoes,
+            "data_alteracao": historico.criado_em,
+            "criado_em": historico.criado_em,
+        }
 
     def listar_historico_situacoes(
         self, solicitacao_id: int
@@ -231,8 +201,9 @@ class SolicitacaoManutencaoBaseRepository:
             solicitacao_id: Identificador da solicitação.
 
         Returns:
-            Dicionário com dados da solicitação, da unidade, da DRE e do
-            usuário UE que a registrou, ou ``None`` se a solicitação não
+            Dicionário com dados da solicitação, da unidade, da DRE (da
+            unidade ou, na falta dela, da própria solicitação) e do
+            usuário que a registrou, ou ``None`` se a solicitação não
             existir.
         """
         dados = (
@@ -244,7 +215,9 @@ class SolicitacaoManutencaoBaseRepository:
                 "criado_em",
                 "unidade_educacional_id",
                 "unidade_educacional__nome",
+                "unidade_educacional__diretoria_regional_id",
                 "unidade_educacional__diretoria_regional__nome",
+                "diretoria_regional_id",
                 "criado_por__nome",
                 "criado_por__username",
             )
@@ -258,6 +231,10 @@ class SolicitacaoManutencaoBaseRepository:
             "tipo_atendimento": dados["tipo_atendimento"],
             "criado_em": dados["criado_em"],
             "unidade_educacional_id": dados["unidade_educacional_id"],
+            "diretoria_regional_id": (
+                dados["unidade_educacional__diretoria_regional_id"]
+                or dados["diretoria_regional_id"]
+            ),
             "unidade": dados["unidade_educacional__nome"],
             "dre": dados["unidade_educacional__diretoria_regional__nome"],
             "nome_solicitante": dados["criado_por__nome"],
@@ -370,11 +347,15 @@ class SolicitacaoManutencaoBaseRepository:
         Returns:
             Dados atualizados da solicitação.
         """
+        observacoes = dados.pop("devolutiva", "")
         self._atualizar_campos(solicitacao, dados, usuario)
         dados_atualizados = self.model.objects.get(pk=solicitacao["id"])
         if dados_atualizados.situacao != solicitacao.get("situacao"):
             self.registrar_situacao(
-                solicitacao["id"], dados_atualizados.situacao, usuario
+                solicitacao["id"],
+                dados_atualizados.situacao,
+                usuario,
+                observacoes,
             )
         return self._serializar(dados_atualizados)
 
@@ -397,7 +378,7 @@ class SolicitacaoManutencaoBaseRepository:
 
             servico.soft_delete(usuario=usuario)
 
-        for historico in solicitacao.analises_solicitacao.all():
+        for historico in solicitacao.historico_situacoes.all():
             historico.soft_delete(usuario=usuario)
 
         solicitacao.soft_delete(usuario=usuario)

@@ -4,7 +4,6 @@ from typing import Any, cast
 
 from django.db.models import QuerySet
 
-from apps.escola.models import HistoricoResponsavel
 from apps.solicitacao_manutencao.constants import SituacaoSolicitacao
 from apps.solicitacao_manutencao.models import (
     SolicitacaoManutencao,
@@ -34,19 +33,18 @@ class SolicitacaoManutencaoUeRepository(SolicitacaoManutencaoBaseRepository):
         Returns:
             Queryset de dicionários com dados resumidos.
         """
-        if usuario is None:
+        unidade_educacional = (
+            usuario.unidade_educacional
+            if usuario is not None and usuario.username
+            else None
+        )
+
+        if unidade_educacional is None:
             queryset = self.model.objects.none()
-        elif usuario.username:
-            # Pegar a unidade do usuário da tabela de usuários.
-            unidades_do_usuario = HistoricoResponsavel.objects.filter(
-                ativo=True,
-                responsavel__registro_funcional=usuario.username,
-            ).values("unidade_educacional_id")
-            queryset = self.model.objects.filter(
-                unidade_educacional_id__in=unidades_do_usuario
-            )
         else:
-            queryset = self.model.objects.none()
+            queryset = self.model.objects.filter(
+                unidade_educacional=unidade_educacional
+            )
 
         return cast(
             QuerySet[SolicitacaoManutencao, dict[str, Any]],
@@ -58,9 +56,9 @@ class SolicitacaoManutencaoUeRepository(SolicitacaoManutencaoBaseRepository):
     ) -> dict[str, Any] | None:
         """Busca os detalhes de uma solicitação visível à UE.
 
-        Quando a solicitação está em revisão pela UE, inclui os dados da
-        análise mais recente (``nome_usuario``, ``username`` e
-        ``observacoes``).
+        Quando a solicitação está em revisão pela UE ou reprovada pela DRE,
+        inclui os dados da análise mais recente (``nome_usuario``,
+        ``username`` e ``observacoes``).
 
         Args:
             usuario: Usuário responsável pela solicitação.
@@ -70,10 +68,13 @@ class SolicitacaoManutencaoUeRepository(SolicitacaoManutencaoBaseRepository):
             Dicionário com os detalhes ou ``None`` se não for encontrada.
         """
         solicitacao = super().get_detalhes_solicitacao(usuario, uuid)
+        situacoes_com_analise_visivel = {
+            SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
+            SituacaoSolicitacao.REPROVADA_DRE,
+        }
         if (
             solicitacao is not None
-            and solicitacao["situacao"]
-            == SituacaoSolicitacao.NECESSIDADE_REVISAO_UE
+            and solicitacao["situacao"] in situacoes_com_analise_visivel
         ):
             solicitacao.update(self.obter_ultima_analise(solicitacao["id"]))
         return solicitacao

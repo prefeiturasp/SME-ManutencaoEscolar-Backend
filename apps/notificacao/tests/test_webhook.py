@@ -11,8 +11,6 @@ from django.test import Client, override_settings
 from django.utils import timezone
 
 from apps.escola.models import (
-    HistoricoResponsavel,
-    ResponsavelUnidade,
     Unidadeeducacional,
 )
 from apps.notificacao import tasks
@@ -38,7 +36,8 @@ from apps.solicitacao_manutencao.models import SolicitacaoManutencao
 from apps.solicitacao_manutencao.services.ue_services import (
     SolicitacaoManutencaoUeService,
 )
-from apps.usuarios.models import CargoEOL, Usuario
+from apps.usuarios.constants import PerfilAcesso
+from apps.usuarios.models import HistoricoAcessoUsuario, Usuario
 
 SEGREDO = "segredo-de-teste"
 URL = "/api/v1/webhooks/notificacoes/"
@@ -64,6 +63,14 @@ def _dados_envio(diretoria_id: int, usuario_id: int) -> dict[str, Any]:
         "usuario_nome": "Maria Diretora",
         "usuario_rf": "1234567",
     }
+
+
+def _diretoria_regional_id(usuario: Usuario) -> int:
+    """Retorna a diretoria regional do histórico de acesso ativo."""
+    return usuario.historicos_acesso.get(
+        data_fim__isnull=True,
+        deletado_em__isnull=True,
+    ).diretoria_regional_id
 
 
 def _envelope_envio(diretoria_id: int, usuario_id: int) -> dict[str, Any]:
@@ -221,6 +228,18 @@ def test_task_nao_repete_quando_o_receptor_rejeita_com_4xx(
             EventoWebhook.SOLICITACAO_ENVIADA_PARA_GME,
             "solicitacao.enviada_para_gme_sme",
         ),
+        (
+            EventoWebhook.SOLICITACAO_REVISAO_SOLICITADA_PELA_GME,
+            "solicitacao.revisao_solicitada_pela_gme_sme",
+        ),
+        (
+            EventoWebhook.SOLICITACAO_APROVADA_PELA_GME,
+            "solicitacao.aprovada_pela_gme_sme",
+        ),
+        (
+            EventoWebhook.SOLICITACAO_REPROVADA_PELA_GME,
+            "solicitacao.reprovada_pela_gme_sme",
+        ),
     ],
 )
 def test_publicar_agenda_o_envio_do_evento(
@@ -250,6 +269,18 @@ def test_publicar_agenda_o_envio_do_evento(
             "notificar_devolucao_para_revisao",
         ),
         ("solicitacao.enviada_para_gme_sme", "notificar_envio_para_gme_sme"),
+        (
+            "solicitacao.revisao_solicitada_pela_gme_sme",
+            "notificar_revisao_pela_gme_sme",
+        ),
+        (
+            "solicitacao.aprovada_pela_gme_sme",
+            "notificar_aprovacao_pela_gme_sme",
+        ),
+        (
+            "solicitacao.reprovada_pela_gme_sme",
+            "notificar_reprovacao_pela_gme_sme",
+        ),
     ],
 )
 def test_processar_encaminha_o_evento_ao_servico_de_notificacoes(
@@ -287,7 +318,7 @@ def test_endpoint_cria_notificacao_para_os_usuarios_dre(
 ) -> None:
     """Valida a assinatura, processa o evento e responde 202."""
     envelope = _envelope_envio(
-        usuario_dre.diretoria_regional_id, usuario_ue.id
+        _diretoria_regional_id(usuario_dre), usuario_ue.id
     )
 
     resposta = _post(Client(), envelope)
@@ -305,7 +336,7 @@ def test_endpoint_nao_duplica_a_reentrega_do_evento(
 ) -> None:
     """Reentregas do mesmo evento não criam outra notificação."""
     envelope = _envelope_envio(
-        usuario_dre.diretoria_regional_id, usuario_ue.id
+        _diretoria_regional_id(usuario_dre), usuario_ue.id
     )
 
     assert _post(Client(), envelope).status_code == 202
@@ -329,7 +360,7 @@ def test_endpoint_rejeita_assinatura_invalida(
 ) -> None:
     """Responde 401 e não cria notificações sem assinatura válida."""
     envelope = _envelope_envio(
-        usuario_dre.diretoria_regional_id, usuario_dre.id
+        _diretoria_regional_id(usuario_dre), usuario_dre.id
     )
 
     resposta = _post(Client(), envelope, **ajuste)
@@ -369,7 +400,7 @@ def test_endpoint_rejeita_evento_invalido(envelope: dict[str, Any]) -> None:
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    ("acao", "decisao", "eventos", "trecho", "avisa_gme"),
+    ("acao", "situacao", "eventos", "trecho", "avisa_gme"),
     [
         (
             "aprovar_pela_dre",
@@ -394,8 +425,8 @@ def test_endpoint_rejeita_evento_invalido(envelope: dict[str, Any]) -> None:
             "solicitar_revisao",
             SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
             ["solicitacao.devolvida_para_revisao"],
-            "alterou a solicitação de manutenção n° 0000009 para "
-            '"Necessidade de revisão (UE)".',
+            "alterou a solicitação de manutenção n° 0000009 para a situação "
+            "Necessidade de revisão (UE).",
             False,
         ),
     ],
@@ -403,14 +434,12 @@ def test_endpoint_rejeita_evento_invalido(envelope: dict[str, Any]) -> None:
 def test_analise_da_dre_notifica_o_usuario_ue_pelo_webhook(
     monkeypatch: pytest.MonkeyPatch,
     unidade_educacional_emef: Unidadeeducacional,
-    cargo_perfil_diretor: CargoEOL,
-    cargo_perfil_sme: CargoEOL,
     usuario_ue: Usuario,
     usuario_dre: Usuario,
     django_capture_on_commit_callbacks: Callable[..., Any],
     webhook_http: list[dict[str, Any]],
     acao: str,
-    decisao: str,
+    situacao: str,
     eventos: list[str],
     trecho: str,
     avisa_gme: bool,
@@ -420,16 +449,10 @@ def test_analise_da_dre_notifica_o_usuario_ue_pelo_webhook(
         username="5550001",
         registro_funcional="5550001",
         nome="Carla GME",
-        cargo=cargo_perfil_sme,
     )
-    responsavel = ResponsavelUnidade.objects.create(
-        registro_funcional=usuario_ue.username, nome=usuario_ue.nome
-    )
-    HistoricoResponsavel.objects.create(
-        responsavel=responsavel,
-        unidade_educacional=unidade_educacional_emef,
-        cargo=cargo_perfil_diretor,
-        ativo=True,
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario_sme,
+        perfil=PerfilAcesso.SME,
     )
     solicitacao = SolicitacaoManutencao.objects.create(
         codigo="0000009",
@@ -464,7 +487,7 @@ def test_analise_da_dre_notifica_o_usuario_ue_pelo_webhook(
                 "codigo": solicitacao.codigo,
                 "situacao": solicitacao.situacao,
             },
-            {"decisao": decisao, "observacoes": "Ok."},
+            {"situacao": situacao, "observacoes": "Ok."},
             usuario_dre,
         )
 

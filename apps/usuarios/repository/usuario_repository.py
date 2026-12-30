@@ -6,7 +6,6 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 from sme_sidecar_sdk import get_logger
 
-from apps.escola.models import HistoricoResponsavel
 from apps.escola.repository.diretoria_regional_repository import (
     DiretoriaRegionalRepository,
 )
@@ -14,7 +13,7 @@ from apps.usuarios.constants import REGEX_EMAIL_VAZIO, PerfilAcesso
 from apps.usuarios.exceptions import (
     UsuarioNaoEncontradoError,
 )
-from apps.usuarios.models import Usuario
+from apps.usuarios.models import HistoricoAcessoUsuario, Usuario
 
 logger = get_logger(__name__)
 
@@ -178,21 +177,16 @@ class UsuarioRepository:
             - ``registro_funcional``: Registro funcional.
             - ``cpf``: CPF do usuário.
             - ``username``: Nome de usuário.
-            - ``perfil_acesso``: Informações do cargo e perfil de acesso.
+            - ``perfil_acesso``: Informações do perfil de acesso.
             - ``funcionalidades``: Funcionalidades liberadas ao perfil.
         """
+        perfil_codigo = usuario.perfil
         perfil = {}
-        if usuario.cargo:
-            cargo = usuario.cargo.nome
+        if perfil_codigo is not None:
             perfil = {
-                "cargo": cargo,
                 "perfil": {
-                    "codigo": usuario.perfil,
-                    "descricao": (
-                        PerfilAcesso(usuario.perfil).label
-                        if usuario.perfil is not None
-                        else None
-                    ),
+                    "codigo": perfil_codigo,
+                    "descricao": PerfilAcesso(perfil_codigo).label,
                 },
             }
         return {
@@ -230,8 +224,8 @@ class UsuarioRepository:
             logger.exception("Erro ao atualizar a senha do usuário.")
             raise
 
-    @staticmethod
-    def obter_diretoria_regional(username: str) -> dict[str, Any] | None:
+    @classmethod
+    def obter_diretoria_regional(cls, username: str) -> dict[str, Any] | None:
         """Retorna os dados da diretoria regional vinculada ao usuário.
 
         Args:
@@ -240,16 +234,13 @@ class UsuarioRepository:
         Returns:
             Dados da diretoria regional ou ``None`` quando não possui vínculo.
         """
-        usuario = (
-            Usuario.objects.filter(username=username)
-            .select_related("diretoria_regional__dados")
-            .first()
-        )
-        if usuario is None:
+        acesso = cls.obter_acesso_ativo(username)
+
+        if acesso is None or acesso.diretoria_regional is None:
             return None
 
         return DiretoriaRegionalRepository.serializar(
-            usuario.diretoria_regional
+            acesso.diretoria_regional
         )
 
     @staticmethod
@@ -268,8 +259,10 @@ class UsuarioRepository:
         gestores = (
             Usuario.objects.filter(
                 is_active=True,
-                cargo__perfil=PerfilAcesso.DRE,
-                diretoria_regional_id=diretoria_regional_id,
+                historicos_acesso__perfil=PerfilAcesso.DRE,
+                historicos_acesso__diretoria_regional_id=diretoria_regional_id,
+                historicos_acesso__data_fim__isnull=True,
+                historicos_acesso__deletado_em__isnull=True,
             )
             .exclude(email__regex=REGEX_EMAIL_VAZIO)
             .values("nome", "email", "registro_funcional")
@@ -291,8 +284,10 @@ class UsuarioRepository:
         return list(
             Usuario.objects.filter(
                 is_active=True,
-                cargo__perfil=PerfilAcesso.DRE,
-                diretoria_regional_id=diretoria_regional_id,
+                historicos_acesso__perfil=PerfilAcesso.DRE,
+                historicos_acesso__diretoria_regional_id=diretoria_regional_id,
+                historicos_acesso__data_fim__isnull=True,
+                historicos_acesso__deletado_em__isnull=True,
             ).values_list("id", flat=True)
         )
 
@@ -307,8 +302,13 @@ class UsuarioRepository:
         """
         return list(
             Usuario.objects.filter(
-                is_active=True, cargo__perfil=PerfilAcesso.SME
-            ).values_list("id", flat=True)
+                is_active=True,
+                historicos_acesso__perfil=PerfilAcesso.SME,
+                historicos_acesso__data_fim__isnull=True,
+                historicos_acesso__deletado_em__isnull=True,
+            )
+            .distinct()
+            .values_list("id", flat=True)
         )
 
     @staticmethod
@@ -322,11 +322,14 @@ class UsuarioRepository:
         usuarios = (
             Usuario.objects.filter(
                 is_active=True,
-                cargo__perfil=PerfilAcesso.SME,
+                historicos_acesso__perfil=PerfilAcesso.SME,
+                historicos_acesso__data_fim__isnull=True,
+                historicos_acesso__deletado_em__isnull=True,
             )
             .exclude(email__regex=REGEX_EMAIL_VAZIO)
             .order_by("nome")
             .values("nome", "email", "registro_funcional")
+            .distinct()
         )
         return cast(list[dict[str, Any]], list(usuarios))
 
@@ -334,9 +337,9 @@ class UsuarioRepository:
     def listar_ids_usuarios_ue(unidade_educacional_id: int) -> list[int]:
         """Lista os IDs dos usuários UE ativos de uma unidade educacional.
 
-        Diferente de ``listar_usuarios_ue``, não exige e-mail cadastrado. O
-        vínculo com a unidade é obtido pelos históricos ativos dos
-        responsáveis, cujo registro funcional corresponde ao ``username``.
+        Diferente de ``listar_usuarios_ue``, não exige e-mail cadastrado.O
+        vínculo com a unidade é obtido pelo histórico de acesso ativo do
+        usuário, cujo registro funcional corresponde ao ``username``.
 
         Args:
             unidade_educacional_id: ID da unidade educacional.
@@ -344,16 +347,18 @@ class UsuarioRepository:
         Returns:
             IDs dos usuários com perfil UE vinculados à unidade.
         """
-        registros_funcionais = HistoricoResponsavel.objects.filter(
-            unidade_educacional_id=unidade_educacional_id,
-            ativo=True,
-        ).values("responsavel__registro_funcional")
         return list(
             Usuario.objects.filter(
                 is_active=True,
-                cargo__perfil=PerfilAcesso.UE,
-                username__in=registros_funcionais,
-            ).values_list("id", flat=True)
+                historicos_acesso__perfil=PerfilAcesso.UE,
+                historicos_acesso__unidade_educacional_id=(
+                    unidade_educacional_id
+                ),
+                historicos_acesso__data_fim__isnull=True,
+                historicos_acesso__deletado_em__isnull=True,
+            )
+            .distinct()
+            .values_list("id", flat=True)
         )
 
     @staticmethod
@@ -362,8 +367,7 @@ class UsuarioRepository:
     ) -> list[dict[str, Any]]:
         """Lista os usuários UE ativos com e-mail de uma unidade educacional.
 
-        O vínculo com a unidade é obtido pelos históricos ativos dos
-        responsáveis, cujo registro funcional corresponde ao ``username``
+        O vínculo com a unidade é obtido pelo histórico de acesso ativo
         do usuário.
 
         Args:
@@ -373,18 +377,35 @@ class UsuarioRepository:
             Lista com ``nome``, ``email`` e ``username`` dos usuários com
             perfil UE vinculados à unidade educacional.
         """
-        registros_funcionais = HistoricoResponsavel.objects.filter(
-            unidade_educacional_id=unidade_educacional_id,
-            ativo=True,
-        ).values("responsavel__registro_funcional")
         usuarios = (
             Usuario.objects.filter(
                 is_active=True,
-                cargo__perfil=PerfilAcesso.UE,
-                username__in=registros_funcionais,
+                historicos_acesso__perfil=PerfilAcesso.UE,
+                historicos_acesso__unidade_educacional_id=(
+                    unidade_educacional_id
+                ),
+                historicos_acesso__data_fim__isnull=True,
+                historicos_acesso__deletado_em__isnull=True,
             )
             .exclude(email__regex=REGEX_EMAIL_VAZIO)
             .order_by("nome")
             .values("nome", "email", "username")
+            .distinct()
         )
         return cast(list[dict[str, Any]], list(usuarios))
+
+    @staticmethod
+    def obter_acesso_ativo(username: str) -> HistoricoAcessoUsuario | None:
+        """Retorna o histórico de acesso ativo do usuário."""
+        return (
+            HistoricoAcessoUsuario.objects.filter(
+                usuario__username=username,
+                data_fim__isnull=True,
+                deletado_em__isnull=True,
+            )
+            .select_related(
+                "unidade_educacional__diretoria_regional",
+                "diretoria_regional__dados",
+            )
+            .first()
+        )

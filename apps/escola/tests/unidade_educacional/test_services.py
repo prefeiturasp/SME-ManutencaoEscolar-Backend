@@ -41,7 +41,7 @@ class TestUnidadeEducacionalService:
         self,
         unidade_educacional_emef,
         usuario_sincronizacao,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
     ):
         """Deve delegar a atualização ao repository."""
         repository = UnidadeEducacionalRepository()
@@ -54,7 +54,7 @@ class TestUnidadeEducacionalService:
                 {
                     "registro_funcional": "1234567",
                     "nome": "João",
-                    "cargo": cargo_perfil_diretor.codigo,
+                    "cargo": cargo_diretor_eol.codigo,
                     "email": "joao@email.com",
                     "telefone": "",
                     "celular": "",
@@ -77,7 +77,7 @@ class TestUnidadeEducacionalService:
         self,
         unidade_educacional_emef,
         responsavel_unidade,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
         usuario_ativo,
     ):
         """Deve rejeitar RF duplicado no mesmo payload."""
@@ -94,7 +94,7 @@ class TestUnidadeEducacionalService:
                         responsavel_unidade.registro_funcional
                     ),
                     "nome": responsavel_unidade.nome,
-                    "cargo": cargo_perfil_diretor.codigo,
+                    "cargo": cargo_diretor_eol.codigo,
                     "email": responsavel_unidade.email,
                     "telefone": responsavel_unidade.telefone,
                     "celular": responsavel_unidade.email,
@@ -104,7 +104,7 @@ class TestUnidadeEducacionalService:
                         responsavel_unidade.registro_funcional
                     ),
                     "nome": "Maria",
-                    "cargo": cargo_perfil_diretor.codigo,
+                    "cargo": cargo_diretor_eol.codigo,
                     "email": "maria@email.com",
                     "telefone": "",
                     "celular": "",
@@ -124,7 +124,7 @@ class TestUnidadeEducacionalService:
         unidade_educacional_emef,
         historico_responsavel,
         usuario_sincronizacao,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
     ):
         """Deve permitir manter o RF do próprio responsável."""
         repository = UnidadeEducacionalRepository()
@@ -142,7 +142,7 @@ class TestUnidadeEducacionalService:
                         responsavel_unidade.registro_funcional
                     ),
                     "nome": "Nome atualizado",
-                    "cargo": cargo_perfil_diretor.codigo,
+                    "cargo": cargo_diretor_eol.codigo,
                     "email": "novo@email.com",
                     "telefone": "",
                     "celular": "",

@@ -1,7 +1,7 @@
 """Testes das notificações por e-mail das solicitações."""
 
 from collections.abc import Callable, Iterator
-from typing import Any
+from typing import Any, NamedTuple
 from unittest.mock import MagicMock, Mock
 from uuid import uuid4
 
@@ -13,8 +13,6 @@ from django.utils import timezone
 
 from apps.escola.models import (
     DiretoriaRegional,
-    HistoricoResponsavel,
-    ResponsavelUnidade,
     Unidadeeducacional,
 )
 from apps.notificacao.constants import (
@@ -25,9 +23,15 @@ from apps.notificacao.models import Notificacao
 from apps.notificacao.services.webhook_service import (
     WebhookNotificacaoService,
 )
-from apps.solicitacao_manutencao.constants import SituacaoSolicitacao
+from apps.solicitacao_manutencao.constants import (
+    PerfisSolicitacao,
+    SituacaoSolicitacao,
+)
 from apps.solicitacao_manutencao.models import SolicitacaoManutencao
 from apps.solicitacao_manutencao.services import notificacao_service
+from apps.solicitacao_manutencao.services.dre_services import (
+    SolicitacaoManutencaoDreService,
+)
 from apps.solicitacao_manutencao.services.notificacao_service import (
     NotificacaoSolicitacaoService,
 )
@@ -35,62 +39,12 @@ from apps.solicitacao_manutencao.services.ue_services import (
     SolicitacaoManutencaoUeService,
 )
 from apps.usuarios.constants import PerfilAcesso
-from apps.usuarios.models import CargoEOL, Usuario
+from apps.usuarios.models import CargoEOL, HistoricoAcessoUsuario, Usuario
 from config.celery import app as celery_app
 
 pytestmark = pytest.mark.django_db
 
 TEMPLATE = "solicitacao_manutencao/solicitacao_enviada_dre.html"
-
-
-@pytest.fixture
-def gestor_dre(
-    diretoria_regional_centro: DiretoriaRegional,
-) -> Usuario:
-    """Cria um gestor de DRE com e-mail na DRE da unidade de teste."""
-    cargo = CargoEOL.objects.create(
-        codigo="7001", nome="Gestor DRE", perfil=PerfilAcesso.DRE
-    )
-    return Usuario.objects.create(
-        username="1234567",
-        registro_funcional="1234567",
-        nome="Ana Gestora",
-        email="ana.gestora@dre.com",
-        cargo=cargo,
-        diretoria_regional=diretoria_regional_centro,
-    )
-
-
-@pytest.fixture
-def solicitacao(
-    unidade_educacional_emef: Unidadeeducacional, usuario_ue: Usuario
-) -> Callable[..., dict[str, Any]]:
-    """Fábrica de solicitações enviadas, no formato retornado pelo serviço."""
-
-    def _criar(tipo: str = "comum") -> dict[str, Any]:
-        instancia = SolicitacaoManutencao.objects.create(
-            codigo="0000007",
-            tipo_atendimento=tipo,
-            unidade_educacional=unidade_educacional_emef,
-            situacao="aguardando_analise_dre",
-            data_envio=timezone.now(),
-            criado_por=usuario_ue,
-        )
-        return {
-            "uuid": instancia.uuid,
-            "codigo": instancia.codigo,
-            "tipo_atendimento": instancia.tipo_atendimento,
-            "unidade_educacional": unidade_educacional_emef,
-            "data_envio": instancia.data_envio,
-        }
-
-    return _criar
-
-
-@pytest.fixture
-def email_service() -> MagicMock:
-    """Dublê do serviço de envio de e-mails."""
-    return MagicMock()
 
 
 def _service(email_service: MagicMock) -> NotificacaoSolicitacaoService:
@@ -166,8 +120,8 @@ def test_nao_envia_quando_a_dre_nao_tem_gestores(
 
 
 def test_falha_em_um_envio_nao_impede_os_demais(
-    gestor_dre: Usuario,
     diretoria_regional_centro: DiretoriaRegional,
+    gestor_dre: Usuario,
     solicitacao: Callable[..., dict[str, Any]],
     usuario_ue: Usuario,
     email_service: MagicMock,
@@ -176,13 +130,19 @@ def test_falha_em_um_envio_nao_impede_os_demais(
     """Segue enviando aos outros gestores quando um envio falha."""
     logger = MagicMock()
     monkeypatch.setattr(notificacao_service, "logger", logger)
-    Usuario.objects.create(
+
+    segundo_gestor = Usuario.objects.create(
         username="7654321",
         nome="Bia Gestora",
         email="bia.gestora@dre.com",
-        cargo=gestor_dre.cargo,
+        is_active=True,
+    )
+    HistoricoAcessoUsuario.objects.create(
+        usuario=segundo_gestor,
+        perfil=PerfilAcesso.DRE,
         diretoria_regional=diretoria_regional_centro,
     )
+
     email_service.enviar.side_effect = [RuntimeError("broker fora"), None]
 
     _service(email_service).notificar_envio_para_dre(solicitacao(), usuario_ue)
@@ -318,10 +278,17 @@ def test_envio_publica_o_evento_para_a_notificacao_interna_da_dre(
         {
             "solicitacao_uuid": str(dados["uuid"]),
             "codigo": "0000007",
-            "diretoria_regional_id": gestor_dre.diretoria_regional_id,
+            "diretoria_regional_id": (
+                gestor_dre.historicos_acesso.filter(
+                    data_fim__isnull=True,
+                    deletado_em__isnull=True,
+                )
+                .values_list("diretoria_regional_id", flat=True)
+                .first()
+            ),
             "usuario_id": usuario_ue.id,
             "usuario_nome": usuario_ue.nome,
-            "usuario_rf": usuario_ue.registro_funcional or "",
+            "usuario_rf": usuario_ue.username,
         },
     )
     email_service.enviar.assert_called_once()
@@ -347,6 +314,30 @@ def test_falha_ao_publicar_o_webhook_nao_impede_o_e_mail(
 
     logger.exception.assert_called_once()
     email_service.enviar.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("registro_funcional", "username", "esperado"),
+    [
+        ("1234567", "9999999", "1234567"),
+        (None, "12345678901", "12345678901"),
+        ("   ", "12345678901", "12345678901"),
+        ("", "", ""),
+        (None, "  ", ""),
+    ],
+)
+def test_rf_da_notificacao_usa_o_username_na_falta_do_registro_funcional(
+    registro_funcional: str | None, username: str, esperado: str
+) -> None:
+    """Usa o username quando o RF é nulo ou vazio, ou texto vazio."""
+    usuario = Usuario(
+        username=username,
+        registro_funcional=registro_funcional,
+    )
+
+    assert notificacao_service._registro_funcional_do_usuario(usuario) == (
+        esperado
+    )
 
 
 def test_aprovacao_publica_o_evento_para_a_notificacao_da_ue(
@@ -455,6 +446,112 @@ def test_reprovacao_publica_o_evento_para_a_notificacao_da_ue(
     )
 
 
+@pytest.mark.parametrize(
+    ("metodo", "evento"),
+    [
+        (
+            "notificar_aprovacao_gme_sme",
+            EventoWebhook.SOLICITACAO_APROVADA_PELA_GME,
+        ),
+        (
+            "notificar_reprovacao_gme_sme",
+            EventoWebhook.SOLICITACAO_REPROVADA_PELA_GME,
+        ),
+    ],
+)
+def test_analise_da_gme_sme_publica_o_evento_para_ue_e_dre(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    usuario_gme: Usuario,
+    email_service: MagicMock,
+    metodo: str,
+    evento: EventoWebhook,
+) -> None:
+    """Publica o evento com a unidade e a diretoria regional como destino."""
+    webhook = MagicMock()
+    service = NotificacaoSolicitacaoService(
+        email_service=email_service, webhook_service=webhook
+    )
+
+    getattr(service, metodo)(
+        solicitacao_aguardando_dre.id,
+        {"data_alteracao": timezone.now(), "observacoes": "Motivo."},
+        usuario_gme,
+    )
+
+    unidade = solicitacao_aguardando_dre.unidade_educacional
+    webhook.publicar.assert_called_once_with(
+        evento,
+        {
+            "solicitacao_uuid": str(solicitacao_aguardando_dre.uuid),
+            "codigo": "0000009",
+            "unidade_educacional_id": unidade.id,
+            "diretoria_regional_id": unidade.diretoria_regional_id,
+            "usuario_id": usuario_gme.id,
+            "usuario_nome": usuario_gme.nome,
+            "usuario_rf": usuario_gme.registro_funcional,
+        },
+    )
+
+
+def test_revisao_pela_gme_sme_publica_o_evento_para_a_dre(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    usuario_gme: Usuario,
+    email_service: MagicMock,
+) -> None:
+    """Publica o evento com a diretoria regional como destino."""
+    webhook = MagicMock()
+    service = NotificacaoSolicitacaoService(
+        email_service=email_service, webhook_service=webhook
+    )
+
+    service.notificar_revisao_gme_sme(
+        solicitacao_aguardando_dre.id,
+        {"data_alteracao": timezone.now(), "observacoes": "Ajustar."},
+        usuario_gme,
+    )
+
+    webhook.publicar.assert_called_once_with(
+        EventoWebhook.SOLICITACAO_REVISAO_SOLICITADA_PELA_GME,
+        {
+            "solicitacao_uuid": str(solicitacao_aguardando_dre.uuid),
+            "codigo": "0000009",
+            "diretoria_regional_id": (
+                solicitacao_aguardando_dre.unidade_educacional.diretoria_regional_id
+            ),
+            "usuario_id": usuario_gme.id,
+            "usuario_nome": usuario_gme.nome,
+            "usuario_rf": usuario_gme.registro_funcional,
+        },
+    )
+
+
+def test_falha_ao_publicar_a_revisao_nao_impede_o_e_mail(
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    usuario_gme: Usuario,
+    email_service: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Registra o erro de publicação e ainda envia o e-mail à DRE."""
+    logger = MagicMock()
+    monkeypatch.setattr(notificacao_service, "logger", logger)
+    webhook = MagicMock()
+    webhook.publicar.side_effect = RuntimeError("broker fora")
+    service = NotificacaoSolicitacaoService(
+        email_service=email_service, webhook_service=webhook
+    )
+
+    service.notificar_revisao_gme_sme(
+        solicitacao_aguardando_dre.id,
+        {"data_alteracao": timezone.now(), "observacoes": None},
+        usuario_gme,
+    )
+
+    logger.exception.assert_called_once()
+    email_service.enviar.assert_called_once()
+
+
 def test_falha_ao_publicar_a_reprovacao_nao_impede_o_e_mail(
     solicitacao_aguardando_dre: SolicitacaoManutencao,
     gestor_dre: Usuario,
@@ -522,7 +619,7 @@ def test_solicitacao_de_revisao_notifica_a_ue_apos_o_commit(
                 "situacao": solicitacao_aguardando_dre.situacao,
             },
             {
-                "decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
+                "situacao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
                 "observacoes": "Corrigir as fotos.",
             },
             gestor_dre,
@@ -550,18 +647,18 @@ def celery_sincrono() -> Iterator[None]:
     celery_app.conf.task_always_eager = False
 
 
-def _vincular_a_unidade(
-    usuario: Usuario, unidade: Unidadeeducacional, cargo: CargoEOL
-) -> None:
+def _vincular_a_unidade(usuario: Usuario, unidade: Unidadeeducacional) -> None:
     """Vincula o usuário à unidade como responsável ativo."""
-    responsavel = ResponsavelUnidade.objects.create(
-        registro_funcional=usuario.username, nome=usuario.nome
-    )
-    HistoricoResponsavel.objects.create(
-        responsavel=responsavel,
-        unidade_educacional=unidade,
-        cargo=cargo,
-        ativo=True,
+    HistoricoAcessoUsuario.objects.update_or_create(
+        usuario=usuario,
+        defaults={
+            "perfil": PerfilAcesso.UE,
+            "unidade_educacional": unidade,
+            "diretoria_regional": None,
+            "empresa": None,
+            "data_fim": None,
+            "deletado_em": None,
+        },
     )
 
 
@@ -569,15 +666,13 @@ def _vincular_a_unidade(
 def solicitacao_aguardando_dre(
     unidade_educacional_emef: Unidadeeducacional,
     usuario_ue: Usuario,
-    cargo_perfil_diretor: CargoEOL,
+    cargo_diretor_eol: CargoEOL,
 ) -> SolicitacaoManutencao:
     """Cria uma solicitação da UE aguardando a análise da DRE.
 
     O solicitante fica vinculado à unidade educacional da solicitação.
     """
-    _vincular_a_unidade(
-        usuario_ue, unidade_educacional_emef, cargo_perfil_diretor
-    )
+    _vincular_a_unidade(usuario_ue, unidade_educacional_emef)
     return SolicitacaoManutencao.objects.create(
         codigo="0000009",
         tipo_atendimento="urgente",
@@ -602,7 +697,7 @@ def _aprovar(
                 "situacao": solicitacao.situacao,
             },
             {
-                "decisao": SituacaoSolicitacao.APROVADA_DRE,
+                "situacao": SituacaoSolicitacao.APROVADA_DRE,
                 "observacoes": observacoes,
             },
             aprovador,
@@ -759,7 +854,7 @@ def _reprovar(
                 "situacao": solicitacao.situacao,
             },
             {
-                "decisao": SituacaoSolicitacao.REPROVADA_DRE,
+                "situacao": SituacaoSolicitacao.REPROVADA_DRE,
                 "observacoes": observacoes,
             },
             reprovador,
@@ -780,7 +875,7 @@ def _solicitar_revisao(
                 "situacao": solicitacao.situacao,
             },
             {
-                "decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
+                "situacao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
                 "observacoes": observacoes,
             },
             revisor,
@@ -898,8 +993,7 @@ def test_revisao_pela_dre_envia_e_mail_aos_usuarios_da_ue(
     ) in html
     assert f"Hora:</strong> {data_alteracao.strftime('%H:%M')}" in html
     assert (
-        "Observações da solicitação de revisão:</strong> "
-        "Anexar o orçamento."
+        "Observações da solicitação de revisão:</strong> Anexar o orçamento."
     ) in html
     assert (
         'href="https://comapre.exemplo.gov.br/solicitacao_manutencao/'
@@ -930,7 +1024,6 @@ def test_analise_da_dre_envia_e_mail_a_cada_usuario_da_ue(
     solicitacao_aguardando_dre: SolicitacaoManutencao,
     gestor_dre: Usuario,
     usuario_ue: Usuario,
-    cargo_perfil_diretor: CargoEOL,
     unidade_educacional_emef: Unidadeeducacional,
     diretoria_regional_centro: DiretoriaRegional,
     celery_sincrono: None,
@@ -943,21 +1036,16 @@ def test_analise_da_dre_envia_e_mail_a_cada_usuario_da_ue(
             "username": username,
             "nome": f"Usuário {username}",
             "email": f"{username}@ue.com",
-            "cargo": cargo_perfil_diretor,
         }
         dados.update(campos)
         return Usuario.objects.create(**dados)
 
     colega = _usuario("2000001", nome="João Assistente")
-    _vincular_a_unidade(colega, unidade_educacional_emef, cargo_perfil_diretor)
+    _vincular_a_unidade(colega, unidade_educacional_emef)
     inativo = _usuario("2000002", is_active=False)
-    _vincular_a_unidade(
-        inativo, unidade_educacional_emef, cargo_perfil_diretor
-    )
+    _vincular_a_unidade(inativo, unidade_educacional_emef)
     sem_email = _usuario("2000003", email=" ")
-    _vincular_a_unidade(
-        sem_email, unidade_educacional_emef, cargo_perfil_diretor
-    )
+    _vincular_a_unidade(sem_email, unidade_educacional_emef)
     _usuario("2000004")
     outra_unidade = Unidadeeducacional.objects.create(
         codigo_eol="100002",
@@ -968,7 +1056,7 @@ def test_analise_da_dre_envia_e_mail_a_cada_usuario_da_ue(
         status=True,
     )
     de_outra_unidade = _usuario("2000005")
-    _vincular_a_unidade(de_outra_unidade, outra_unidade, cargo_perfil_diretor)
+    _vincular_a_unidade(de_outra_unidade, outra_unidade)
 
     analisar(
         solicitacao_aguardando_dre,
@@ -1116,15 +1204,20 @@ TEMPLATE_ENVIO_GME = "solicitacao_manutencao/solicitacao_enviada_gme.html"
 
 
 @pytest.fixture
-def usuario_gme(cargo_perfil_sme: CargoEOL) -> Usuario:
+def usuario_gme() -> Usuario:
     """Cria um usuário GME/SME ativo com e-mail cadastrado."""
-    return Usuario.objects.create(
+    usuario = Usuario.objects.create(
         username="5550001",
         registro_funcional="5550001",
         nome="Carla GME",
         email="carla.gme@sme.com",
-        cargo=cargo_perfil_sme,
     )
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario,
+        perfil=PerfilAcesso.SME,
+    )
+
+    return usuario
 
 
 @override_settings(
@@ -1192,29 +1285,38 @@ def test_aprovacao_envia_e_mail_a_cada_usuario_gme_elegivel(
     solicitacao_aguardando_dre: SolicitacaoManutencao,
     gestor_dre: Usuario,
     usuario_gme: Usuario,
-    cargo_perfil_sme: CargoEOL,
+    cargo_sme_eol: CargoEOL,
     celery_sincrono: None,
     django_capture_on_commit_callbacks: Any,
 ) -> None:
     """Envia um e-mail individual a cada usuário GME/SME ativo com e-mail."""
-    Usuario.objects.create(
+    usuario = Usuario.objects.create(
         username="5550002",
         nome="Davi GME",
         email="davi@sme.com",
-        cargo=cargo_perfil_sme,
     )
-    Usuario.objects.create(
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario,
+        perfil=PerfilAcesso.SME,
+    )
+    usuario_inativo = Usuario.objects.create(
         username="5550003",
         nome="Inativo",
         email="inativo@sme.com",
-        cargo=cargo_perfil_sme,
         is_active=False,
     )
-    Usuario.objects.create(
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario_inativo,
+        perfil=PerfilAcesso.SME,
+    )
+    usuario_sem_email = Usuario.objects.create(
         username="5550004",
         nome="Sem e-mail",
         email="",
-        cargo=cargo_perfil_sme,
+    )
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario_sem_email,
+        perfil=PerfilAcesso.SME,
     )
 
     _aprovar(
@@ -1376,3 +1478,257 @@ def test_falha_na_consulta_dos_destinatarios_e_registrada(
         "Falha ao consultar os dados e destinatários da notificação "
         "da solicitação 123."
     )
+
+
+class AnaliseGmeSme(NamedTuple):
+    """Dados de uma análise da GME/SME e do e-mail esperado."""
+
+    metodo: str
+    situacao: str
+    template: str
+    assunto: str
+    mensagem: str
+    rotulo: str
+    observacoes: str
+    notifica_ue: bool
+
+
+ANALISES_GME_SME = [
+    pytest.param(
+        AnaliseGmeSme(
+            "aprovar_pela_sme",
+            SituacaoSolicitacao.APROVADA_GME_SME,
+            "solicitacao_manutencao/solicitacao_aprovada_gme_sme.html",
+            "Solicitação de manutenção escolar 0000009 APROVADA por GME/SME!",
+            "foi <strong>APROVADA</strong> por GME/SME.",
+            "Usuário GME/SME responsável pela aprovação",
+            "situação de aprovação",
+            True,
+        ),
+        id="aprovacao",
+    ),
+    pytest.param(
+        AnaliseGmeSme(
+            "reprovar_pela_sme",
+            SituacaoSolicitacao.REPROVADA_GME_SME,
+            "solicitacao_manutencao/solicitacao_reprovada_gme_sme.html",
+            "Solicitação de manutenção escolar nº 0000009 "
+            "REPROVADA por GME/SME",
+            "foi <strong>REPROVADA</strong> por GME/SME.",
+            "Usuário GME/SME responsável pela reprovação",
+            "situação de reprovação",
+            True,
+        ),
+        id="reprovacao",
+    ),
+    pytest.param(
+        AnaliseGmeSme(
+            "solicitar_revisao_pela_sme",
+            SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE,
+            "solicitacao_manutencao/solicitacao_revisao_gme_sme.html",
+            "Solicitação de manutenção escolar nº 0000009 "
+            "com necessidade de REVISÃO",
+            "necessita ser revisada:",
+            "Usuário GME/SME responsável pela solicitação da revisão",
+            "solicitação de revisão",
+            False,
+        ),
+        id="revisao",
+    ),
+]
+
+
+def _analisar_pela_sme(
+    solicitacao: SolicitacaoManutencao,
+    usuario: Usuario,
+    capture: Any,
+    analise: AnaliseGmeSme,
+) -> dict[str, Any]:
+    """Analisa a solicitação pela GME/SME executando os callbacks."""
+    situacao = SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    SolicitacaoManutencao.objects.filter(pk=solicitacao.pk).update(
+        situacao=situacao
+    )
+    with capture(execute=True):
+        return getattr(SolicitacaoManutencaoDreService(), analise.metodo)(
+            {
+                "id": solicitacao.id,
+                "codigo": solicitacao.codigo,
+                "situacao": situacao,
+            },
+            {
+                "situacao": analise.situacao,
+                "observacoes": "Observação da GME.",
+            },
+            usuario,
+        )
+
+
+@override_settings(
+    FRONTEND_URL="https://comapre.exemplo.gov.br/",
+    DEFAULT_FROM_EMAIL="Manutenção Escolar <noreply@exemplo.gov.br>",
+)
+@pytest.mark.parametrize("analise", ANALISES_GME_SME)
+def test_analise_da_gme_sme_envia_e_mail_aos_usuarios_ue_e_dre(
+    analise: AnaliseGmeSme,
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    usuario_ue: Usuario,
+    usuario_gme: Usuario,
+    celery_sincrono: None,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    """Envia o e-mail da análise da GME/SME à UE e à DRE."""
+    resultado = _analisar_pela_sme(
+        solicitacao_aguardando_dre,
+        usuario_gme,
+        django_capture_on_commit_callbacks,
+        analise,
+    )
+
+    htmls = {
+        email.to[0]: str(email.alternatives[0][0]) for email in mail.outbox
+    }
+    esperados = {gestor_dre.email}
+    if analise.notifica_ue:
+        esperados.add(usuario_ue.email)
+        assert (
+            f"Prezado(a) Maria Diretora - RF{usuario_ue.username},"
+            in htmls[usuario_ue.email]
+        )
+    assert len(mail.outbox) == len(esperados)
+    assert all(email.subject == analise.assunto for email in mail.outbox)
+    assert set(htmls) == esperados
+    assert "Prezado(a) Ana Gestora - RF1234567," in htmls[gestor_dre.email]
+    data_registro = timezone.localtime(solicitacao_aguardando_dre.criado_em)
+    data_alteracao = timezone.localtime(resultado["analise"]["criado_em"])
+    for html in htmls.values():
+        assert analise.mensagem in html
+        assert "Número da Solicitação:</strong> 0000009" in html
+        assert (
+            "Data de registro da Solicitação:</strong> "
+            f"{data_registro.strftime('%d/%m/%Y')}"
+        ) in html
+        assert "Grau de Urgência:</strong> Urgente" in html
+        assert "Unidade Escolar (UE):</strong> EMEF ESCOLA TESTE" in html
+        assert (
+            f"Solicitante:</strong> Maria Diretora - RF {usuario_ue.username}"
+        ) in html
+        assert (f"{analise.rotulo}:</strong> Carla GME - RF 5550001") in html
+        assert (
+            "Data da alteração de situação:</strong> "
+            f"{data_alteracao.strftime('%d/%m/%Y')}"
+        ) in html
+        assert f"Hora:</strong> {data_alteracao.strftime('%H:%M')}" in html
+        assert (
+            f"Observações da {analise.observacoes}:</strong> "
+            "Observação da GME."
+        ) in html
+        assert (
+            'href="https://comapre.exemplo.gov.br/solicitacao_manutencao/'
+            f'visualizar/{solicitacao_aguardando_dre.uuid}"'
+        ) in html
+        assert ">AQUI</a>" in html
+
+
+@override_settings(
+    DEFAULT_FROM_EMAIL="Manutenção Escolar <noreply@exemplo.gov.br>"
+)
+@pytest.mark.parametrize("analise", ANALISES_GME_SME)
+@pytest.mark.parametrize(
+    ("com_dre", "destinatarios"),
+    [(True, ["ana.gestora@dre.com"]), (False, [])],
+)
+def test_analise_da_gme_sme_de_solicitacao_da_dre_sem_unidade(
+    com_dre: bool,
+    destinatarios: list[str],
+    analise: AnaliseGmeSme,
+    gestor_dre: Usuario,
+    usuario_gme: Usuario,
+    celery_sincrono: None,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    """Notifica só a DRE quando a solicitação não tem unidade vinculada."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="0000009",
+        tipo_atendimento="comum",
+        solicitante=PerfisSolicitacao.DRE,
+        diretoria_regional=(
+            gestor_dre.historicos_acesso.get().diretoria_regional
+            if com_dre
+            else None
+        ),
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
+        criado_por=gestor_dre,
+    )
+
+    _analisar_pela_sme(
+        solicitacao,
+        usuario_gme,
+        django_capture_on_commit_callbacks,
+        analise,
+    )
+
+    assert [email.to[0] for email in mail.outbox] == destinatarios
+
+
+@pytest.mark.parametrize(
+    ("metodo", "descricao", "falhas"),
+    [
+        ("notificar_aprovacao_gme_sme", "aprovação pela GME/SME", 2),
+        ("notificar_reprovacao_gme_sme", "reprovação pela GME/SME", 2),
+        ("notificar_revisao_gme_sme", "revisão pela GME/SME", 1),
+    ],
+)
+def test_falha_no_envio_da_analise_da_gme_sme_e_registrada(
+    metodo: str,
+    descricao: str,
+    falhas: int,
+    solicitacao_aguardando_dre: SolicitacaoManutencao,
+    gestor_dre: Usuario,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Registra o erro de envio sem interromper quem analisou."""
+    logger = MagicMock()
+    monkeypatch.setattr(notificacao_service, "logger", logger)
+    service = NotificacaoSolicitacaoService(
+        email_service=_EmailServiceComFalha  # type: ignore[arg-type]
+    )
+
+    getattr(service, metodo)(
+        solicitacao_aguardando_dre.id,
+        {"data_alteracao": timezone.now(), "observacoes": None},
+        gestor_dre,
+    )
+
+    assert logger.exception.call_count == falhas
+    logger.exception.assert_called_with(
+        "Erro ao enviar e-mail de %s da solicitação '%s' para '%s'.",
+        descricao,
+        "0000009",
+        "ana.gestora@dre.com",
+    )
+
+
+@pytest.mark.parametrize("analise", ANALISES_GME_SME)
+def test_template_da_analise_da_gme_sme_exibe_rotulos_proprios(
+    analise: AnaliseGmeSme,
+) -> None:
+    """Exibe a mensagem e os rótulos da análise pela GME/SME."""
+    html = render_to_string(
+        analise.template,
+        {
+            "nome_destinatario": "Ana Gestora",
+            "rf_destinatario": "1234567",
+            "analisador": "Carla GME",
+            "rf_analisador": "5550001",
+            "observacoes": "Tudo certo.",
+        },
+    )
+
+    assert "Prezado(a) Ana Gestora - RF1234567," in html
+    assert analise.mensagem in html
+    assert (f"{analise.rotulo}:</strong> Carla GME - RF 5550001") in html
+    assert (
+        f"Observações da {analise.observacoes}:</strong> Tudo certo."
+    ) in html

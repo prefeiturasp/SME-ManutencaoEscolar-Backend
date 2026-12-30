@@ -594,7 +594,7 @@ class TestUnidadeEducacionalViewSet:
         api_cliente,
         unidade_educacional_emef,
         responsavel_unidade,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
         usuario_sincronizacao,
     ):
         """Deve retornar 400 quando responsável não estiver vinculado."""
@@ -609,7 +609,7 @@ class TestUnidadeEducacionalViewSet:
                         responsavel_unidade.registro_funcional
                     ),
                     "nome": responsavel_unidade.nome,
-                    "cargo": cargo_perfil_diretor.codigo,
+                    "cargo": cargo_diretor_eol.codigo,
                     "email": responsavel_unidade.email,
                     "telefone": "",
                     "celular": "",
@@ -683,7 +683,7 @@ class TestUnidadeEducacionalViewSet:
         unidade_educacional_emef,
         dados_unidade_emef,
         historico_responsavel,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
         usuario_ativo,
     ):
         """Deve inativar o responsável removido da lista."""
@@ -701,7 +701,7 @@ class TestUnidadeEducacionalViewSet:
         historico_removido = HistoricoResponsavel.objects.create(
             responsavel=responsavel_removido,
             unidade_educacional=unidade_educacional_emef,
-            cargo=cargo_perfil_diretor,
+            cargo=cargo_diretor_eol,
             ativo=True,
         )
 

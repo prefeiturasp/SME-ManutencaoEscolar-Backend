@@ -14,6 +14,13 @@ CAMPOS_ANALISE_DRE = (
     "unidade_educacional_id",
     *CAMPOS_USUARIO,
 )
+CAMPOS_ANALISE_GME = (
+    "solicitacao_uuid",
+    "codigo",
+    "unidade_educacional_id",
+    "diretoria_regional_id",
+    *CAMPOS_USUARIO,
+)
 CAMPOS_POR_EVENTO = {
     EventoWebhook.SOLICITACAO_ENVIADA_PARA_DRE: (
         "solicitacao_uuid",
@@ -24,6 +31,14 @@ CAMPOS_POR_EVENTO = {
     EventoWebhook.SOLICITACAO_APROVADA_PELA_DRE: CAMPOS_ANALISE_DRE,
     EventoWebhook.SOLICITACAO_REPROVADA_PELA_DRE: CAMPOS_ANALISE_DRE,
     EventoWebhook.SOLICITACAO_DEVOLVIDA_PARA_REVISAO: CAMPOS_ANALISE_DRE,
+    EventoWebhook.SOLICITACAO_APROVADA_PELA_GME: CAMPOS_ANALISE_GME,
+    EventoWebhook.SOLICITACAO_REPROVADA_PELA_GME: CAMPOS_ANALISE_GME,
+    EventoWebhook.SOLICITACAO_REVISAO_SOLICITADA_PELA_GME: (
+        "solicitacao_uuid",
+        "codigo",
+        "diretoria_regional_id",
+        *CAMPOS_USUARIO,
+    ),
     EventoWebhook.SOLICITACAO_ENVIADA_PARA_GME: (
         "solicitacao_uuid",
         "codigo",

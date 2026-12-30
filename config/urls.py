@@ -50,4 +50,5 @@ urlpatterns = [
     path(BASE_URL_API, include("apps.equipe.api.urls")),
     path(BASE_URL_API, include("apps.solicitacao_manutencao.api.urls")),
     path(BASE_URL_API, include("apps.notificacao.api.urls")),
+    path(BASE_URL_API, include("apps.material.api.urls")),
 ]

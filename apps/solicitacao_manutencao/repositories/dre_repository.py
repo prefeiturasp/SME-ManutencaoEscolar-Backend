@@ -7,7 +7,7 @@ from django.db.models import Q, QuerySet
 
 from apps.solicitacao_manutencao.constants import SituacaoSolicitacao
 from apps.solicitacao_manutencao.models import (
-    HistoricoAnaliseSolicitacao,
+    HistoricoSituacaoSolicitacao,
     SolicitacaoManutencao,
 )
 from apps.solicitacao_manutencao.repositories.solicitacao_repository import (
@@ -20,7 +20,36 @@ from apps.usuarios.models import Usuario
 class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
     """Gerencia a persistência de solicitações de manutenção pela DRE."""
 
-    campos_analise = ("decisao", "observacoes")
+    campos_analise = ("situacao", "observacoes")
+
+    def get_detalhes_solicitacao(
+        self, usuario: Usuario | None, uuid: str
+    ) -> dict[str, Any] | None:
+        """Busca os detalhes da solicitação e inclui a última análise.
+
+        Args:
+            usuario: Usuário DRE responsável pela solicitação.
+            uuid: UUID da solicitação.
+
+        Returns:
+            Detalhes da solicitação com as observações da última análise,
+            ou ``None`` se ela não estiver visível ao usuário.
+        """
+        solicitacao = super().get_detalhes_solicitacao(usuario, uuid)
+        situacoes_com_analise_visivel = {
+            SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE,
+            SituacaoSolicitacao.REPROVADA_GME_SME,
+        }
+        if (
+            solicitacao is not None
+            and solicitacao["situacao"] in situacoes_com_analise_visivel
+        ):
+            ultima_analise = self.obter_ultima_analise(solicitacao["id"])
+            solicitacao.update(ultima_analise)
+            solicitacao["observacoes_ultima_analise"] = ultima_analise[
+                "observacoes_ultima_analise"
+            ]
+        return solicitacao
 
     def listar_por_usuario(
         self, usuario: Usuario | None
@@ -33,16 +62,23 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
         Returns:
             Queryset de dicionários com dados resumidos.
         """
-        if usuario is None or usuario.diretoria_regional_id is None:
+        diretoria_regional = (
+            usuario.diretoria_regional if usuario is not None else None
+        )
+        diretoria_regional_id = (
+            diretoria_regional.id if diretoria_regional is not None else None
+        )
+
+        if diretoria_regional_id is None:
             queryset = self.model.objects.none()
         else:
             queryset = self.model.objects.filter(
                 Q(
                     unidade_educacional__diretoria_regional_id=(
-                        usuario.diretoria_regional_id
+                        diretoria_regional_id
                     )
                 )
-                | Q(diretoria_regional_id=usuario.diretoria_regional_id),
+                | Q(diretoria_regional_id=diretoria_regional_id),
             ).exclude(situacao=SituacaoSolicitacao.NAO_ENVIADO_DRE)
 
         return cast(
@@ -67,17 +103,23 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
             ``True`` se a solicitação foi criada por um usuário DRE e
             pertence à DRE do usuário.
         """
-        if usuario.diretoria_regional_id is None:
+        diretoria_regional = usuario.diretoria_regional
+        if diretoria_regional is None:
             return False
+
+        diretoria_regional_id = diretoria_regional.id
+
         return self.model.objects.filter(
-            Q(diretoria_regional_id=usuario.diretoria_regional_id)
+            Q(diretoria_regional_id=diretoria_regional_id)
             | Q(
                 unidade_educacional__diretoria_regional_id=(
-                    usuario.diretoria_regional_id
+                    diretoria_regional_id
                 )
             ),
             pk=solicitacao_id,
-            criado_por__cargo__perfil=PerfilAcesso.DRE,
+            criado_por__historicos_acesso__perfil=PerfilAcesso.DRE,
+            criado_por__historicos_acesso__data_fim__isnull=True,
+            criado_por__historicos_acesso__deletado_em__isnull=True,
         ).exists()
 
     def possui_registro_de_envio_gme_sme(self, solicitacao_id: int) -> bool:
@@ -90,9 +132,9 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
             ``True`` se houver análise registrada com o envio para a
             GME/SME, ainda que a solicitação tenha voltado para a DRE.
         """
-        return HistoricoAnaliseSolicitacao.objects.filter(
+        return HistoricoSituacaoSolicitacao.objects.filter(
             solicitacao_manutencao_id=solicitacao_id,
-            decisao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
+            situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
         ).exists()
 
     @transaction.atomic
@@ -101,6 +143,7 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
         solicitacao: dict[str, Any],
         dados: dict[str, Any],
         usuario: Usuario,
+        nova_situacao: str | None = None,
     ) -> dict[str, Any]:
         """Atualiza a solicitação e registra a análise da DRE.
 
@@ -122,22 +165,30 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
             for campo, valor in dados.items()
             if campo not in self.campos_analise
         }
+        if nova_situacao is not None:
+            dados_solicitacao["situacao"] = nova_situacao
         self._atualizar_campos(solicitacao, dados_solicitacao, usuario)
-        analise = self.criar_historico_analise(
-            solicitacao, dados_analise, usuario
+        historico = self._registrar_situacoes_da_analise(
+            solicitacao["id"],
+            dados_analise,
+            usuario,
+            nova_situacao,
         )
-        self._registrar_situacoes_da_analise(
-            solicitacao["id"], dados_analise, dados_solicitacao, usuario
-        )
-        return analise
+        return {
+            "uuid": historico["uuid"],
+            "usuario": usuario.id,
+            **dados_analise,
+            "data_alteracao": historico["data_alteracao"],
+            "criado_em": historico["criado_em"],
+        }
 
     def _registrar_situacoes_da_analise(
         self,
         solicitacao_id: int,
         dados_analise: dict[str, Any],
-        dados_solicitacao: dict[str, Any],
         usuario: Usuario,
-    ) -> None:
+        nova_situacao: str | None,
+    ) -> dict[str, Any]:
         """Registra no histórico a decisão da DRE e a nova situação.
 
         A decisão leva as observações da análise. Quando a solicitação passa
@@ -147,18 +198,17 @@ class SolicitacaoManutencaoDreRepository(SolicitacaoManutencaoBaseRepository):
         Args:
             solicitacao_id: Identificador da solicitação analisada.
             dados_analise: Decisão e observações da análise.
-            dados_solicitacao: Campos aplicados à solicitação.
             usuario: Usuário responsável pela análise.
         """
-        decisao = dados_analise["decisao"]
-        self.registrar_situacao(
+        situacao = dados_analise["situacao"]
+        historico = self.registrar_situacao(
             solicitacao_id,
-            decisao,
+            situacao,
             usuario,
             dados_analise.get("observacoes", ""),
         )
-        nova_situacao = dados_solicitacao.get("situacao")
-        if nova_situacao is not None and nova_situacao != decisao:
+        if nova_situacao is not None and nova_situacao != situacao:
             self.registrar_situacao(
                 solicitacao_id, str(nova_situacao), usuario
             )
+        return historico

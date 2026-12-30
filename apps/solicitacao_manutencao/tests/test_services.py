@@ -24,6 +24,7 @@ from apps.solicitacao_manutencao.constants import (
     MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_DRE,
     MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_GME_SME,
     MSG_SOLICITACAO_REPROVADA_DRE,
+    MSG_SOLICITACAO_REPROVADA_GME_SME,
     MSG_SOLICITACAO_REVISAO_DRE,
     MSG_UNIDADE_FORA_DA_DRE_DO_USUARIO,
     FaseSolicitacao,
@@ -33,7 +34,7 @@ from apps.solicitacao_manutencao.constants import (
 )
 from apps.solicitacao_manutencao.models import (
     FotoLocalReparo,
-    HistoricoAnaliseSolicitacao,
+    HistoricoSituacaoSolicitacao,
     ServicoManutencao,
     SolicitacaoManutencao,
 )
@@ -54,8 +55,7 @@ from apps.solicitacao_manutencao.services.ue_services import (
     SolicitacaoManutencaoUeService,
 )
 from apps.usuarios.constants import PerfilAcesso
-from apps.usuarios.models import Usuario
-from apps.usuarios.models.cargo_eol import CargoEOL
+from apps.usuarios.models import HistoricoAcessoUsuario, Usuario
 
 pytestmark = pytest.mark.django_db
 
@@ -111,15 +111,13 @@ def test_lista_e_detalha_solicitacoes_para_usuario_dre(
     usuario_ativo: Usuario,
 ) -> None:
     """Usa o repositório da DRE para usuários com perfil DRE."""
-    cargo_dre = CargoEOL.objects.create(
-        codigo="7780",
-        nome="Diretor regional",
-        perfil=PerfilAcesso.DRE,
-    )
     usuario_dre = Usuario.objects.create(
         username="usuario-dre-service",
         nome="Usuário DRE",
-        cargo=cargo_dre,
+    )
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario_dre,
+        perfil=PerfilAcesso.DRE,
         diretoria_regional=unidade_educacional_emef.diretoria_regional,
     )
     solicitacao = SolicitacaoManutencao.objects.create(
@@ -149,7 +147,7 @@ def test_lista_e_detalha_solicitacoes_para_usuario_dre(
     assert detalhes["unidade_educacional_id"] == unidade_educacional_emef.id
     assert "nome_usuario" not in detalhes
     assert "username" not in detalhes
-    assert "observacoes" not in detalhes
+    assert "observacoes_ultima_analise" not in detalhes
 
 
 def test_detalha_solicitacao_com_ultima_analise_para_usuario_ue(
@@ -168,16 +166,18 @@ def test_detalha_solicitacao_com_ultima_analise_para_usuario_ue(
         criado_por=usuario_ue,
         situacao=SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
     )
-    HistoricoAnaliseSolicitacao.objects.create(
+    HistoricoSituacaoSolicitacao.objects.create(
         solicitacao_manutencao=solicitacao,
+        fase=FaseSolicitacao.SOLICITACAO,
         usuario=usuario_ue,
-        decisao=SituacaoSolicitacao.REPROVADA_DRE,
+        situacao=SituacaoSolicitacao.REPROVADA_DRE,
         observacoes="Primeira análise.",
     )
-    HistoricoAnaliseSolicitacao.objects.create(
+    HistoricoSituacaoSolicitacao.objects.create(
         solicitacao_manutencao=solicitacao,
+        fase=FaseSolicitacao.SOLICITACAO,
         usuario=usuario_ativo,
-        decisao=SituacaoSolicitacao.APROVADA_DRE,
+        situacao=SituacaoSolicitacao.APROVADA_DRE,
         observacoes="Última análise.",
     )
 
@@ -188,7 +188,7 @@ def test_detalha_solicitacao_com_ultima_analise_para_usuario_ue(
     assert detalhes is not None
     assert detalhes["nome_usuario"] == usuario_ativo.nome
     assert detalhes["username"] == usuario_ativo.username
-    assert detalhes["observacoes"] == "Última análise."
+    assert detalhes["observacoes_ultima_analise"] == "Última análise."
 
 
 def test_detalha_solicitacao_com_servidor_responsavel_ue_para_usuario_sme(
@@ -230,10 +230,11 @@ def test_detalha_solicitacao_sem_analise_para_ue_fora_de_revisao(
         criado_por=usuario_ue,
         situacao=SituacaoSolicitacao.APROVADA_DRE,
     )
-    HistoricoAnaliseSolicitacao.objects.create(
+    HistoricoSituacaoSolicitacao.objects.create(
         solicitacao_manutencao=solicitacao,
+        fase=FaseSolicitacao.SOLICITACAO,
         usuario=usuario_ativo,
-        decisao=SituacaoSolicitacao.APROVADA_DRE,
+        situacao=SituacaoSolicitacao.APROVADA_DRE,
         observacoes="Aprovada.",
     )
 
@@ -244,7 +245,39 @@ def test_detalha_solicitacao_sem_analise_para_ue_fora_de_revisao(
     assert detalhes is not None
     assert "nome_usuario" not in detalhes
     assert "username" not in detalhes
-    assert "observacoes" not in detalhes
+    assert "observacoes_ultima_analise" not in detalhes
+
+
+def test_detalha_solicitacao_reprovada_dre_inclui_analise_para_ue(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ue: Usuario,
+    usuario_ativo: Usuario,
+    historico_responsavel: HistoricoResponsavel,
+) -> None:
+    """Inclui a mensagem da DRE quando a solicitação foi reprovada."""
+    usuario_ue.username = historico_responsavel.responsavel.registro_funcional
+    usuario_ue.save(update_fields=["username"])
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="ue-service-reprovada-dre",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        criado_por=usuario_ue,
+        situacao=SituacaoSolicitacao.REPROVADA_DRE,
+    )
+    HistoricoSituacaoSolicitacao.objects.create(
+        solicitacao_manutencao=solicitacao,
+        fase=FaseSolicitacao.SOLICITACAO,
+        usuario=usuario_ativo,
+        situacao=SituacaoSolicitacao.REPROVADA_DRE,
+        observacoes="Serviço não procede.",
+    )
+
+    detalhes = SolicitacaoManutencaoService().get_detalhes_solicitacao(
+        usuario_ue, str(solicitacao.uuid)
+    )
+
+    assert detalhes is not None
+    assert detalhes["observacoes_ultima_analise"] == "Serviço não procede."
 
 
 def test_inicializar_com_dependencias_informadas() -> None:
@@ -610,12 +643,12 @@ def test_aprovar_registra_analise_e_envia_para_gme_sme(
             "codigo": solicitacao.codigo,
             "situacao": solicitacao.situacao,
         },
-        {"decisao": SituacaoSolicitacao.APROVADA_DRE},
+        {"situacao": SituacaoSolicitacao.APROVADA_DRE},
         usuario_ativo,
     )
 
     solicitacao.refresh_from_db()
-    assert resultado["analise"]["decisao"] == SituacaoSolicitacao.APROVADA_DRE
+    assert resultado["analise"]["situacao"] == SituacaoSolicitacao.APROVADA_DRE
     assert solicitacao.situacao == (
         SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
     )
@@ -643,17 +676,20 @@ def test_reprovar_registra_analise_e_reprova_solicitacao(
             "situacao": solicitacao.situacao,
         },
         {
-            "decisao": SituacaoSolicitacao.REPROVADA_DRE,
+            "situacao": SituacaoSolicitacao.REPROVADA_DRE,
             "observacoes": "Não procede.",
         },
         usuario_ativo,
     )
 
     solicitacao.refresh_from_db()
-    analise = HistoricoAnaliseSolicitacao.objects.get(
-        solicitacao_manutencao=solicitacao
+    analise = HistoricoSituacaoSolicitacao.objects.get(
+        solicitacao_manutencao=solicitacao,
+        situacao=SituacaoSolicitacao.REPROVADA_DRE,
     )
-    assert resultado["analise"]["decisao"] == SituacaoSolicitacao.REPROVADA_DRE
+    assert (
+        resultado["analise"]["situacao"] == SituacaoSolicitacao.REPROVADA_DRE
+    )
     assert analise.observacoes == "Não procede."
     assert solicitacao.situacao == SituacaoSolicitacao.REPROVADA_DRE
     assert solicitacao.data_envio is None
@@ -681,17 +717,18 @@ def test_solicitar_revisao_registra_analise_e_altera_situacao(
             "situacao": solicitacao.situacao,
         },
         {
-            "decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
+            "situacao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
             "observacoes": "Detalhar o local.",
         },
         usuario_ativo,
     )
 
     solicitacao.refresh_from_db()
-    analise = HistoricoAnaliseSolicitacao.objects.get(
-        solicitacao_manutencao=solicitacao
+    analise = HistoricoSituacaoSolicitacao.objects.get(
+        solicitacao_manutencao=solicitacao,
+        situacao=SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
     )
-    assert resultado["analise"]["decisao"] == (
+    assert resultado["analise"]["situacao"] == (
         SituacaoSolicitacao.NECESSIDADE_REVISAO_UE
     )
     assert analise.observacoes == "Detalhar o local."
@@ -743,9 +780,22 @@ def _dados_solicitacao_dre(
     unidade: Unidadeeducacional | None = None,
 ) -> dict[str, Any]:
     """Retorna os dados mínimos de uma solicitação criada pela DRE."""
+    diretoria_regional = (
+        usuario.historicos_acesso.filter(
+            perfil=PerfilAcesso.DRE,
+            data_fim__isnull=True,
+            deletado_em__isnull=True,
+        )
+        .select_related("diretoria_regional")
+        .first()
+    )
     dados: dict[str, Any] = {
         "tipo_atendimento": "comum",
-        "diretoria_regional": usuario.diretoria_regional,
+        "diretoria_regional": (
+            diretoria_regional.diretoria_regional
+            if diretoria_regional
+            else None
+        ),
         "servicos": [
             {
                 "servico_especifico": "Reparo hidráulico",
@@ -771,15 +821,13 @@ def test_dre_cria_solicitacao_para_ela_mesma_sem_enviar(
     solicitacao = SolicitacaoManutencao.objects.get(uuid=resultado["uuid"])
     assert resultado["codigo"] == "0000001"
     assert solicitacao.unidade_educacional is None
-    assert solicitacao.diretoria_regional_id == (
-        usuario_dre.diretoria_regional_id
-    )
+    assert solicitacao.diretoria_regional == (usuario_dre.diretoria_regional)
     assert solicitacao.solicitante == "dre"
     assert solicitacao.situacao == SituacaoSolicitacao.NAO_ENVIADO_GME_SME
     assert solicitacao.data_envio is None
     assert solicitacao.criado_por == usuario_dre
     assert solicitacao.servicos_manutencao.count() == 1
-    assert not solicitacao.analises_solicitacao.exists()
+    assert solicitacao.historico_situacoes.count() == 1
     assert list(
         solicitacao.historico_situacoes.values_list("situacao", flat=True)
     ) == [SituacaoSolicitacao.NAO_ENVIADO_GME_SME]
@@ -805,16 +853,14 @@ def test_dre_cria_solicitacao_para_unidade_e_envia_para_gme_sme(
     assert solicitacao.solicitante == "ue"
     assert solicitacao.servidor_responsavel_ue == responsavel_unidade
     assert solicitacao.unidade_educacional == unidade_educacional_emef
-    assert solicitacao.diretoria_regional_id == (
-        usuario_dre.diretoria_regional_id
-    )
+    assert solicitacao.diretoria_regional == (usuario_dre.diretoria_regional)
     assert solicitacao.situacao == (
         SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
     )
     assert solicitacao.data_envio is not None
-    analise = solicitacao.analises_solicitacao.get()
-    assert analise.decisao == SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
-    assert analise.usuario == usuario_dre
+    historico = solicitacao.historico_situacoes.get()
+    assert historico.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    assert historico.usuario == usuario_dre
 
 
 def test_dre_lista_e_detalha_solicitacao_criada_para_ela_mesma(
@@ -832,6 +878,7 @@ def test_dre_lista_e_detalha_solicitacao_criada_para_ela_mesma(
     assert [item["codigo"] for item in listagem] == [resultado["codigo"]]
     assert detalhes is not None
     assert detalhes["unidade_educacional_id"] is None
+    assert "observacoes_ultima_analise" not in detalhes
 
 
 def test_dre_criacao_com_solicitante_ue_rejeita_unidade_de_outra_dre(
@@ -884,13 +931,23 @@ def _criar_solicitacao_dre(
 
 def _outro_usuario_dre(usuario_dre: Usuario) -> Usuario:
     """Cria outro usuário da mesma DRE do usuário informado."""
-    return Usuario.objects.create(
+    usuario = Usuario.objects.create(
         username="outro-usuario-dre",
         nome="Outro Gestor DRE",
-        cargo=usuario_dre.cargo,
         is_active=True,
-        diretoria_regional=usuario_dre.diretoria_regional,
     )
+    acesso = usuario_dre.historicos_acesso.filter(
+        perfil=PerfilAcesso.DRE,
+        data_fim__isnull=True,
+        deletado_em__isnull=True,
+    ).first()
+    assert acesso is not None
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario,
+        perfil=PerfilAcesso.DRE,
+        diretoria_regional=acesso.diretoria_regional,
+    )
+    return usuario
 
 
 def test_dre_edita_solicitacao_criada_por_ela_e_envia_para_gme_sme(
@@ -922,9 +979,11 @@ def test_dre_edita_solicitacao_criada_por_ela_e_envia_para_gme_sme(
     assert atualizada.data_envio is not None
     assert atualizada.atualizado_por == usuario_dre
     assert atualizada.servicos_manutencao.get().local_reparo == "Auditório"
-    analise = atualizada.analises_solicitacao.get()
-    assert analise.decisao == SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
-    assert analise.usuario == usuario_dre
+    historico = atualizada.historico_situacoes.get(
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    )
+    assert historico.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    assert historico.usuario == usuario_dre
     assert list(
         atualizada.historico_situacoes.order_by("id").values_list(
             "situacao", flat=True
@@ -948,7 +1007,6 @@ def test_dre_edita_solicitacao_sem_enviar_para_gme_sme(
     atualizada = SolicitacaoManutencao.objects.get(pk=solicitacao["id"])
     assert atualizada.situacao == SituacaoSolicitacao.NAO_ENVIADO_GME_SME
     assert atualizada.data_envio is None
-    assert not atualizada.analises_solicitacao.exists()
     assert atualizada.historico_situacoes.count() == 1
 
 
@@ -961,16 +1019,68 @@ def test_dre_edita_solicitacao_em_necessidade_de_revisao(
         situacao=SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE
     )
     solicitacao["situacao"] = SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE
+    dados = _dados_solicitacao_dre(usuario_dre)
+    dados["devolutiva"] = "Ajustes realizados conforme solicitado."
 
     SolicitacaoManutencaoDreService().atualizar(
-        solicitacao, _dados_solicitacao_dre(usuario_dre), usuario_dre, True
+        solicitacao, dados, usuario_dre, True
     )
 
     atualizada = SolicitacaoManutencao.objects.get(pk=solicitacao["id"])
     assert atualizada.situacao == (
         SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
     )
-    assert atualizada.analises_solicitacao.count() == 2
+    assert (
+        atualizada.historico_situacoes.filter(
+            situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+        ).count()
+        == 2
+    )
+    historico_envio = (
+        atualizada.historico_situacoes.filter(
+            situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+        )
+        .order_by("id")
+        .last()
+    )
+    assert historico_envio is not None
+    assert historico_envio.observacoes == (
+        "Ajustes realizados conforme solicitado."
+    )
+
+
+def test_ue_reenvia_solicitacao_com_devolutiva_no_historico(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ue: Usuario,
+) -> None:
+    """Registra no histórico o comentário da UE ao reenviar para a DRE."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="ue-revisao-dre",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        situacao=SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
+        criado_por=usuario_ue,
+    )
+    SolicitacaoManutencaoUeRepository().registrar_situacao(
+        solicitacao.id,
+        SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
+        usuario_ue,
+    )
+
+    SolicitacaoManutencaoUeService().atualizar(
+        {"id": solicitacao.id, "situacao": solicitacao.situacao},
+        {
+            "devolutiva": "Informações complementadas.",
+            "tipo_atendimento": "comum",
+        },
+        usuario_ue,
+        True,
+    )
+
+    historico_envio = solicitacao.historico_situacoes.get(
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE
+    )
+    assert historico_envio.observacoes == "Informações complementadas."
 
 
 def test_dre_edicao_altera_solicitante_para_dre_e_remove_unidade(
@@ -1043,14 +1153,19 @@ def test_dre_edicao_rejeita_usuario_de_outra_dre(
 ) -> None:
     """Impede que um usuário de outra DRE edite a solicitação."""
     solicitacao = _criar_solicitacao_dre(usuario_dre)
+    quantidade_historicos = HistoricoSituacaoSolicitacao.objects.count()
+    outra_diretoria = DiretoriaRegional.objects.create(
+        codigo="DRE98", nome="Outra DRE", abreviacao="OUT"
+    )
     usuario_outra_dre = Usuario.objects.create(
         username="usuario-outra-dre",
         nome="Gestor Outra DRE",
-        cargo=usuario_dre.cargo,
         is_active=True,
-        diretoria_regional=DiretoriaRegional.objects.create(
-            codigo="DRE98", nome="Outra DRE", abreviacao="OUT"
-        ),
+    )
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario_outra_dre,
+        perfil=PerfilAcesso.DRE,
+        diretoria_regional=outra_diretoria,
     )
 
     with pytest.raises(
@@ -1062,7 +1177,9 @@ def test_dre_edicao_rejeita_usuario_de_outra_dre(
             usuario_outra_dre,
         )
 
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert (
+        HistoricoSituacaoSolicitacao.objects.count() == quantidade_historicos
+    )
 
 
 def test_dre_edicao_rejeita_solicitacao_nao_criada_por_usuario_dre(
@@ -1086,7 +1203,7 @@ def test_dre_edicao_rejeita_solicitacao_nao_criada_por_usuario_dre(
             solicitacao, _dados_solicitacao_dre(usuario_dre), usuario_dre
         )
 
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert not HistoricoSituacaoSolicitacao.objects.exists()
 
 
 def test_dre_edicao_rejeita_solicitacao_ja_enviada_para_gme_sme(
@@ -1101,7 +1218,7 @@ def test_dre_edicao_rejeita_solicitacao_ja_enviada_para_gme_sme(
         )
 
     assert "situacao" in erro.value.message_dict
-    assert HistoricoAnaliseSolicitacao.objects.count() == 1
+    assert HistoricoSituacaoSolicitacao.objects.count() == 1
 
 
 def test_detalhes_propaga_erro_inesperado_na_consulta(
@@ -1191,7 +1308,7 @@ def test_ue_edicao_propaga_erro_inesperado(usuario_ue: Usuario) -> None:
 
 
 @pytest.mark.parametrize(
-    ("acao", "decisao"),
+    ("acao", "situacao_analise"),
     [
         ("aprovar_pela_dre", SituacaoSolicitacao.APROVADA_DRE),
         ("reprovar", SituacaoSolicitacao.REPROVADA_DRE),
@@ -1199,7 +1316,7 @@ def test_ue_edicao_propaga_erro_inesperado(usuario_ue: Usuario) -> None:
     ],
 )
 @pytest.mark.parametrize(
-    "situacao",
+    "situacao_atual",
     [
         SituacaoSolicitacao.NAO_ENVIADO_GME_SME,
         SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
@@ -1211,15 +1328,15 @@ def test_analise_dre_rejeita_solicitacao_que_nao_aguarda_analise(
     unidade_educacional_emef: Unidadeeducacional,
     usuario_dre: Usuario,
     acao: str,
-    decisao: str,
-    situacao: str,
+    situacao_analise: str,
+    situacao_atual: str,
 ) -> None:
     """Rejeita a análise da DRE fora da situação de análise da DRE."""
     solicitacao = SolicitacaoManutencao.objects.create(
         codigo="dre-analise-fora-contexto",
         tipo_atendimento="comum",
         unidade_educacional=unidade_educacional_emef,
-        situacao=situacao,
+        situacao=situacao_atual,
     )
 
     with pytest.raises(ValidationError) as erro:
@@ -1229,16 +1346,52 @@ def test_analise_dre_rejeita_solicitacao_que_nao_aguarda_analise(
                 "codigo": solicitacao.codigo,
                 "situacao": solicitacao.situacao,
             },
-            {"decisao": decisao},
+            {"situacao": situacao_analise},
             usuario_dre,
         )
 
     assert erro.value.message_dict == {
         "situacao": [MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_DRE]
     }
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert not HistoricoSituacaoSolicitacao.objects.exists()
     solicitacao.refresh_from_db()
-    assert solicitacao.situacao == situacao
+    assert solicitacao.situacao == situacao_atual
+
+
+def test_analise_dre_aceita_solicitacao_em_necessidade_revisao_dre(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ue: Usuario,
+    usuario_dre: Usuario,
+) -> None:
+    """Permite à DRE analisar solicitação devolvida para revisão."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="dre-analise-revisao",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        situacao=SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE,
+        criado_por=usuario_ue,
+    )
+
+    resultado = SolicitacaoManutencaoUeService().aprovar_pela_dre(
+        {
+            "id": solicitacao.id,
+            "codigo": solicitacao.codigo,
+            "situacao": solicitacao.situacao,
+        },
+        {"situacao": SituacaoSolicitacao.APROVADA_DRE},
+        usuario_dre,
+    )
+
+    solicitacao.refresh_from_db()
+    assert solicitacao.situacao == (
+        SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    )
+    assert resultado["analise"]["situacao"] == (
+        SituacaoSolicitacao.APROVADA_DRE
+    )
+    assert HistoricoSituacaoSolicitacao.objects.filter(
+        solicitacao_manutencao=solicitacao
+    ).exists()
 
 
 def test_analise_dre_propaga_erro_inesperado(
@@ -1268,7 +1421,7 @@ def test_analise_dre_propaga_erro_inesperado(
 
     solicitacao.refresh_from_db()
     assert solicitacao.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert not HistoricoSituacaoSolicitacao.objects.exists()
 
 
 def test_ue_criacao_propaga_erro_de_validacao_da_persistencia(
@@ -1306,7 +1459,7 @@ def test_analise_dre_propaga_erro_de_validacao_da_persistencia(
                 "situacao": solicitacao.situacao,
             },
             {
-                "decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
+                "situacao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE,
                 "uuid": "invalido",
             },
             usuario_dre,
@@ -1314,7 +1467,7 @@ def test_analise_dre_propaga_erro_de_validacao_da_persistencia(
 
     solicitacao.refresh_from_db()
     assert solicitacao.situacao == SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert not HistoricoSituacaoSolicitacao.objects.exists()
 
 
 def test_sincronizar_arquivos_formato_webp(
@@ -1389,18 +1542,18 @@ def test_sme_aprova_solicitacao_e_envia_para_vistoria(
         situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
     )
 
-    resultado = SolicitacaoManutencaoUeService().aprovar_pela_sme(
+    resultado = SolicitacaoManutencaoDreService().aprovar_pela_sme(
         {
             "id": solicitacao.id,
             "codigo": solicitacao.codigo,
             "situacao": solicitacao.situacao,
         },
-        {"decisao": SituacaoSolicitacao.APROVADA_GME_SME},
+        {"situacao": SituacaoSolicitacao.APROVADA_GME_SME},
         usuario_ativo,
     )
 
     solicitacao.refresh_from_db()
-    assert resultado["analise"]["decisao"] == (
+    assert resultado["analise"]["situacao"] == (
         SituacaoSolicitacao.APROVADA_GME_SME
     )
     assert resultado["mensagem"] == MSG_SOLICITACAO_APROVADA_GME_SME.format(
@@ -1429,12 +1582,12 @@ def test_sme_aprova_solicitacao_da_dre_e_envia_para_vistoria(
             "codigo": solicitacao.codigo,
             "situacao": solicitacao.situacao,
         },
-        {"decisao": SituacaoSolicitacao.APROVADA_GME_SME},
+        {"situacao": SituacaoSolicitacao.APROVADA_GME_SME},
         usuario_ativo,
     )
 
     solicitacao.refresh_from_db()
-    assert resultado["analise"]["decisao"] == (
+    assert resultado["analise"]["situacao"] == (
         SituacaoSolicitacao.APROVADA_GME_SME
     )
     assert resultado["mensagem"] == MSG_SOLICITACAO_APROVADA_GME_SME.format(
@@ -1457,7 +1610,7 @@ def test_sme_aprovacao_propaga_erro_inesperado(
     )
 
     with pytest.raises(KeyError):
-        SolicitacaoManutencaoUeService().aprovar_pela_sme(
+        SolicitacaoManutencaoDreService().aprovar_pela_sme(
             {
                 "id": solicitacao.id,
                 "codigo": solicitacao.codigo,
@@ -1471,7 +1624,7 @@ def test_sme_aprovacao_propaga_erro_inesperado(
     assert solicitacao.situacao == (
         SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
     )
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert not HistoricoSituacaoSolicitacao.objects.exists()
 
 
 def test_dre_exclui_logicamente_solicitacao_nao_enviada_para_gme_sme(
@@ -1528,20 +1681,20 @@ def test_sme_aprovacao_rejeita_solicitacao_que_nao_aguarda_analise(
     )
 
     with pytest.raises(ValidationError) as erro:
-        SolicitacaoManutencaoUeService().aprovar_pela_sme(
+        SolicitacaoManutencaoDreService().aprovar_pela_sme(
             {
                 "id": solicitacao.id,
                 "codigo": solicitacao.codigo,
                 "situacao": solicitacao.situacao,
             },
-            {"decisao": SituacaoSolicitacao.APROVADA_GME_SME},
+            {"situacao": SituacaoSolicitacao.APROVADA_GME_SME},
             usuario_ativo,
         )
 
     assert erro.value.message_dict == {
         "situacao": [MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_GME_SME]
     }
-    assert not HistoricoAnaliseSolicitacao.objects.exists()
+    assert not HistoricoSituacaoSolicitacao.objects.exists()
     solicitacao.refresh_from_db()
     assert solicitacao.situacao == situacao
 
@@ -1587,3 +1740,111 @@ def test_dre_nao_exclui_solicitacao_com_registro_de_envio(
         "situacao": [MSG_SOLICITACAO_COM_REGISTRO_DE_ENVIO_GME_SME]
     }
     assert SolicitacaoManutencao.objects.filter(pk=solicitacao["id"]).exists()
+
+
+@pytest.mark.parametrize(
+    "solicitante", [PerfisSolicitacao.UE, PerfisSolicitacao.DRE]
+)
+def test_sme_reprova_solicitacao(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ativo: Usuario,
+    solicitante: str,
+) -> None:
+    """Reprova pela GME/SME solicitações de origem UE e DRE."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="sme-reprovacao",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
+        solicitante=solicitante,
+    )
+
+    resultado = SolicitacaoManutencaoDreService().reprovar_pela_sme(
+        {
+            "id": solicitacao.id,
+            "codigo": solicitacao.codigo,
+            "situacao": solicitacao.situacao,
+        },
+        {"situacao": SituacaoSolicitacao.REPROVADA_GME_SME},
+        usuario_ativo,
+    )
+
+    solicitacao.refresh_from_db()
+    assert resultado["analise"]["situacao"] == (
+        SituacaoSolicitacao.REPROVADA_GME_SME
+    )
+    assert resultado["mensagem"] == MSG_SOLICITACAO_REPROVADA_GME_SME.format(
+        codigo=solicitacao.codigo
+    )
+    assert solicitacao.fase == FaseSolicitacao.SOLICITACAO
+    assert solicitacao.situacao == SituacaoSolicitacao.REPROVADA_GME_SME
+
+
+@pytest.mark.parametrize(
+    "situacao",
+    [
+        SituacaoSolicitacao.AGUARDANDO_ANALISE_DRE,
+        SituacaoSolicitacao.APROVADA_GME_SME,
+        SituacaoSolicitacao.REPROVADA_GME_SME,
+    ],
+)
+def test_sme_reprovacao_rejeita_solicitacao_que_nao_aguarda_analise(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ativo: Usuario,
+    situacao: str,
+) -> None:
+    """Rejeita a reprovação fora da situação de análise da GME/SME."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="sme-reprovacao-2",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        situacao=situacao,
+    )
+
+    with pytest.raises(ValidationError) as erro:
+        SolicitacaoManutencaoDreService().reprovar_pela_sme(
+            {
+                "id": solicitacao.id,
+                "codigo": solicitacao.codigo,
+                "situacao": solicitacao.situacao,
+            },
+            {"situacao": SituacaoSolicitacao.REPROVADA_GME_SME},
+            usuario_ativo,
+        )
+
+    assert erro.value.message_dict == {
+        "situacao": [MSG_SOLICITACAO_NAO_AGUARDA_ANALISE_GME_SME]
+    }
+    assert not HistoricoSituacaoSolicitacao.objects.exists()
+    solicitacao.refresh_from_db()
+    assert solicitacao.situacao == situacao
+
+
+def test_sme_reprovacao_propaga_erro_inesperado(
+    unidade_educacional_emef: Unidadeeducacional,
+    usuario_ativo: Usuario,
+) -> None:
+    """Registra e propaga a falha ao reprovar sem informar a decisão."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="sme-reprovacao-3",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        situacao=SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME,
+    )
+
+    with pytest.raises(KeyError):
+        SolicitacaoManutencaoDreService().reprovar_pela_sme(
+            {
+                "id": solicitacao.id,
+                "codigo": solicitacao.codigo,
+                "situacao": solicitacao.situacao,
+            },
+            {},
+            usuario_ativo,
+        )
+
+    solicitacao.refresh_from_db()
+    assert solicitacao.situacao == (
+        SituacaoSolicitacao.AGUARDANDO_ANALISE_GME_SME
+    )
+    assert not HistoricoSituacaoSolicitacao.objects.exists()

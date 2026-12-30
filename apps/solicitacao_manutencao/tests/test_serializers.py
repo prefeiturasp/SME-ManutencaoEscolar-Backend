@@ -5,22 +5,36 @@ from typing import Any
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 
-from apps.escola.models import ResponsavelUnidade, Unidadeeducacional
+from apps.escola.models import (
+    HistoricoResponsavel,
+    ResponsavelUnidade,
+    Unidadeeducacional,
+)
 from apps.solicitacao_manutencao.constants import (
-    MSG_DECISAO_DRE_DEVE_SER_APROVADA,
-    MSG_DECISAO_DRE_DEVE_SER_REPROVADA,
-    MSG_DECISAO_DRE_DEVE_SER_REVISAO,
+    MSG_SITUACAO_DRE_DEVE_SER_APROVADA,
+    MSG_SITUACAO_DRE_DEVE_SER_REPROVADA,
+    MSG_SITUACAO_DRE_DEVE_SER_REVISAO,
     SituacaoSolicitacao,
 )
 from apps.solicitacao_manutencao.models import SolicitacaoManutencao
-from apps.solicitacao_manutencao.serializers import (
+from apps.solicitacao_manutencao.serializers.base_serializer import (
     FotoLocalReparoSerializer,
-    HistoricoAnaliseSolicitacaoSerializer,
-    HistoricoReprovacaoSolicitacaoSerializer,
-    HistoricoRevisaoSolicitacaoSerializer,
     ServicoManutencaoSerializer,
     SolicitacaoManutencaoCriarEditarSerializer,
-    SolicitacaoManutencaoDetalheDreSmeSerializer,
+)
+from apps.solicitacao_manutencao.serializers.dre_serializer import (
+    HistoricoAprovacaoSolicitacaoSerializer,
+    HistoricoReprovacaoSolicitacaoSerializer,
+    HistoricoRevisaoSolicitacaoSerializer,
+    SolicitacaoManutencaoDetalheDreSerializer,
+    SolicitacaoManutencaoDreCriarSerializer,
+)
+from apps.solicitacao_manutencao.serializers.sme_serializer import (
+    SolicitacaoManutencaoDetalheSmeSerializer,
+)
+from apps.solicitacao_manutencao.serializers.ue_serializer import (
+    SolicitacaoManutencaoDetalheUeSerializer,
+    SolicitacaoManutencaoUeCriarEditarSerializer,
 )
 
 pytestmark = pytest.mark.django_db
@@ -120,6 +134,38 @@ def test_servico_vazio_e_convertido_para_none(
     assert serializer.validated_data["servicos"][0]["servico"] is None
 
 
+def test_serializer_dre_aceita_devolutiva(
+    solicitacao_payload: dict[str, Any],
+    responsavel_unidade: ResponsavelUnidade,
+) -> None:
+    """Aceita devolutiva opcional no payload de edição da DRE."""
+    solicitacao_payload["devolutiva"] = "Ajustes realizados."
+    solicitacao_payload["servidor_responsavel_ue"] = str(
+        responsavel_unidade.uuid
+    )
+    serializer = SolicitacaoManutencaoDreCriarSerializer(
+        data=solicitacao_payload
+    )
+
+    assert serializer.is_valid(), serializer.errors
+    assert serializer.validated_data["devolutiva"] == "Ajustes realizados."
+
+
+def test_serializer_ue_aceita_devolutiva(
+    solicitacao_payload: dict[str, Any],
+) -> None:
+    """Aceita a devolutiva da UE no payload de edição da solicitação."""
+    solicitacao_payload["devolutiva"] = "Corrigi os dados solicitados."
+    serializer = SolicitacaoManutencaoUeCriarEditarSerializer(
+        data=solicitacao_payload
+    )
+
+    assert serializer.is_valid(), serializer.errors
+    assert serializer.validated_data["devolutiva"] == (
+        "Corrigi os dados solicitados."
+    )
+
+
 def test_normaliza_servico_catalogado_vazio() -> None:
     """Normaliza para None o serviço vazio recebido na validação interna."""
     serializer = ServicoManutencaoSerializer()
@@ -140,94 +186,98 @@ def test_valida_servico_catalogado_sem_servico_especifico(
     assert serializer.is_valid(), serializer.errors
 
 
-def test_analise_dre_valida_decisao_e_observacoes() -> None:
+def test_analise_dre_valida_situacao_e_observacoes() -> None:
     """Aceita uma análise da DRE com decisão válida e observações."""
-    serializer = HistoricoAnaliseSolicitacaoSerializer(
+    serializer = HistoricoAprovacaoSolicitacaoSerializer(
         data={
-            "decisao": SituacaoSolicitacao.APROVADA_DRE,
+            "situacao": SituacaoSolicitacao.APROVADA_DRE,
             "observacoes": "Solicitação aprovada.",
         }
     )
 
     assert serializer.is_valid(), serializer.errors
     assert serializer.validated_data == {
-        "decisao": SituacaoSolicitacao.APROVADA_DRE,
+        "situacao": SituacaoSolicitacao.APROVADA_DRE,
         "observacoes": "Solicitação aprovada.",
     }
 
 
-def test_analise_dre_rejeita_decisao_invalida() -> None:
+def test_analise_dre_rejeita_situacao_invalida() -> None:
     """Rejeita uma análise da DRE com decisão fora das opções."""
-    serializer = HistoricoAnaliseSolicitacaoSerializer(
-        data={"decisao": "invalida"}
+    serializer = HistoricoAprovacaoSolicitacaoSerializer(
+        data={"situacao": "invalida"}
     )
 
     assert not serializer.is_valid()
-    assert "decisao" in serializer.errors
+    assert "situacao" in serializer.errors
 
 
-def test_analise_dre_rejeita_decisao_diferente_de_aprovada() -> None:
+def test_analise_dre_rejeita_situacao_diferente_de_aprovada() -> None:
     """Rejeita uma análise da DRE cuja decisão não é de aprovação."""
-    serializer = HistoricoAnaliseSolicitacaoSerializer(
-        data={"decisao": SituacaoSolicitacao.REPROVADA_DRE}
+    serializer = HistoricoAprovacaoSolicitacaoSerializer(
+        data={"situacao": SituacaoSolicitacao.REPROVADA_DRE}
     )
 
     assert not serializer.is_valid()
-    assert serializer.errors["decisao"] == [MSG_DECISAO_DRE_DEVE_SER_APROVADA]
+    assert serializer.errors["situacao"] == [
+        MSG_SITUACAO_DRE_DEVE_SER_APROVADA
+    ]
 
 
-def test_reprovacao_dre_valida_decisao_sem_observacoes() -> None:
+def test_reprovacao_dre_valida_situacao_sem_observacoes() -> None:
     """Aceita a reprovação da DRE sem observações."""
     serializer = HistoricoReprovacaoSolicitacaoSerializer(
-        data={"decisao": SituacaoSolicitacao.REPROVADA_DRE}
+        data={"situacao": SituacaoSolicitacao.REPROVADA_DRE}
     )
 
     assert serializer.is_valid(), serializer.errors
     assert serializer.validated_data == {
-        "decisao": SituacaoSolicitacao.REPROVADA_DRE
+        "situacao": SituacaoSolicitacao.REPROVADA_DRE
     }
 
 
-def test_reprovacao_dre_rejeita_decisao_diferente_de_reprovada() -> None:
+def test_reprovacao_dre_rejeita_situacao_diferente_de_reprovada() -> None:
     """Rejeita uma reprovação da DRE cuja decisão não é de reprovação."""
     serializer = HistoricoReprovacaoSolicitacaoSerializer(
-        data={"decisao": SituacaoSolicitacao.APROVADA_DRE}
+        data={"situacao": SituacaoSolicitacao.APROVADA_DRE}
     )
 
     assert not serializer.is_valid()
-    assert serializer.errors["decisao"] == [MSG_DECISAO_DRE_DEVE_SER_REPROVADA]
+    assert serializer.errors["situacao"] == [
+        MSG_SITUACAO_DRE_DEVE_SER_REPROVADA
+    ]
 
 
-def test_revisao_dre_valida_decisao_de_revisao() -> None:
+def test_revisao_dre_valida_situacao_de_revisao() -> None:
     """Aceita a solicitação de revisão da DRE."""
     serializer = HistoricoRevisaoSolicitacaoSerializer(
-        data={"decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE}
+        data={"situacao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE}
     )
 
     assert serializer.is_valid(), serializer.errors
     assert serializer.validated_data == {
-        "decisao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE
+        "situacao": SituacaoSolicitacao.NECESSIDADE_REVISAO_UE
     }
 
 
-def test_revisao_dre_rejeita_decisao_diferente_de_revisao() -> None:
+def test_revisao_dre_rejeita_situacao_diferente_de_revisao() -> None:
     """Rejeita uma revisão da DRE cuja decisão não é de revisão."""
     serializer = HistoricoRevisaoSolicitacaoSerializer(
-        data={"decisao": SituacaoSolicitacao.REPROVADA_DRE}
+        data={"situacao": SituacaoSolicitacao.REPROVADA_DRE}
     )
 
     assert not serializer.is_valid()
-    assert serializer.errors["decisao"] == [MSG_DECISAO_DRE_DEVE_SER_REVISAO]
+    assert serializer.errors["situacao"] == [MSG_SITUACAO_DRE_DEVE_SER_REVISAO]
 
 
-def test_analise_dre_exige_decisao() -> None:
+def test_analise_dre_exige_situacao() -> None:
     """Rejeita uma análise da DRE sem decisão."""
-    serializer = HistoricoAnaliseSolicitacaoSerializer(
-        data={"observacoes": "Teste"}
+    serializer = HistoricoAprovacaoSolicitacaoSerializer(
+        data={"observacoes_ultima_analise": "Teste"}
     )
 
     assert not serializer.is_valid()
-    assert "decisao" in serializer.errors
+    assert "situacao" in serializer.errors
 
 
 def test_detalhe_dre_sme_serializa_instancia_do_modelo(
@@ -242,10 +292,103 @@ def test_detalhe_dre_sme_serializa_instancia_do_modelo(
         servidor_responsavel_ue=responsavel_unidade,
     )
 
-    dados = SolicitacaoManutencaoDetalheDreSmeSerializer(solicitacao).data
+    dados = SolicitacaoManutencaoDetalheSmeSerializer(solicitacao).data
 
-    assert dados["unidade_educacional"]["id"] == unidade_educacional_emef.id
+    assert dados["unidade_educacional"] == {
+        "uuid": str(unidade_educacional_emef.uuid),
+        "codigo_eol": unidade_educacional_emef.codigo_eol,
+        "nome": unidade_educacional_emef.nome,
+        "diretoria_regional": {
+            "id": unidade_educacional_emef.diretoria_regional.id,
+            "nome_curto": (
+                unidade_educacional_emef.diretoria_regional.nome_curto
+            ),
+        },
+        "tipo_escola": {
+            "uuid": str(unidade_educacional_emef.tipo_escola.uuid),
+            "sigla": unidade_educacional_emef.tipo_escola.sigla,
+        },
+        "subprefeitura": {
+            "uuid": str(unidade_educacional_emef.subprefeitura.uuid),
+            "nome": unidade_educacional_emef.subprefeitura.nome,
+        },
+        "lote": None,
+        "dados": None,
+    }
+    assert "responsaveis" not in dados["unidade_educacional"]
     assert dados["servidor_responsavel_ue"] == {
         "uuid": str(responsavel_unidade.uuid),
         "nome": responsavel_unidade.nome,
     }
+
+
+def test_detalhe_dre_expoe_responsaveis_atuais_da_unidade(
+    unidade_educacional_emef: Unidadeeducacional,
+    responsavel_unidade: ResponsavelUnidade,
+    historico_responsavel: HistoricoResponsavel,
+) -> None:
+    """Serializa os responsáveis atuais da unidade com dados resumidos."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="0000203",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+        servidor_responsavel_ue=responsavel_unidade,
+    )
+    assert historico_responsavel.responsavel == responsavel_unidade
+    assert (
+        historico_responsavel.unidade_educacional == unidade_educacional_emef
+    )
+
+    dados = SolicitacaoManutencaoDetalheDreSerializer(solicitacao).data
+
+    assert dados["unidade_educacional"]["responsaveis"] == [
+        {
+            "uuid": str(responsavel_unidade.uuid),
+            "nome": responsavel_unidade.nome,
+        }
+    ]
+
+
+def test_detalhe_dre_expoe_responsaveis_sem_servidor_associado(
+    unidade_educacional_emef: Unidadeeducacional,
+    historico_responsavel: HistoricoResponsavel,
+) -> None:
+    """Lista os responsáveis atuais mesmo sem servidor na solicitação."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="0000204",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+    )
+
+    dados = SolicitacaoManutencaoDetalheDreSerializer(solicitacao).data
+
+    assert dados["unidade_educacional"]["responsaveis"] == [
+        {
+            "uuid": str(historico_responsavel.responsavel.uuid),
+            "nome": historico_responsavel.responsavel.nome,
+        }
+    ]
+
+
+def test_detalhe_ue_serializa_usuario_e_observacoes_nulos(
+    unidade_educacional_emef: Unidadeeducacional,
+) -> None:
+    """Serializa como nulos os dados opcionais da última análise."""
+    solicitacao = SolicitacaoManutencao.objects.create(
+        codigo="0000202",
+        tipo_atendimento="comum",
+        unidade_educacional=unidade_educacional_emef,
+    )
+
+    dados = SolicitacaoManutencaoDetalheUeSerializer(
+        {
+            **solicitacao.__dict__,
+            "nome_usuario": None,
+            "username": None,
+            "observacoes_ultima_analise": None,
+        }
+    ).data
+
+    assert dados["nome_usuario"] is None
+    assert dados["username"] is None
+    assert dados["observacoes_ultima_analise"] is None

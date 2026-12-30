@@ -9,7 +9,10 @@ from apps.escola.models import DiretoriaRegional
 from apps.notificacao.constants import CategoriaNotificacao, TipoNotificacao
 from apps.notificacao.models import Notificacao
 from apps.usuarios.constants import PerfilAcesso
-from apps.usuarios.models import CargoEOL, Usuario
+from apps.usuarios.models import Usuario
+from apps.usuarios.models.historico_acesso_usuario import (
+    HistoricoAcessoUsuario,
+)
 
 
 @pytest.fixture
@@ -23,16 +26,19 @@ def outra_dre() -> DiretoriaRegional:
 @pytest.fixture
 def usuario_dre(diretoria_regional_centro: DiretoriaRegional) -> Usuario:
     """Cria um usuário DRE da diretoria regional de teste."""
-    cargo = CargoEOL.objects.create(
-        codigo="7001", nome="Gestor DRE", perfil=PerfilAcesso.DRE
-    )
-    return Usuario.objects.create(
+    usuario = Usuario.objects.create(
         username="7654321",
         registro_funcional="7654321",
         nome="Ana Gestora",
-        cargo=cargo,
+    )
+
+    HistoricoAcessoUsuario.objects.create(
+        usuario=usuario,
+        perfil=PerfilAcesso.DRE,
         diretoria_regional=diretoria_regional_centro,
     )
+
+    return usuario
 
 
 @pytest.fixture

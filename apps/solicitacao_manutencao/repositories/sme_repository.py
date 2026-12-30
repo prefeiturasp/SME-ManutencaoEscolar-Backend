@@ -10,6 +10,7 @@ from apps.solicitacao_manutencao.constants import (
     SITUACOES_VISIVEIS_GME_SME,
     FaseSolicitacao,
     FaseVistoria,
+    SituacaoSolicitacao,
 )
 from apps.solicitacao_manutencao.models import SolicitacaoManutencao
 from apps.solicitacao_manutencao.repositories.solicitacao_repository import (
@@ -20,6 +21,35 @@ from apps.usuarios.models import Usuario
 
 class SolicitacaoManutencaoSmeRepository(SolicitacaoManutencaoBaseRepository):
     """Gerencia a consulta de solicitações de manutenção pela GME/SME."""
+
+    def _registrar_analise(
+        self,
+        solicitacao_id: int,
+        dados_analise: dict[str, Any],
+        usuario: Usuario,
+        nova_situacao: str | None = None,
+    ) -> dict[str, Any]:
+        """Registra a decisão e, quando diferente, a situação final.
+
+        Args:
+            solicitacao_id: Identificador da solicitação analisada.
+            dados_analise: Decisão e observações da análise.
+            usuario: Usuário responsável pela análise.
+            nova_situacao: Situação final da solicitação.
+
+        Returns:
+            Dados do histórico da decisão registrada.
+        """
+        situacao = dados_analise["situacao"]
+        historico = self.registrar_situacao(
+            solicitacao_id,
+            situacao,
+            usuario,
+            dados_analise.get("observacoes", ""),
+        )
+        if nova_situacao is not None and nova_situacao != situacao:
+            self.registrar_situacao(solicitacao_id, nova_situacao, usuario)
+        return historico
 
     def listar_por_usuario(
         self, usuario: Usuario | None
@@ -71,11 +101,8 @@ class SolicitacaoManutencaoSmeRepository(SolicitacaoManutencaoBaseRepository):
         Returns:
             Dados da análise registrada.
         """
-        self.registrar_situacao(
-            solicitacao["id"],
-            dados_analise["decisao"],
-            usuario,
-            dados_analise.get("observacoes", ""),
+        historico = self._registrar_analise(
+            solicitacao["id"], dados_analise, usuario
         )
         self._atualizar_campos(
             solicitacao,
@@ -85,10 +112,89 @@ class SolicitacaoManutencaoSmeRepository(SolicitacaoManutencaoBaseRepository):
             },
             usuario,
         )
-        analise = self.criar_historico_analise(
-            solicitacao, dados_analise, usuario
-        )
         self.registrar_situacao(
             solicitacao["id"], FaseVistoria.VISTORIA_AGUARDANDO, usuario
         )
-        return analise
+        return {
+            "uuid": historico["uuid"],
+            "usuario": usuario.id,
+            **dados_analise,
+            "data_alteracao": historico["data_alteracao"],
+            "criado_em": historico["criado_em"],
+        }
+
+    @transaction.atomic
+    def registrar_reprovacao(
+        self,
+        solicitacao: dict[str, Any],
+        dados_analise: dict[str, Any],
+        usuario: Usuario,
+    ) -> dict[str, Any]:
+        """Registra a reprovação da GME/SME na solicitação.
+
+        A solicitação permanece na fase de solicitação com a situação
+        "Reprovada (GME/SME)", que é registrada no histórico junto com as
+        observações da análise.
+
+        Args:
+            solicitacao: Dados da solicitação reprovada.
+            dados_analise: Decisão e observações da análise.
+            usuario: Usuário GME/SME responsável pela reprovação.
+
+        Returns:
+            Dados da análise registrada.
+        """
+        self._atualizar_campos(
+            solicitacao,
+            {"situacao": SituacaoSolicitacao.REPROVADA_GME_SME},
+            usuario,
+        )
+        historico = self._registrar_analise(
+            solicitacao["id"],
+            dados_analise,
+            usuario,
+            SituacaoSolicitacao.REPROVADA_GME_SME,
+        )
+        return {
+            "uuid": historico["uuid"],
+            "usuario": usuario.id,
+            **dados_analise,
+            "data_alteracao": historico["data_alteracao"],
+            "criado_em": historico["criado_em"],
+        }
+
+    @transaction.atomic
+    def registrar_revisao(
+        self,
+        solicitacao: dict[str, Any],
+        dados_analise: dict[str, Any],
+        usuario: Usuario,
+    ) -> dict[str, Any]:
+        """Registra a necessidade de revisão solicitada pela GME/SME.
+
+        Args:
+            solicitacao: Dados da solicitação analisada.
+            dados_analise: Decisão e observações da análise.
+            usuario: Usuário GME/SME responsável pela análise.
+
+        Returns:
+            Dados da análise registrada.
+        """
+        self._atualizar_campos(
+            solicitacao,
+            {"situacao": SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE},
+            usuario,
+        )
+        historico = self._registrar_analise(
+            solicitacao["id"],
+            dados_analise,
+            usuario,
+            SituacaoSolicitacao.NECESSIDADE_REVISAO_DRE,
+        )
+        return {
+            "uuid": historico["uuid"],
+            "usuario": usuario.id,
+            **dados_analise,
+            "data_alteracao": historico["data_alteracao"],
+            "criado_em": historico["criado_em"],
+        }

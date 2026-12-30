@@ -29,6 +29,5 @@ class CargoEOLRepository:
             "id": cargo.id,
             "codigo": cargo.codigo,
             "nome": cargo.nome,
-            "perfil": cargo.perfil,
             "ativo": cargo.ativo,
         }

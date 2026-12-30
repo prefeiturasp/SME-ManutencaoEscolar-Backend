@@ -125,21 +125,21 @@ class TestResponsavelUnidadeRepository:
         self,
         responsavel_unidade,
         unidade_educacional_emef,
-        cargo_perfil_diretor,
+        cargo_diretor_eol,
         usuario_sincronizacao,
     ):
         """Deve criar um vínculo ativo para o responsável."""
         resultado = ResponsavelUnidadeRepository().criar_vinculo(
             responsavel=responsavel_unidade,
             unidade=unidade_educacional_emef,
-            id_cargo=cargo_perfil_diretor.id,
+            id_cargo=cargo_diretor_eol.id,
             usuario=usuario_sincronizacao,
         )
 
         assert resultado.pk is not None
         assert resultado.responsavel == responsavel_unidade
         assert resultado.unidade_educacional == unidade_educacional_emef
-        assert resultado.cargo == cargo_perfil_diretor
+        assert resultado.cargo == cargo_diretor_eol
         assert resultado.ativo is True
         assert resultado.criado_por == usuario_sincronizacao
         assert resultado.atualizado_por == usuario_sincronizacao

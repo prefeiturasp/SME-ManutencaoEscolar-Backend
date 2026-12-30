@@ -32,10 +32,25 @@ MSG_SOLICITACAO_ENVIADA_PARA_SUA_ANALISE = (
 )
 MSG_SOLICITACAO_DEVOLVIDA_PARA_REVISAO = (
     "Usuário {nome} RF {rf} alterou a solicitação de manutenção n° {codigo} "
-    'para "Necessidade de revisão (UE)".'
+    "para a situação Necessidade de revisão (UE)."
 )
-MSG_ACESSAR_SOLICITACAO_PARA_REVISAO = (
-    "Acesse AQUI a solicitação para revisão."
+MSG_DETALHE_SOLICITACAO_DEVOLVIDA_PARA_REVISAO = (
+    "Usuário {nome} RF {rf} alterou a situação da solicitação de manutenção "
+    "n° {codigo} para Necessidade de revisão (UE)."
+)
+MSG_SOLICITACAO_APROVADA_PELA_GME = (
+    "Usuário {nome} RF {rf} aprovou a solicitação de manutenção n° {codigo}."
+)
+MSG_SOLICITACAO_REPROVADA_PELA_GME = (
+    "Usuário {nome} RF {rf} reprovou a solicitação de manutenção n° {codigo}."
+)
+MSG_SOLICITACAO_REVISAO_SOLICITADA_PELA_GME = (
+    "Usuário {nome} RF {rf} alterou a solicitação de manutenção n° {codigo} "
+    "para a situação Necessidade de revisão (DRE)."
+)
+MSG_DETALHE_SOLICITACAO_REVISAO_SOLICITADA_PELA_GME = (
+    "Usuário {nome} RF {rf} alterou a situação da solicitação de manutenção "
+    "n° {codigo} para Necessidade de revisão (DRE)."
 )
 
 
@@ -61,6 +76,18 @@ class EventoWebhook(models.TextChoices):
     SOLICITACAO_DEVOLVIDA_PARA_REVISAO = (
         "solicitacao.devolvida_para_revisao",
         "Solicitação devolvida para revisão",
+    )
+    SOLICITACAO_APROVADA_PELA_GME = (
+        "solicitacao.aprovada_pela_gme_sme",
+        "Solicitação aprovada pela GME/SME",
+    )
+    SOLICITACAO_REPROVADA_PELA_GME = (
+        "solicitacao.reprovada_pela_gme_sme",
+        "Solicitação reprovada pela GME/SME",
+    )
+    SOLICITACAO_REVISAO_SOLICITADA_PELA_GME = (
+        "solicitacao.revisao_solicitada_pela_gme_sme",
+        "Revisão da solicitação pedida pela GME/SME",
     )
 
 
